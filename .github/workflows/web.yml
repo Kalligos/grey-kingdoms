@@ -1,0 +1,67 @@
+name: Test & build web
+
+# On every push to main: run the rules tests, export the Web build and force-push it
+# to the `web-build` branch. A static host (Vercel, Cloudflare Pages, Netlify...) watches
+# that branch and serves it, so no host needs Godot installed.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-build
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-4.3-stable-web
+
+      - name: Download Godot + web export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -sL -o g.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q g.zip && mv Godot_v4.3-stable_linux.x86_64 godot && rm g.zip
+          curl -sL -o t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q t.tpz 'templates/web_nothreads_*' 'templates/version.txt' && rm t.tpz
+
+      - name: Install templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          cp ~/godot/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Import
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Rules tests
+        run: ~/godot/godot --headless --path . -s tests/test_rules.gd
+
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          test -f build/web/index.wasm
+
+      - name: Publish to web-build branch
+        run: |
+          cp deploy/vercel.json build/web/
+          cd build/web
+          git init -q -b web-build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Web build of ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" web-build

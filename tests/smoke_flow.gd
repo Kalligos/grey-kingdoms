@@ -25,7 +25,7 @@ func _process(_d: float) -> bool:
 			var labels: Array = cur.find_children("*", "Label", true, false)
 			var title: String = labels[0].text
 			print("menu: ", title, " | HP ", root.get_node("RunState").hp)
-			if title == "Defeat" or title == "ASHEN BANNERS" or labels[1].text.contains("march is won"):
+			if title == "Defeat" or title == "RECORDS OF THE GREY KINGDOMS" or labels[1].text.contains("march is won"):
 				print("run ended after %d battles, %d frames" % [battles, frames]); return true
 			btns[0].pressed.emit()
 	elif cur != null and cur.has_method("_on_end"):
@@ -37,7 +37,7 @@ func _process(_d: float) -> bool:
 			match a["type"]:
 				"move": cur._after_action(me.move(a["a"], a["b"]))
 				"delete": cur._after_action(me.delete(a["c"], a["i"]))
-				"reinforce": cur._on_reinforce()
+				"reinforce": me.reinforce(); cur._after_action({}, me.reinforce_cost())
 				"ability": cur._on_ability()
 				_: cur._on_end()
 	return frames > 60000

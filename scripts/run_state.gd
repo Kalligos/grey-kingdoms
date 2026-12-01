@@ -20,6 +20,7 @@ func new_run(id: String, seed_value: int = 0) -> void:
 		rng.randomize()
 	else:
 		rng.seed = seed_value
+		seed(seed_value) # the AI's tie-breaking uses the global RNG
 	hero_id = id
 	hero = GameData.HEROES[id]
 	max_hp = hero["max_hp"]
@@ -95,7 +96,7 @@ func generate_map() -> void:
 		var layer: Array = []
 		for i in n:
 			layer.append({"type": _roll_type(l), "links": [],
-				"pos": Vector2(110 + l * 132, 380 + (i - (n - 1) / 2.0) * 120 + rng.randf_range(-18, 18))})
+				"pos": Vector2(360 + (i - (n - 1) / 2.0) * 160 + rng.randf_range(-20, 20), 1190 - l * 122)})
 		map.append(layer)
 	for l in LAYERS - 1:
 		var cur: Array = map[l]

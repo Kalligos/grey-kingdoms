@@ -52,7 +52,7 @@ const ENEMY_HEROES := [
 	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "ability": "rally"},
 ]
 
-const BOSS := {"name": "The Ashen King", "mods": {"power_bonus": 0.2, "wall_hp": 1},
+const BOSS := {"name": "The Grey King", "mods": {"power_bonus": 0.2, "wall_hp": 1},
 	"pool": ["brute", "shield", "rider", "spear"], "ability": "tide"}
 
 const RELICS := {

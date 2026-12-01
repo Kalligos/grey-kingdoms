@@ -22,7 +22,7 @@ func _menu(title: String, body: String, options: Array) -> void:
 
 
 func _title() -> void:
-	_menu("ASHEN BANNERS",
+	_menu("RECORDS OF THE GREY KINGDOMS",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.",
 		[["New Run", "", _hero_select]])
 
@@ -40,7 +40,7 @@ func _hero_select() -> void:
 
 
 func _start_run(id: String) -> void:
-	RunState.new_run(id)
+	RunState.new_run(id, _url_seed())
 	_show_map()
 
 
@@ -85,7 +85,7 @@ func _battle_done(type: String, won: bool, hp_left: int) -> void:
 	RunState.heal(int(RunState.mods().get("heal_after", 0)))
 	match type:
 		"boss":
-			_menu("Victory!", "The Ashen King is broken. The march is won.", [["Back to title", "", _title]])
+			_menu("Victory!", "The Grey King is broken. The march is won.", [["Back to title", "", _title]])
 		"elite":
 			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
 		_:
@@ -124,3 +124,14 @@ func _shrine() -> void:
 			func(): RunState.hp = maxi(1, RunState.hp - 6); RunState.relics.append(r); _show_map()])
 	opts.append(["Leave it be", "", _show_map])
 	_menu("Forgotten Shrine", "An old altar hums. Its gifts are paid for in blood.", opts)
+
+
+## On the web build, "?seed=1234" in the URL makes a run repeatable (handy for bug reports).
+func _url_seed() -> int:
+	if not OS.has_feature("web"):
+		return 0
+	var q := str(JavaScriptBridge.eval("window.location.search", true))
+	for part in q.trim_prefix("?").split("&"):
+		if part.begins_with("seed="):
+			return part.trim_prefix("seed=").to_int()
+	return 0

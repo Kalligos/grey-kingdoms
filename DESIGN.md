@@ -1,4 +1,4 @@
-# Ashen Banners — Design Doc (v0.1)
+# Records of the Grey Kingdoms — Design Doc (v0.2)
 
 ## Pitch
 A tactical column-battler, built on the "stack, match, charge" genre of puzzle combat, inside a
@@ -11,17 +11,22 @@ not just the numbers, across a world map where the route you take shapes your ar
 3. **The campaign is the deckbuilder.** Recruiting, losing and upgrading troops between fights is
    the meta-game, like building a deck in a card roguelite.
 4. **Short battles, long consequences.** Battles take 3–6 minutes. HP, losses and relics carry over.
+5. **Phone first.** Designed for a portrait phone held in one hand: touch only (no hover, no
+   right-click), large tap targets, sessions you can pause at any point. Desktop/landscape is a later port.
 
 ---
 
 ## 1. Battle (implemented in the prototype)
 - 8 columns × 6 rows per side. Columns stack toward the front, with no gaps.
 - **Actions (3 per turn):**
-  - *Move*: take the **back** unit of a column and drop it at the back of another column.
-  - *Dismiss*: remove any idle unit (it goes back to the reserve). Units behind it slide forward,
-    which can set off matches.
+  - *Move*: take the **back** unit of a column and drop it at the back of another column
+    (tap it, then tap the column, or drag it).
+  - *Dismiss*: select any idle unit and press Dismiss (it goes back to the reserve). Units behind
+    it slide forward, which can set off matches.
   - *Reinforce*: refill the board from the reserve. Placement avoids accidental matches.
   - *Ability*: free; needs a full meter (12).
+- **Layout (portrait):** enemy panel, enemy board, a status strip, your board, your panel, then
+  three thumb-sized buttons (Reinforce/Dismiss, Ability, End turn).
 - **3 same colour vertically → formation.** Power is the sum of the members' ATK. Charge time is the
   slowest member's. Mixed unit types are allowed, and that is a real choice (e.g. Brute + Archers =
   high power but slow).
@@ -60,11 +65,11 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 per hero). This is where most build variety comes from.
 
 ## 3. World map campaign (placeholder implemented)
-The prototype uses a branching node map (battle / elite / recruit / camp / shrine / boss) with
-persistent HP, army and relics.
+The prototype uses a vertical branching node map, start at the bottom and boss at the top
+(battle / elite / recruit / camp / shrine / boss), with persistent HP, army and relics.
 
 **Target vision (the "completely different" part):**
-- A **hex overworld of regions**. Each region is one run "act", with factions that hold territory.
+- A **hex overworld of regions**, scrolled and pinch-zoomed on a portrait screen. Each region is one run "act", with factions that hold territory.
 - Moving costs **supplies/days**. Enemy armies move too. Avoiding or ambushing them matters.
 - **Towns** (recruit, upgrade units, buy relics), **forts** (siege battles with pre-built enemy walls),
   **events** (text choices with risk/reward), **allied heroes** you can free and swap to mid-run.
@@ -108,4 +113,5 @@ not just numbers.
 2. **M2 — Heroes matter:** doctrines, hero leveling and talents, 6 heroes, 12 unit types.
 3. **M3 — The world:** hex overworld, supplies, moving enemy armies, towns, events.
 4. **M4 — Roguelite loop:** meta unlocks, 3 acts, ascension, save/load mid-run.
-5. **M5 — Presentation:** art direction, audio, UI polish, controller support, Steam demo.
+5. **M5 — Presentation:** art direction, audio, UI polish, app-store builds (Android/iOS), then a
+   landscape/desktop port.
