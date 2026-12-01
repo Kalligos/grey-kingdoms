@@ -1,0 +1,126 @@
+extends Node
+## Top-level flow: title -> hero select -> map <-> (battle | event) -> reward -> ... -> boss.
+
+const BattleScreen := preload("res://scripts/battle/battle.gd")
+
+var current: Node = null
+
+
+func _ready() -> void:
+	_title()
+
+
+func _swap(n: Node) -> void:
+	if current:
+		current.queue_free()
+	current = n
+	add_child(n)
+
+
+func _menu(title: String, body: String, options: Array) -> void:
+	_swap(MenuScreen.new().setup(title, body, options))
+
+
+func _title() -> void:
+	_menu("ASHEN BANNERS",
+		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.",
+		[["New Run", "", _hero_select]])
+
+
+func _hero_select() -> void:
+	var opts: Array = []
+	for id in GameData.HEROES:
+		var h: Dictionary = GameData.HEROES[id]
+		var ab: Dictionary = GameData.ABILITIES[h["ability"]]
+		var army := ", ".join(h["army"].keys().map(func(u): return GameData.UNITS[u]["name"]))
+		opts.append(["%s %s" % [h["name"], h["title"]],
+			"HP %d. Passive: %s Ability - %s: %s Army: %s." % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"], army],
+			func(): _start_run(id)])
+	_menu("Choose your hero", "", opts)
+
+
+func _start_run(id: String) -> void:
+	RunState.new_run(id)
+	_show_map()
+
+
+func _show_map() -> void:
+	var m := MapScreen.new()
+	m.node_selected.connect(_on_node)
+	_swap(m)
+
+
+func _on_node(p: Vector2i) -> void:
+	RunState.pos = p
+	var type: String = RunState.map[p.x][p.y]["type"]
+	match type:
+		"battle", "elite", "boss":
+			_battle(type, p.x)
+		"recruit":
+			_offer_units("Recruiting Post", "Fresh volunteers gather under your banner.", 4)
+		"rest":
+			var amount := int(RunState.max_hp * 0.35)
+			RunState.heal(amount)
+			_menu("Campfire", "Your company rests. You recover %d HP." % amount, [["March on", "", _show_map]])
+		"shrine":
+			_shrine()
+
+
+func _battle(type: String, layer: int) -> void:
+	var e := RunState.enemy_for(type, layer)
+	var player := BattleSide.new(RunState.hero["name"], RunState.mods(), RunState.army_list(),
+		RunState.hp, RunState.max_hp, RunState.rng, RunState.hero["ability"])
+	var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
+	var b := BattleScreen.new()
+	b.setup(player, enemy, type.capitalize())
+	b.finished.connect(func(won: bool, hp_left: int): _battle_done(type, won, hp_left))
+	_swap(b)
+
+
+func _battle_done(type: String, won: bool, hp_left: int) -> void:
+	RunState.hp = hp_left
+	if not won:
+		_menu("Defeat", "Your banner falls. The run is over.", [["Back to title", "", _title]])
+		return
+	RunState.heal(int(RunState.mods().get("heal_after", 0)))
+	match type:
+		"boss":
+			_menu("Victory!", "The Ashen King is broken. The march is won.", [["Back to title", "", _title]])
+		"elite":
+			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
+		_:
+			_offer_units("Victory!", "Survivors of the field ask to join you.", 3)
+
+
+func _offer_units(title: String, body: String, count: int) -> void:
+	var opts: Array = []
+	for uid in RunState.unit_offers(3):
+		var d: Dictionary = GameData.UNITS[uid]
+		opts.append(["Recruit %d x %s" % [count, d["name"]],
+			"%s  (ATK %d, HP %d, charge %d)" % [d["desc"], d["atk"], d["hp"], d["charge"]],
+			func(): RunState.add_units(uid, count); _show_map()])
+	opts.append(["Bind wounds", "Heal 5 HP instead.", func(): RunState.heal(5); _show_map()])
+	_menu(title, body + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
+
+
+func _offer_relics(title: String, body: String) -> void:
+	var offers := RunState.relic_offers(3)
+	if offers.is_empty():
+		_offer_units(title, body, 4)
+		return
+	var opts: Array = []
+	for r in offers:
+		var d: Dictionary = GameData.RELICS[r]
+		opts.append([d["name"], d["desc"], func(): RunState.relics.append(r); _show_map()])
+	_menu(title, body, opts)
+
+
+func _shrine() -> void:
+	var offers := RunState.relic_offers(2)
+	var opts: Array = []
+	for r in offers:
+		var d: Dictionary = GameData.RELICS[r]
+		opts.append(["Take the %s (costs 6 HP)" % d["name"], d["desc"],
+			func(): RunState.hp = maxi(1, RunState.hp - 6); RunState.relics.append(r); _show_map()])
+	opts.append(["Leave it be", "", _show_map])
+	_menu("Forgotten Shrine", "An old altar hums. Its gifts are paid for in blood.", opts)

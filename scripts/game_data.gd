@@ -1,0 +1,66 @@
+class_name GameData
+extends RefCounted
+## All static content lives here for now: units, heroes, abilities, relics, enemies.
+## Later this is a good candidate to move into .tres Resources so you can edit it in the inspector.
+
+const COLORS := [Color(0.85, 0.33, 0.31), Color(0.29, 0.56, 0.85), Color(0.36, 0.72, 0.36)]
+const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
+
+## atk: contributes to formation power. hp: toughness while idle.
+## charge: turns a formation needs before it strikes (the slowest member decides).
+## wall: extra HP when this unit becomes a wall. meter: hero meter gained when its formation strikes.
+const UNITS := {
+	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 2, "charge": 2, "wall": 0, "meter": 0,
+		"desc": "Reliable line infantry."},
+	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
+		"desc": "Fragile, but strikes after a single turn."},
+	"brute": {"name": "Brute", "glyph": "B", "atk": 5, "hp": 3, "charge": 3, "wall": 0, "meter": 0,
+		"desc": "Slow to rouse, devastating when it lands."},
+	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 2, "hp": 3, "charge": 2, "wall": 3, "meter": 0,
+		"desc": "Builds much sturdier walls."},
+	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 2, "charge": 2, "wall": 0, "meter": 0,
+		"desc": "Strong all-rounder."},
+	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 3,
+		"desc": "Its formations feed your hero's ability meter."},
+}
+
+const ABILITIES := {
+	"rally": {"name": "Rally", "desc": "Gain 2 extra actions this turn."},
+	"firebrand": {"name": "Firebrand", "desc": "Deal 3 damage to the front piece of every enemy column."},
+	"tide": {"name": "Turning Tide", "desc": "Your charging formations advance 1 turn; ready ones strike at once."},
+	"bulwark": {"name": "Bulwark", "desc": "Every wall you own gains +3 HP."},
+}
+
+## Mods are summed from hero + relics. Known keys:
+## wall_hp, power_bonus (fraction), charge_minus, actions, start_meter, free_reinforce, meter_gain, heal_after
+const HEROES := {
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 40,
+		"army": {"spear": 9, "shield": 6, "archer": 6},
+		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
+	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 34,
+		"army": {"brute": 6, "spear": 9, "archer": 6},
+		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 36,
+		"army": {"archer": 9, "mystic": 6, "rider": 6},
+		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
+		"ability": "tide"},
+}
+
+const ENEMY_HEROES := [
+	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "ability": "firebrand"},
+	{"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "pool": ["shield", "mystic", "spear"], "ability": "bulwark"},
+	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "ability": "rally"},
+]
+
+const BOSS := {"name": "The Ashen King", "mods": {"power_bonus": 0.2, "wall_hp": 1},
+	"pool": ["brute", "shield", "rider", "spear"], "ability": "tide"}
+
+const RELICS := {
+	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},
+	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}},
+	"whetstone": {"name": "Whetstone", "desc": "Formations hit 15% harder.", "mods": {"power_bonus": 0.15}},
+	"quick_horn": {"name": "Quick Horn", "desc": "Formations charge 1 turn faster (min 1).", "mods": {"charge_minus": 1}},
+	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with 6 meter.", "mods": {"start_meter": 6}},
+	"field_medic": {"name": "Field Medic", "desc": "Heal 4 HP after each victory.", "mods": {"heal_after": 4}},
+	"runed_stone": {"name": "Runed Stone", "desc": "+2 meter every time a formation strikes.", "mods": {"meter_gain": 2}},
+}
