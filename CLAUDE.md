@@ -38,5 +38,5 @@ Run both tests after changing rules or screens.
 
 ## Deploy
 Pushing to `main` runs `.github/workflows/web.yml`. It tests, exports Web and force-pushes the
-build to the `web-build` branch, which the static host (Vercel) serves. Add `?seed=N` to the URL
+build to the `web-build` branch, which the static host (Vercel) serves. (Cloudflare Pages is not an option: 25 MB file cap vs ~35 MB index.wasm.) Add `?seed=N` to the URL
 to reproduce a run.

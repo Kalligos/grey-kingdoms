@@ -34,7 +34,8 @@ special server headers are needed and it works on iOS Safari) and force-pushes t
 - **Vercel:** Add New → Project → import this repo → Framework preset **Other**, leave the build
   command empty, output directory `.`; then in Settings → Git set the **Production Branch** to
   `web-build`. The `vercel.json` on `main` stops Vercel from trying to deploy `main` itself.
-- **Cloudflare Pages** works the same way (production branch `web-build`, no build command).
+- **Netlify** works the same way (branch `web-build`, no build command, publish directory `.`).
+  Not Cloudflare Pages: it caps single files at 25 MB, and Godot's `index.wasm` is ~35 MB.
 
 To build locally instead: Project → Export → Web → Export Project into `build/web/`, then serve
 that folder with any static server (for example `python3 -m http.server -d build/web`).
