@@ -92,7 +92,8 @@ scripts/
   main.gd               screen flow / state machine
   battle/battle_side.gd pure rules for one side (cloneable, testable)
   battle/battle_ai.gd   greedy AI using cloned simulations
-  battle/battle.gd      battle view, input, turn sequencing
+  battle/battle.gd      battle view, input, animation, turn sequencing
+  battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
   screens/menu_screen.gd generic choice screen (menus, rewards, events)
   screens/map_screen.gd node map view
 tests/

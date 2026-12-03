@@ -1,23 +1,46 @@
 extends Node2D
-## Battle view + turn flow, laid out for a portrait phone screen (720x1280 design size).
-## Rules live in BattleSide; this script only draws, handles touch and sequences turns.
+## Battle view + turn flow for a portrait phone. Rules live in BattleSide; this script only draws,
+## animates, handles touch and sequences turns.
+##
+## The screen is woodcut pixel art on a 144x256 art-pixel grid, scaled 5x to the 720x1280 design
+## size (art and palette live in PixelArt). The view keeps its own copy of every piece in `vis`,
+## keyed by side and piece id. After each rules change it animates those copies toward what the
+## rules now say, then snaps to the rules, so the board always ends up exactly right.
 ##
 ## Touch controls:
 ##   Tap an idle unit to select it. If it is the back unit of its column, tap (or drag to)
 ##   another column to move it there. With a unit selected, the left button becomes "Dismiss".
+##   Tapping while something animates finishes it at once; on your turn the tap then still counts.
 
 signal finished(won: bool, hp_left: int)
 
-const W := 720
-const H := 1280
-const CELL := 80
-const BX := 40
+const PX := PixelArt.SCALE ## design units per art pixel
+const AW := 144 ## art pixels across
+const AH := 256
+const W := AW * PX
+const H := AH * PX
+const CELL := 16
+const BX := 8 ## left edge of both boards
+const EF := 117 ## enemy board's front edge (its bottom)
+const PF := 123 ## player board's front edge (its top)
+const BOARD_W := CELL * BattleSide.COLS
 const BOARD_H := CELL * BattleSide.ROWS
-const ENEMY_FRONT_Y := 104 + BOARD_H
-const PLAYER_FRONT_Y := ENEMY_FRONT_Y + 32
+const PANEL_Y := [221, 2] ## hero panels: player, enemy
+const BTN_Y := 239
+const BTN_H := 16 ## 80 design units, a comfortable tap target
+const BUTTONS := [[7, 41], [51, 41], [95, 41]] ## x, width
 const PLAYER := 0
 const ENEMY := 1
 const NONE := Vector2i(-1, -1)
+const INK := PixelArt.INK
+
+## Animation timings in ms ("Balanced"). anim_speed scales them all.
+const T := {"select": 80, "move": 150, "land": 70, "flash": 140, "unfurl": 200, "slide": 140,
+	"think": 350, "banner": 600, "tick": 110, "windup": 100, "travel": 230, "hitstop": 60,
+	"shake": 160, "number": 700, "drain": 360, "dissolve": 150}
+
+## 1 = Balanced, 2 = twice as fast. A settings slider will set this later.
+var anim_speed := 1.0
 
 var sides: Array = []
 var label := "Battle"
@@ -25,17 +48,30 @@ var turn := PLAYER
 var actions := 0
 var busy := true
 var over := false
+var won := false
 var selected := NONE ## (column, piece index) on the player's board
 var dragging := false
 var pressing_selected := false
-var effects: Array = []
-var banner := ""
+var pressed_btn := -1
+var pointer := Vector2(-1, -1) ## last touch position, art pixels
+var banner := "" ## short message shown in the status line
 var banner_t := 0.0
-var font: Font
 
-var btn_left: Button
-var btn_ability: Button
-var btn_end: Button
+## Piece views: key -> {id, side, col, p (copy of the piece), x, y, lift, flash, alpha, unfurl, over, under}
+var vis := {}
+var loose: Array = [] ## views that already left the board but are still fading out
+var disp: Array = [Vector2.ZERO, Vector2.ZERO] ## shown (hp, meter) per side, drained toward the rules
+var tweens: Array = []
+var skipping := false
+var queued: Array = [] ## [pressed, art position] touches that came in while an animation was skipped
+var sel_lift := 0.0
+var parts: Array = []
+var nums: Array = []
+var shake_t := 0.0
+var shake_dur := 1.0
+var shake_mag := 0.0
+var shake_off := Vector2i.ZERO
+var fx_rng := RandomNumberGenerator.new() ## effects only, so the game's own RNG is untouched
 
 
 func setup(player: BattleSide, enemy: BattleSide, label_: String = "Battle") -> void:
@@ -44,17 +80,15 @@ func setup(player: BattleSide, enemy: BattleSide, label_: String = "Battle") -> 
 
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	get_viewport().size_changed.connect(_center)
 	_center()
-	var y := PLAYER_FRONT_Y + BOARD_H + 92
-	btn_left = _button(Vector2(BX, y), _on_left_button)
-	btn_ability = _button(Vector2(BX + 218, y), _on_ability)
-	btn_end = _button(Vector2(BX + 436, y), _on_end)
+	for s in 2:
+		disp[s] = Vector2(sides[s].hp, sides[s].meter)
 	for s in sides:
 		s.reinforce()
-	_update_ui()
-	await get_tree().create_timer(0.3).timeout
+	_flash(label if label == "Battle" else label + " battle")
+	await _play_changes() # both armies march onto the field
 	_start_turn(PLAYER)
 
 
@@ -65,32 +99,27 @@ func _center() -> void:
 	queue_redraw()
 
 
-func _button(pos: Vector2, cb: Callable) -> Button:
-	var b := Button.new()
-	b.position = pos
-	b.size = Vector2(204, 76)
-	b.add_theme_font_size_override("font_size", 20)
-	b.pressed.connect(cb)
-	add_child(b)
-	return b
-
-
 # ---------------------------------------------------------------- turn flow
 
 func _start_turn(who: int) -> void:
 	busy = true
 	turn = who
+	actions = 0
+	skipping = false
+	queued = []
 	_clear_selection()
-	_update_ui()
-	_flash("Your turn" if who == PLAYER else "%s's turn" % sides[ENEMY].name)
-	await _do_strikes(who, sides[who].tick_formations(1))
+	var ready: Array = sides[who].tick_formations(1)
+	await _play_changes() # timers tick
+	if not ready.is_empty():
+		await _wait(T["banner"])
+	await _do_strikes(who, ready)
 	if _check_over():
 		return
 	actions = sides[who].actions_per_turn()
-	busy = false
-	_update_ui()
 	if who == ENEMY:
 		_run_ai()
+	else:
+		_set_ready()
 
 
 func _end_turn() -> void:
@@ -99,47 +128,78 @@ func _end_turn() -> void:
 	_start_turn(1 - turn)
 
 
-func _after_action(r: Dictionary, cost: int = 1) -> void:
+## Call right after a rules action. Animates it, then hands control back (or ends the turn).
+## hint: see _play_changes. "move" makes the moved unit hop instead of slide.
+func _after_action(r: Dictionary, cost: int = 1, hint: Dictionary = {}) -> void:
+	busy = true
 	_clear_selection()
 	actions -= cost
 	var bonus: int = r.get("bonus", 0)
 	if bonus > 0:
 		actions += bonus
 		_flash("Combo! +%d action%s" % [bonus, "s" if bonus > 1 else ""])
-	_update_ui()
+	var h := hint.duplicate()
+	var side: int = h.get("side", turn)
+	h["side"] = side
+	var evs: Array = []
+	for e in r.get("events", []):
+		evs.append([side, e])
+	h["events"] = evs
+	await _play_changes(h)
 	if _check_over():
 		return
 	if actions <= 0:
 		_end_turn()
+	elif turn == PLAYER:
+		_set_ready()
+
+
+## The player may act again. Touches that came in during a skipped animation are replayed now.
+func _set_ready() -> void:
+	skipping = false
+	busy = false
+	_drain(PLAYER)
+	_drain(ENEMY)
+	queue_redraw()
+	var q := queued
+	queued = []
+	for e in q:
+		if _my_turn():
+			_touch(e[0], e[1])
 
 
 func _do_strikes(who: int, ready: Array) -> void:
+	var foe: BattleSide = sides[1 - who]
 	for rd in ready:
-		var log: Dictionary = sides[who].strike(rd[0], rd[1], sides[1 - who])
-		if log.is_empty():
-			continue
-		_strike_effect(who, log)
-		queue_redraw()
-		await get_tree().create_timer(0.45).timeout
-		if sides[1 - who].hp <= 0:
+		if foe.hp <= 0:
 			break
+		var c: int = rd[0]
+		var in_way: Array = []
+		for p in foe.columns[c]:
+			in_way.append(_key(1 - who, p["id"]))
+		var res: Dictionary = sides[who].strike(c, rd[1], foe)
+		if res.is_empty():
+			continue
+		await _play_strike(who, _key(who, rd[1]), in_way, res)
 
 
 func _run_ai() -> void:
 	while not over and turn == ENEMY and actions > 0:
-		await get_tree().create_timer(0.45).timeout
-		if over:
+		skipping = false
+		await _wait(T["think"])
+		if over or turn != ENEMY:
 			return
 		var me: BattleSide = sides[ENEMY]
 		var act := BattleAI.choose(me, sides[PLAYER])
 		match act["type"]:
 			"move":
-				_after_action(me.move(act["a"], act["b"]))
+				var pid: int = me.columns[act["a"]].back()["id"]
+				await _after_action(me.move(act["a"], act["b"]), 1, {"move": [act["a"], act["b"], pid]})
 			"delete":
-				_after_action(me.delete(act["c"], act["i"]))
+				await _after_action(me.delete(act["c"], act["i"]))
 			"reinforce":
 				me.reinforce()
-				_after_action({}, me.reinforce_cost())
+				await _after_action({}, me.reinforce_cost())
 			"ability":
 				await _use_ability(ENEMY)
 			_:
@@ -153,10 +213,13 @@ func _use_ability(who: int) -> void:
 	_flash("%s: %s!" % [s.name, GameData.ABILITIES[s.ability]["name"]])
 	var res := s.use_ability(sides[1 - who])
 	actions += int(res.get("actions", 0))
+	_drain(who)
+	await _play_changes({"side": who, "burst": true})
 	await _do_strikes(who, res.get("ready", []))
-	_check_over()
-	busy = over
-	_update_ui()
+	if _check_over():
+		return
+	if who == PLAYER:
+		_set_ready()
 
 
 func _check_over() -> bool:
@@ -166,23 +229,75 @@ func _check_over() -> bool:
 		return false
 	over = true
 	busy = true
-	_update_ui()
 	_finish(sides[ENEMY].hp <= 0)
 	return true
 
 
-func _finish(won: bool) -> void:
-	banner = "VICTORY" if won else "DEFEAT"
-	banner_t = 99.0
+func _finish(won_: bool) -> void:
+	won = won_
+	skipping = false
 	queue_redraw()
 	await get_tree().create_timer(1.8).timeout
-	finished.emit(won, sides[PLAYER].hp)
+	finished.emit(won_, sides[PLAYER].hp)
 
 
 # ---------------------------------------------------------------- input
 
 func _my_turn() -> bool:
 	return turn == PLAYER and not busy and not over
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		pointer = (make_input_local(event) as InputEventMouseMotion).position / PX
+		if dragging or pressed_btn >= 0:
+			queue_redraw()
+		return
+	var mb := event as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT or over:
+		return
+	var pos := (make_input_local(mb) as InputEventMouseButton).position / PX
+	pointer = pos
+	if not _my_turn():
+		# Busy: a tap finishes the running animation. On your own turn it still counts afterwards.
+		if mb.pressed:
+			if not tweens.is_empty():
+				skipping = true
+			queued = [[true, pos]] if turn == PLAYER else []
+		elif not queued.is_empty():
+			queued.append([false, pos])
+		return
+	_touch(mb.pressed, pos)
+
+
+func _touch(pressed: bool, pos: Vector2) -> void:
+	if pressed:
+		pressed_btn = _button_at(pos)
+		if pressed_btn < 0:
+			_on_press(_player_cell(pos))
+	elif pressed_btn >= 0:
+		var b := pressed_btn
+		pressed_btn = -1
+		if _button_at(pos) == b:
+			_on_button(b)
+	else:
+		_on_release(_player_cell(pos))
+	queue_redraw()
+
+
+func _button_at(pos: Vector2) -> int:
+	for i in BUTTONS.size():
+		var b: Array = BUTTONS[i]
+		if Rect2(b[0], BTN_Y, b[1] + 1, BTN_H + 1).has_point(pos):
+			return i
+	return -1
+
+
+func _on_button(i: int) -> void:
+	match i:
+		0: _on_left_button()
+		1: _on_ability()
+		2: _on_end()
 
 
 func _on_left_button() -> void:
@@ -210,23 +325,6 @@ func _on_end() -> void:
 		_end_turn()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		if dragging:
-			queue_redraw()
-		return
-	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
-		return
-	if not _my_turn():
-		return
-	var cell := _player_cell(get_local_mouse_position())
-	if event.pressed:
-		_on_press(cell)
-	else:
-		_on_release(cell)
-	_update_ui()
-
-
 func _sel_is_back() -> bool:
 	var me: BattleSide = sides[PLAYER]
 	return selected != NONE and selected.y == me.columns[selected.x].size() - 1 and me.can_pick(selected.x)
@@ -246,11 +344,10 @@ func _on_press(cell: Vector2i) -> void:
 			dragging = _sel_is_back()
 			return
 		if cell.x != selected.x and _sel_is_back() and me.can_move(selected.x, cell.x):
-			_after_action(me.move(selected.x, cell.x))
+			_move(selected.x, cell.x)
 			return
 	if me.can_delete(cell.x, i):
-		selected = Vector2i(cell.x, i)
-		dragging = _sel_is_back()
+		_select(cell.x, i)
 	elif selected != NONE and _sel_is_back() and cell.x != selected.x:
 		_flash("No room in that column")
 	else:
@@ -261,7 +358,7 @@ func _on_release(cell: Vector2i) -> void:
 	var me: BattleSide = sides[PLAYER]
 	if dragging and selected != NONE and cell.x >= 0 and cell.x != selected.x:
 		if me.can_move(selected.x, cell.x):
-			_after_action(me.move(selected.x, cell.x))
+			_move(selected.x, cell.x)
 		else:
 			_flash("No room in that column")
 	elif pressing_selected and cell.x == selected.x:
@@ -270,182 +367,709 @@ func _on_release(cell: Vector2i) -> void:
 	pressing_selected = false
 
 
+func _move(a: int, b: int) -> void:
+	var me: BattleSide = sides[PLAYER]
+	var pid: int = me.columns[a].back()["id"]
+	_after_action(me.move(a, b), 1, {"move": [a, b, pid]})
+
+
+func _select(c: int, i: int) -> void:
+	selected = Vector2i(c, i)
+	dragging = _sel_is_back()
+	sel_lift = 0.0
+	_start_tween(T["select"], func(k: float) -> void: sel_lift = k, "out_quad")
+
+
 func _clear_selection() -> void:
 	selected = NONE
 	dragging = false
 	pressing_selected = false
+	sel_lift = 0.0
 	queue_redraw()
 
 
+## Board cell under an art-pixel position, or NONE.
 func _player_cell(pos: Vector2) -> Vector2i:
-	var c := int(floor((pos.x - BX) / CELL))
-	var r := int(floor((pos.y - PLAYER_FRONT_Y) / CELL))
+	var c := floori((pos.x - BX) / CELL)
+	var r := floori((pos.y - PF) / CELL)
 	if c < 0 or c >= BattleSide.COLS or r < 0 or r >= BattleSide.ROWS:
 		return NONE
 	return Vector2i(c, r)
 
-
-# ---------------------------------------------------------------- feedback
 
 func _flash(text: String) -> void:
 	if over:
 		return
 	banner = text
 	banner_t = 1.2
-
-
-func _strike_effect(who: int, log: Dictionary) -> void:
-	var x: float = BX + log["col"] * CELL + CELL / 2.0
-	var reach: int = BattleSide.ROWS if log["hero_dmg"] > 0 else log["depth"] + 1
-	var a: Vector2
-	var b: Vector2
-	if who == PLAYER:
-		a = Vector2(x, PLAYER_FRONT_Y)
-		b = Vector2(x, ENEMY_FRONT_Y - reach * CELL)
-	else:
-		a = Vector2(x, ENEMY_FRONT_Y)
-		b = Vector2(x, PLAYER_FRONT_Y + reach * CELL)
-	var text := ("-%d HERO" % log["hero_dmg"]) if log["hero_dmg"] > 0 else str(log["dealt"])
-	effects.append({"a": a, "b": b, "t": 0.7, "color": GameData.COLORS[log["color"]], "text": text})
-
-
-func _process(delta: float) -> void:
-	if banner_t > 0.0:
-		banner_t -= delta
-		queue_redraw()
-	for e in effects:
-		e["t"] -= delta
-	if not effects.is_empty():
-		effects = effects.filter(func(e): return e["t"] > 0.0)
-		queue_redraw()
-
-
-func _update_ui() -> void:
-	if btn_end == null:
-		return
-	var me: BattleSide = sides[PLAYER]
-	var mine := _my_turn()
-	if selected != NONE:
-		btn_left.text = "Dismiss\nunit"
-		btn_left.disabled = not mine
-	else:
-		btn_left.text = "Reinforce %d\n%s" % [me.reserve.size(), "free" if me.reinforce_cost() == 0 else "1 action"]
-		btn_left.disabled = not (mine and me.can_reinforce())
-	var ab: Dictionary = GameData.ABILITIES[me.ability] if me.ability != "" else {"name": "-", "desc": ""}
-	btn_ability.text = "%s\n%d/%d" % [ab["name"], me.meter, BattleSide.METER_MAX]
-	btn_ability.disabled = not (mine and me.can_use_ability())
-	btn_end.text = "End turn"
-	btn_end.disabled = not mine
 	queue_redraw()
 
 
-# ---------------------------------------------------------------- drawing
+# ---------------------------------------------------------------- animation runner
+
+static func _ease(name: String, k: float) -> float:
+	match name:
+		"out_cubic":
+			return 1.0 - pow(1.0 - k, 3.0)
+		"in_quad":
+			return k * k
+		"out_quad":
+			return 1.0 - (1.0 - k) * (1.0 - k)
+		"in_out_quad":
+			return 2.0 * k * k if k < 0.5 else 1.0 - pow(-2.0 * k + 2.0, 2.0) / 2.0
+	return k
+
+
+## Runs fn(eased progress 0..1) over ms (scaled by anim_speed) without waiting for it.
+func _start_tween(ms: float, fn: Callable, ease_name: String = "") -> Dictionary:
+	var tw := {"t": 0.0, "dur": ms / 1000.0 / anim_speed, "fn": fn, "ease": ease_name, "done": false}
+	if skipping or tw["dur"] <= 0.0:
+		fn.call(1.0)
+		tw["done"] = true
+		return tw
+	fn.call(0.0)
+	tweens.append(tw)
+	return tw
+
+
+## Same, and waits until it has finished. While skipping, returns at once.
+func _anim(ms: float, fn: Callable, ease_name: String = "") -> void:
+	var tw := _start_tween(ms, fn, ease_name)
+	while not tw["done"]:
+		await get_tree().process_frame
+
+
+func _wait(ms: float) -> void:
+	await _anim(ms, func(_k: float) -> void: pass)
+
+
+func _process(delta: float) -> void:
+	var live := dragging or pressed_btn >= 0 or banner_t > 0.0 or shake_t > 0.0 \
+		or not tweens.is_empty() or not parts.is_empty() or not nums.is_empty()
+	if not tweens.is_empty():
+		for tw in tweens.duplicate():
+			tw["t"] += delta
+			var k := 1.0 if skipping else minf(1.0, tw["t"] / tw["dur"])
+			tw["fn"].call(_ease(tw["ease"], k))
+			if k >= 1.0:
+				tw["done"] = true
+		tweens = tweens.filter(func(tw): return not tw["done"])
+	banner_t -= delta
+	var dt := delta * anim_speed
+	for q in parts:
+		q["life"] -= dt
+		q["x"] += q["vx"] * dt
+		q["y"] += q["vy"] * dt
+		q["vy"] += 260.0 * dt
+	parts = parts.filter(func(q): return q["life"] > 0.0)
+	for n in nums:
+		n["life"] -= dt
+		var k: float = 1.0 - n["life"] / n["max"]
+		n["y"] = n["y0"] - (10.0 if n["big"] else 6.0) * _ease("out_cubic", minf(1.0, k * 1.6))
+	nums = nums.filter(func(n): return n["life"] > 0.0)
+	if shake_t > 0.0:
+		shake_t -= dt
+		var m := maxf(0.0, shake_t / shake_dur) * shake_mag
+		shake_off = Vector2i(roundi(fx_rng.randf_range(-m, m)), roundi(fx_rng.randf_range(-m, m)))
+	else:
+		shake_off = Vector2i.ZERO
+	if live:
+		queue_redraw()
+
+
+func _shake(ms: float, mag: float) -> void:
+	shake_t = ms / 1000.0
+	shake_dur = shake_t
+	shake_mag = mag
+
+
+func _number(x: float, y: float, text: String, big: bool) -> void:
+	var life: float = T["number"] * (1.0 if big else 0.7) / 1000.0
+	nums.append({"x": x, "y0": y, "y": y, "text": text, "big": big, "life": life, "max": life})
+
+
+func _burst(v: Dictionary, n: int) -> void:
+	var p: Dictionary = v["p"]
+	var c: Color = INK if p["kind"] == "wall" else PixelArt.TEAM[p["color"]]
+	_burst_at(v["x"], v["y"], p["height"] * CELL, n, c)
+
+
+func _burst_at(x: float, y: float, h: float, n: int, c: Color) -> void:
+	for i in n:
+		parts.append({"x": x + 2.0 + fx_rng.randf() * 11.0, "y": y + 2.0 + fx_rng.randf() * maxf(1.0, h - 4.0),
+			"vx": fx_rng.randf_range(-60.0, 60.0), "vy": -30.0 - fx_rng.randf() * 70.0,
+			"life": 0.32 + fx_rng.randf() * 0.2, "max": 0.52, "c": c})
+
+
+## Ease the shown HP and meter of a side toward the rules (doesn't block).
+func _drain(s: int) -> void:
+	var from: Vector2 = disp[s]
+	var to := Vector2(sides[s].hp, sides[s].meter)
+	if from == to:
+		return
+	_start_tween(T["drain"], func(k: float) -> void: disp[s] = from.lerp(to, k), "out_quad")
+
+
+# ---------------------------------------------------------------- view model
+
+static func _key(side: int, id: int) -> int:
+	return id * 2 + side
+
+
+func _slot(side: int, col: int, row: int, h: int) -> Vector2:
+	var x := BX + col * CELL
+	if side == PLAYER:
+		return Vector2(x, PF + row * CELL)
+	return Vector2(x, EF - (row + h) * CELL)
+
+
+## key -> [side, col, row, piece] for everything on both boards right now.
+func _layout() -> Dictionary:
+	var out := {}
+	for s in 2:
+		var side: BattleSide = sides[s]
+		for c in BattleSide.COLS:
+			var row := 0
+			for p in side.columns[c]:
+				out[_key(s, p["id"])] = [s, c, row, p]
+				row += p["height"]
+	return out
+
+
+func _new_view(e: Array) -> Dictionary:
+	var p: Dictionary = e[3]
+	var at := _slot(e[0], e[1], e[2], p["height"])
+	return {"id": p["id"], "side": e[0], "col": e[1], "p": p.duplicate(), "x": at.x, "y": at.y,
+		"lift": 0.0, "flash": 0.0, "alpha": 1.0, "unfurl": 1.0, "over": false, "under": false}
+
+
+## Snap the view to the rules: every piece at its slot with fresh numbers, nothing fading.
+func _sync() -> void:
+	var lay := _layout()
+	var next := {}
+	for k in lay:
+		var e: Array = lay[k]
+		var v: Dictionary = vis[k] if vis.has(k) else _new_view(e)
+		var at := _slot(e[0], e[1], e[2], e[3]["height"])
+		v["col"] = e[1]
+		v["p"] = (e[3] as Dictionary).duplicate()
+		v["x"] = at.x
+		v["y"] = at.y
+		v["lift"] = 0.0
+		v["flash"] = 0.0
+		v["alpha"] = 1.0
+		v["unfurl"] = 1.0
+		v["over"] = false
+		v["under"] = false
+		next[k] = v
+	vis = next
+	loose.clear()
+	queue_redraw()
+
+
+## Animates the board from what the view shows to what the rules now say, then snaps to the rules.
+## hint: "side" (who acted), "move" [from col, to col, piece id], "events" [[side, event], ...] from
+## BattleSide.resolve, "burst" (pieces that left were destroyed, not dismissed).
+func _play_changes(hint: Dictionary = {}) -> void:
+	var lay := _layout()
+	var mv: Array = hint.get("move", [])
+	if not mv.is_empty():
+		var mk := _key(hint.get("side", turn), mv[2])
+		if vis.has(mk):
+			await _hop(vis[mk], mv[1])
+
+	# Matches: the units flash, then a banner unfurls (or a wall sets) over them.
+	var members: Array = []
+	var born: Array = []
+	for se in hint.get("events", []):
+		var side: int = se[0]
+		var e: Dictionary = se[1]
+		var nk := _key(side, e["id"])
+		if not lay.has(nk) or vis.has(nk):
+			continue
+		var v := _new_view(lay[nk])
+		var top := INF
+		for id in e["from"]:
+			var fk := _key(side, id)
+			if vis.has(fk):
+				var m: Dictionary = vis[fk]
+				members.append(m)
+				v["x"] = m["x"]
+				top = minf(top, m["y"])
+		if top < INF:
+			v["y"] = top
+		if e["type"] == "formation":
+			v["unfurl"] = 0.0
+		else:
+			v["alpha"] = 0.0
+		born.append(v)
+	if not members.is_empty():
+		var flash_fn := func(k: float) -> void:
+			for m in members:
+				m["flash"] = 0.85 * sin(k * PI / 2.0)
+		await _anim(T["flash"], flash_fn, "out_quad")
+	if not born.is_empty():
+		for m in members:
+			vis.erase(_key(m["side"], m["id"]))
+			m["under"] = true
+			loose.append(m)
+		for v in born:
+			vis[_key(v["side"], v["id"])] = v
+		var unfurl_fn := func(k: float) -> void:
+			for m in members:
+				m["alpha"] = 1.0 - k
+				m["flash"] = 0.85 * (1.0 - k)
+			for v in born:
+				if v["p"]["kind"] == "formation":
+					v["unfurl"] = k
+				else:
+					v["alpha"] = k
+					v["flash"] = 0.85 * (1.0 - k)
+		await _anim(T["unfurl"], unfurl_fn, "out_quad")
+		loose.clear()
+
+	# Pieces that left the board fade out; changed strengths and timers flash.
+	var gone: Array = []
+	var bumped: Array = []
+	var ticked: Array = []
+	for k in vis.keys():
+		var v: Dictionary = vis[k]
+		if not lay.has(k):
+			gone.append(v)
+			continue
+		var now: Dictionary = lay[k][3]
+		var was: Dictionary = v["p"]
+		var dv := BattleSide.toughness(now) - BattleSide.toughness(was)
+		if dv != 0:
+			_number(v["x"] + 7.5, v["y"] + 4.0, ("+%d" if dv > 0 else "%d") % dv, false)
+			bumped.append(v)
+		elif now.get("turns", 0) != was.get("turns", 0):
+			ticked.append(v)
+		v["p"] = now.duplicate()
+	if not (gone.is_empty() and bumped.is_empty() and ticked.is_empty()):
+		for v in gone:
+			vis.erase(_key(v["side"], v["id"]))
+			loose.append(v)
+			if hint.get("burst", false):
+				_burst(v, 10)
+		var pulse: Array = bumped + ticked
+		var fade_fn := func(k: float) -> void:
+			for v in gone:
+				v["alpha"] = 1.0 - k
+				v["flash"] = 0.5 * (1.0 - k)
+			for v in pulse:
+				v["flash"] = 0.6 * sin(k * PI)
+		var quick := gone.is_empty() and bumped.is_empty()
+		await _anim(T["tick"] if quick else T["dissolve"], fade_fn)
+		loose.clear()
+
+	# Everything slides to its sorted place; new arrivals march in from the back.
+	var moves: Array = [] ## [view, from, to, is new]
+	var any_new := false
+	for k in lay:
+		var e: Array = lay[k]
+		var to := _slot(e[0], e[1], e[2], e[3]["height"])
+		if vis.has(k):
+			var v: Dictionary = vis[k]
+			if not is_equal_approx(v["x"], to.x) or not is_equal_approx(v["y"], to.y):
+				moves.append([v, Vector2(v["x"], v["y"]), to, false])
+		else:
+			var v := _new_view(e)
+			v["alpha"] = 0.0
+			vis[k] = v
+			moves.append([v, to + Vector2(0, CELL if e[0] == PLAYER else -CELL), to, true])
+			any_new = true
+	if not moves.is_empty():
+		var slide_fn := func(k: float) -> void:
+			for m in moves:
+				var v: Dictionary = m[0]
+				var t := _ease("out_cubic" if m[3] else "in_out_quad", k)
+				var p: Vector2 = (m[1] as Vector2).lerp(m[2], t)
+				v["x"] = p.x
+				v["y"] = p.y
+				if m[3]:
+					v["alpha"] = t
+		await _anim(T["move"] if any_new else T["slide"], slide_fn)
+	_sync()
+
+
+## A moved unit hops to the back of its new column.
+func _hop(v: Dictionary, to_col: int) -> void:
+	var row := 0
+	for k in vis:
+		var o: Dictionary = vis[k]
+		if o["side"] == v["side"] and o["col"] == to_col and o["id"] != v["id"]:
+			row += o["p"]["height"]
+	var to := _slot(v["side"], to_col, row, 1)
+	var from := Vector2(v["x"], v["y"])
+	v["col"] = to_col
+	v["over"] = true
+	var hop_fn := func(k: float) -> void:
+		var p := from.lerp(to, k)
+		v["x"] = p.x
+		v["y"] = p.y
+		v["lift"] = roundf(sin(k * PI) * 4.0)
+	await _anim(T["move"], hop_fn, "out_cubic")
+	var land_fn := func(k: float) -> void:
+		v["lift"] = -roundf(sin(k * PI))
+	await _anim(T["land"], land_fn)
+	v["lift"] = 0.0
+	v["over"] = false
+
+
+## One formation charges: wind-up, then along its column through whatever stands there (a hit-stop
+## at each impact) and into the hero if power is left. The rules have already resolved the strike:
+## `res` is its log and `in_way` the keys of the enemy pieces that stood in that column, front first.
+func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
+	var evs: Array = []
+	for e in res.get("events", []):
+		evs.append([who, e])
+	for e in res.get("enemy_events", []):
+		evs.append([1 - who, e])
+	if not vis.has(fkey):
+		await _play_changes({"events": evs})
+		return
+	var f: Dictionary = vis[fkey]
+	var up := who == PLAYER
+	f["over"] = true
+	var y0: float = f["y"]
+	var lean := 3.0 if up else -3.0
+	var wind_fn := func(k: float) -> void:
+		f["y"] = y0 + lean * k
+		f["flash"] = 0.35 * k
+	await _anim(T["windup"], wind_fn, "out_quad")
+	f["flash"] = 0.0
+
+	var hero_y := 18.0 if up else 174.0 ## banner position where it meets the hero panel
+	var speed := absf(float(f["y"]) - hero_y) / float(T["travel"])
+	var left: int = f["p"]["power"]
+	var first := true
+	for tk in in_way:
+		if left <= 0:
+			break
+		if not vis.has(tk):
+			continue
+		var t: Dictionary = vis[tk]
+		var stop: float = t["y"] + t["p"]["height"] * CELL if up else t["y"] - 48.0
+		await _glide(f, stop, speed, first)
+		first = false
+		var tough := BattleSide.toughness(t["p"])
+		var hit := mini(left, tough)
+		left -= hit
+		f["p"]["power"] = left
+		_number(t["x"] + 7.5, t["y"] + 4.0, "-%d" % hit, false)
+		if hit >= tough:
+			vis.erase(tk)
+			_burst(t, 14 if t["p"]["kind"] == "wall" else 10)
+		else:
+			BattleSide.damage(t["p"], hit)
+			t["flash"] = 0.6
+		_shake(T["shake"] * 0.5, 1.0)
+		f["flash"] = 0.6
+		await _wait(T["hitstop"])
+		f["flash"] = 0.0
+		t["flash"] = 0.0
+	if left > 0:
+		await _glide(f, hero_y, speed, first)
+		_number(f["x"] + 7.5, 22.0 if up else 210.0, "-%d" % left, true)
+		_shake(T["shake"], 2.0)
+		_burst_at(f["x"], hero_y - 6.0 if up else hero_y + 38.0, 12.0, 12, PixelArt.TEAM[f["p"]["color"]])
+		_drain(1 - who)
+		f["flash"] = 0.8
+		await _wait(T["hitstop"] * 2)
+	_drain(who)
+	var fl0: float = f["flash"]
+	var fade_fn := func(k: float) -> void:
+		f["alpha"] = 1.0 - k
+		f["flash"] = fl0 * (1.0 - k)
+	await _anim(T["dissolve"], fade_fn)
+	vis.erase(fkey)
+	await _play_changes({"events": evs})
+
+
+func _glide(f: Dictionary, to_y: float, speed: float, first: bool) -> void:
+	var from: float = f["y"]
+	var glide_fn := func(k: float) -> void:
+		f["y"] = lerpf(from, to_y, k)
+	await _anim(absf(from - to_y) / maxf(speed, 0.001), glide_fn, "in_quad" if first else "")
+
+
+# ---------------------------------------------------------------- drawing (art-pixel coordinates)
+
+func _rect(x: float, y: float, w: float, h: float, c: Color) -> void:
+	draw_rect(Rect2(x * PX, y * PX, w * PX, h * PX), c)
+
+
+func _frame(x: float, y: float, w: float, h: float, c: Color) -> void:
+	_rect(x, y, w, 1, c)
+	_rect(x, y + h - 1, w, 1, c)
+	_rect(x, y + 1, 1, h - 2, c)
+	_rect(x + w - 1, y + 1, 1, h - 2, c)
+
+
+func _tex(t: Texture2D, x: float, y: float, mod: Color = Color.WHITE, sc: int = 1) -> void:
+	draw_texture_rect(t, Rect2(x * PX, y * PX, t.get_width() * PX * sc, t.get_height() * PX * sc), false, mod)
+
+
+static func _a(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, c.a * a)
+
+
+## Pixel text; returns its width. opts: big, outline (Color), first (Color of the first letter),
+## alpha, scale, split_x + split_col (pixels from split_x rightward use split_col).
+func _text(s: String, x: float, y: float, col: Color, opts: Dictionary = {}) -> int:
+	s = s.to_upper()
+	var big: bool = opts.get("big", false)
+	var sc: int = opts.get("scale", 1)
+	var a: float = opts.get("alpha", 1.0)
+	var adv := (6 if big else 4) * sc
+	if opts.has("outline"):
+		var oc := _a(opts["outline"], a)
+		for k in s.length():
+			var g := PixelArt.glyph(s[k], big, true)
+			if g != null:
+				_tex(g, x + k * adv - sc, y - sc, oc, sc)
+	var split: float = opts.get("split_x", INF)
+	for k in s.length():
+		var g := PixelArt.glyph(s[k], big)
+		if g == null:
+			continue
+		var c: Color = opts["first"] if k == 0 and opts.has("first") else col
+		var gx := x + k * adv
+		var gw := g.get_width() * sc
+		var gh := g.get_height() * sc
+		if gx >= split:
+			c = opts["split_col"]
+		elif gx + gw > split:
+			var cut := split - gx
+			draw_texture_rect_region(g, Rect2(gx * PX, y * PX, cut * PX, gh * PX),
+				Rect2(0, 0, cut / sc, g.get_height()), _a(c, a))
+			draw_texture_rect_region(g, Rect2((gx + cut) * PX, y * PX, (gw - cut) * PX, gh * PX),
+				Rect2(cut / sc, 0, (gw - cut) / sc, g.get_height()), _a(opts["split_col"], a))
+			continue
+		_tex(g, gx, y, _a(c, a), sc)
+	return PixelArt.text_width(s, big) * sc
+
 
 func _draw() -> void:
-	var vp := get_viewport_rect().size
-	draw_rect(Rect2(-position, vp), Color(0.09, 0.09, 0.1))
-	var bw := BattleSide.COLS * CELL
-	draw_rect(Rect2(BX, ENEMY_FRONT_Y - BOARD_H, bw, BOARD_H), Color(0.15, 0.13, 0.14))
-	draw_rect(Rect2(BX, PLAYER_FRONT_Y, bw, BOARD_H), Color(0.12, 0.14, 0.16))
-	for c in BattleSide.COLS + 1:
-		var x := BX + c * CELL
-		draw_line(Vector2(x, ENEMY_FRONT_Y - BOARD_H), Vector2(x, ENEMY_FRONT_Y), Color(1, 1, 1, 0.05))
-		draw_line(Vector2(x, PLAYER_FRONT_Y), Vector2(x, PLAYER_FRONT_Y + BOARD_H), Color(1, 1, 1, 0.05))
-
+	draw_rect(Rect2(-position, get_viewport_rect().size), PixelArt.BG)
+	draw_set_transform(Vector2(shake_off) * PX)
+	_draw_board(ENEMY)
+	_draw_board(PLAYER)
 	var me: BattleSide = sides[PLAYER]
 	if _my_turn() and _sel_is_back():
 		for c in BattleSide.COLS:
 			if me.can_move(selected.x, c):
-				draw_rect(Rect2(BX + c * CELL, PLAYER_FRONT_Y, CELL, BOARD_H), Color(1, 1, 0.6, 0.06))
-
-	for who in 2:
-		var s: BattleSide = sides[who]
-		for c in BattleSide.COLS:
-			var row := 0
-			for i in s.columns[c].size():
-				var p: Dictionary = s.columns[c][i]
-				var is_sel := who == PLAYER and selected == Vector2i(c, i)
-				_draw_piece(_piece_rect(who, c, row, p["height"]), p, is_sel)
-				row += p["height"]
-
-	if dragging and selected != NONE and selected.y < me.columns[selected.x].size():
-		var m := get_local_mouse_position()
-		_draw_piece(Rect2(m - Vector2(CELL, CELL) * 0.45, Vector2(CELL, CELL) * 0.9), me.columns[selected.x][selected.y], false, 0.6)
-
-	_draw_hero_panel(sides[ENEMY], Vector2(BX, 12), turn == ENEMY)
-	_draw_hero_panel(sides[PLAYER], Vector2(BX, PLAYER_FRONT_Y + BOARD_H + 8), turn == PLAYER)
-
-	for e in effects:
-		var a: float = clampf(e["t"] / 0.7, 0.0, 1.0)
-		var col: Color = e["color"]
-		col.a = a
-		draw_line(e["a"], e["b"], col, 10.0 * a + 3.0)
-		draw_string(font, e["b"] + Vector2(-60, 0), e["text"], HORIZONTAL_ALIGNMENT_CENTER, 120, 28, Color(1, 1, 1, a))
-
+				_rect(BX + c * CELL, PF, 15, BOARD_H, _a(PixelArt.SELECT, 0.12))
+	var sk := _selected_key()
+	for v in loose:
+		if v["under"]:
+			_draw_view(v, sk)
+	for k in vis:
+		if not vis[k]["over"]:
+			_draw_view(vis[k], sk)
+	_draw_panel(ENEMY)
+	_draw_panel(PLAYER)
+	_draw_buttons()
+	if not over:
+		_draw_status()
+	for k in vis:
+		if vis[k]["over"]:
+			_draw_view(vis[k], sk)
+	for v in loose:
+		if not v["under"]:
+			_draw_view(v, sk)
+	if dragging and pointer.x >= 0.0 and vis.has(sk):
+		if _player_cell(pointer).x != selected.x:
+			_draw_unit(vis[sk]["p"], roundf(pointer.x - 7.0), roundf(pointer.y - 7.0), 0.6, 0.0)
+	for q in parts:
+		_rect(roundf(q["x"]), roundf(q["y"]), 1, 1, _a(q["c"], minf(1.0, q["life"] / q["max"] * 2.0)))
+	for n in nums:
+		var s: String = n["text"]
+		var big: bool = n["big"]
+		var a := minf(1.0, n["life"] / n["max"] * 3.0)
+		_text(s, roundf(n["x"] - PixelArt.text_width(s, big) / 2.0), roundf(n["y"]), PixelArt.NUM,
+			{"big": big, "outline": INK, "alpha": a})
 	if over:
-		draw_rect(Rect2(BX, ENEMY_FRONT_Y - 50, bw, 132), Color(0, 0, 0, 0.8))
-		draw_string(font, Vector2(BX, ENEMY_FRONT_Y + 34), banner, HORIZONTAL_ALIGNMENT_CENTER, bw, 60, Color(1, 0.95, 0.8))
-	else:
-		var text := banner if banner_t > 0.0 else "%s  |  %s  |  actions: %d" % [label, "Your turn" if turn == PLAYER else "Enemy turn", maxi(actions, 0)]
-		var a := clampf(banner_t, 0.0, 1.0) if banner_t > 0.0 else 0.6
-		draw_string(font, Vector2(BX, ENEMY_FRONT_Y + 23), text, HORIZONTAL_ALIGNMENT_CENTER, bw, 20, Color(1, 0.95, 0.8, a))
+		_draw_result()
+	draw_set_transform(Vector2.ZERO)
 
 
-func _piece_rect(who: int, c: int, start_row: int, h: int) -> Rect2:
-	var x := BX + c * CELL
-	if who == PLAYER:
-		return Rect2(x + 3, PLAYER_FRONT_Y + start_row * CELL + 3, CELL - 6, h * CELL - 6)
-	return Rect2(x + 3, ENEMY_FRONT_Y - (start_row + h) * CELL + 3, CELL - 6, h * CELL - 6)
+func _selected_key() -> int:
+	if selected == NONE:
+		return -1
+	var col: Array = sides[PLAYER].columns[selected.x]
+	if selected.y >= col.size():
+		return -1
+	return _key(PLAYER, col[selected.y]["id"])
 
 
-func _draw_piece(r: Rect2, p: Dictionary, is_selected: bool, alpha: float = 1.0) -> void:
-	var white := Color(1, 1, 1, alpha)
+func _draw_board(side: int) -> void:
+	var y0 := PF if side == PLAYER else EF - BOARD_H
+	_tex(PixelArt.board_tex(side, BX, y0, BOARD_W, BOARD_H), BX, y0)
+	_rect(BX - 1, y0 + BOARD_H if side == PLAYER else y0 - 1, BOARD_W + 2, 1, INK)
+	_rect(BX - 1, y0, 1, BOARD_H, INK)
+	_rect(BX + BOARD_W, y0, 1, BOARD_H, INK)
+
+
+func _draw_view(v: Dictionary, sel_key: int) -> void:
+	var a: float = v["alpha"]
+	if a <= 0.0:
+		return
+	var p: Dictionary = v["p"]
+	var x := roundf(v["x"])
+	var y := roundf(v["y"] - v["lift"])
+	var is_sel := sel_key >= 0 and _key(v["side"], v["id"]) == sel_key
+	if is_sel:
+		y -= roundf(sel_lift)
+	var fl: float = v["flash"]
 	match p["kind"]:
 		"unit":
-			var col: Color = GameData.COLORS[p["color"]]
-			col.a = alpha
-			draw_rect(r, col.darkened(0.15))
-			draw_rect(r, col.lightened(0.3), false, 2.0)
-			var d: Dictionary = GameData.UNITS[p["unit"]]
-			draw_string(font, Vector2(r.position.x, r.get_center().y + 12), d["glyph"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 34, white)
-			if p["hp"] < d["hp"]:
-				draw_string(font, r.position + Vector2(5, 18), str(p["hp"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, white)
-		"formation":
-			var col: Color = GameData.COLORS[p["color"]]
-			col.a = alpha
-			draw_rect(r, col.darkened(0.35))
-			draw_rect(r.grow(-4), col, false, 3.0)
-			draw_string(font, Vector2(r.position.x, r.get_center().y + 15), str(p["power"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 44, white)
-			draw_string(font, Vector2(r.position.x, r.position.y + 28), "T%d" % p["turns"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, Color(1, 0.9, 0.5, alpha))
-			draw_string(font, Vector2(r.position.x, r.end.y - 12), p["glyphs"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, white)
+			_draw_unit(p, x, y, a, fl)
 		"wall":
-			draw_rect(r, Color(0.55, 0.52, 0.48, alpha))
-			for i in 3:
-				var ly := r.position.y + r.size.y * (i + 1) / 4.0
-				draw_line(Vector2(r.position.x, ly), Vector2(r.end.x, ly), Color(0.35, 0.33, 0.3, alpha), 1.0)
-			draw_string(font, Vector2(r.position.x, r.get_center().y + 12), str(p["hp"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 32, Color(0.1, 0.1, 0.1, alpha))
-	if is_selected:
-		draw_rect(r.grow(3), Color(1, 1, 0.6), false, 4.0)
+			_draw_wall(p, x, y, a, fl)
+		_:
+			_draw_banner(p, x, y, a, fl, v["unfurl"])
+	if is_sel:
+		_frame(x - 1, y - 1, 17, p["height"] * CELL + 1, PixelArt.SELECT)
 
 
-## Compact one-row-plus-bars panel: name + HP on top, meter + counts below.
-func _draw_hero_panel(s: BattleSide, pos: Vector2, active: bool) -> void:
-	var size := Vector2(BattleSide.COLS * CELL, 80)
-	draw_rect(Rect2(pos, size), Color(1, 1, 1, 0.06 if active else 0.03))
-	if active:
-		draw_rect(Rect2(pos, size), Color(0.95, 0.8, 0.3, 0.6), false, 2.0)
-	draw_string(font, pos + Vector2(12, 30), s.name, HORIZONTAL_ALIGNMENT_LEFT, 300, 22)
-	_bar(pos + Vector2(320, 10), Vector2(308, 26), float(s.hp) / maxf(1.0, s.max_hp), Color(0.8, 0.25, 0.25), "HP %d / %d" % [s.hp, s.max_hp])
-	_bar(pos + Vector2(320, 44), Vector2(308, 12), float(s.meter) / BattleSide.METER_MAX, Color(0.45, 0.4, 0.9), "")
-	var ab := ""
+func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
+	_tex(PixelArt.unit_tex(p["unit"], p["color"]), x, y, Color(1, 1, 1, a))
+	if p["hp"] < GameData.UNITS[p["unit"]]["hp"]: # wounded: show what is left
+		_rect(x, y + 8, 5, 7, _a(INK, a))
+		_text(str(p["hp"]), x + 1, y + 9, PixelArt.PAPER, {"alpha": a})
+	if fl > 0.0:
+		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
+
+
+func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
+	_tex(PixelArt.wall_tex(), x, y, Color(1, 1, 1, a))
+	var n := str(p["hp"])
+	var w := PixelArt.text_width(n) + 4
+	var lx := x + floorf((15 - w) / 2.0)
+	_rect(lx, y + 4, w, 7, _a(INK, a))
+	_rect(lx + 1, y + 5, w - 2, 5, _a(PixelArt.PAPER, a))
+	_text(n, lx + 2, y + 5, INK, {"alpha": a})
+	if fl > 0.0:
+		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
+
+
+## A formation is a banner: timer and power on the cloth, the charge of its main troop below.
+func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float) -> void:
+	var rows := roundi(unfurl * 46.0)
+	var src := Rect2(0, 0, 17, rows + 1)
+	var dst := Rect2((x - 1) * PX, y * PX, 17 * PX, (rows + 1) * PX)
+	draw_texture_rect_region(PixelArt.banner_tex(p["color"]), dst, src, Color(1, 1, 1, a))
+	if rows < 41:
+		_rect(x, y + rows, 15, 1, _a(INK, a)) # the hem while it unrolls
+	if rows >= 9:
+		_tex(PixelArt.hourglass_tex(), x + 3, y + 5, _a(PixelArt.PAPER, a))
+		_text(str(maxi(0, p["turns"])), x + 9, y + 5, PixelArt.PAPER, {"alpha": a})
+	if rows >= 22:
+		var s := str(p["power"])
+		_text(s, x + floorf((15 - PixelArt.text_width(s, true)) / 2.0), y + 15, PixelArt.PAPER,
+			{"big": true, "outline": PixelArt.dark(p["color"]), "alpha": a})
+	if rows >= 39:
+		_tex(PixelArt.emblem_tex(_main_troop(p)), x + 2, y + 26, Color(1, 1, 1, a))
+	if fl > 0.0:
+		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true), dst, src, Color(1, 1, 1, fl * a))
+
+
+## The unit type most of a formation's members share (the front-most one on a tie).
+static func _main_troop(p: Dictionary) -> String:
+	var members: Array = p["members"]
+	var best: String = members[0]
+	for u in members:
+		if members.count(u) > members.count(best):
+			best = u
+	return best
+
+
+func _draw_panel(side: int) -> void:
+	var s: BattleSide = sides[side]
+	var x := BX - 1
+	var y: int = PANEL_Y[side]
+	var w := BOARD_W + 2
+	_rect(x, y, w, 16, PixelArt.PANEL)
+	_frame(x, y, w, 16, PixelArt.RUBRIC if turn == side and not over else INK)
+	_text(s.name.left(16), x + 4, y + 2, INK, {"first": PixelArt.RUBRIC})
 	if s.ability != "":
-		ab = GameData.ABILITIES[s.ability]["name"] + (" READY" if s.can_use_ability() else "")
-	draw_string(font, pos + Vector2(12, 62), ab, HORIZONTAL_ALIGNMENT_LEFT, 300, 16, Color(0.8, 0.8, 1))
-	draw_string(font, pos + Vector2(320, 74), "Field %d  Reserve %d" % [s.units_on_board(), s.reserve.size()], HORIZONTAL_ALIGNMENT_LEFT, 308, 15, Color(1, 1, 1, 0.65))
+		_text(str(GameData.ABILITIES[s.ability]["name"]).left(16), x + 4, y + 9, PixelArt.RUBRIC)
+	var bx := x + 70
+	var bw := 54
+	var hp: float = disp[side].x
+	var fill := roundi(bw * clampf(hp / maxf(1.0, s.max_hp), 0.0, 1.0))
+	_rect(bx, y + 2, bw, 7, PixelArt.HP_BG)
+	_rect(bx, y + 2, fill, 7, PixelArt.HP)
+	_text("HP %d/%d" % [roundi(hp), s.max_hp], bx + 2, y + 3, PixelArt.HP_TEXT,
+		{"split_x": bx + fill, "split_col": INK})
+	var meter: float = disp[side].y
+	var full := s.ability != "" and meter >= BattleSide.METER_MAX - 0.01
+	_rect(bx, y + 11, bw, 3, PixelArt.HP_BG)
+	_rect(bx, y + 11, roundi(bw * clampf(meter / BattleSide.METER_MAX, 0.0, 1.0)), 3,
+		PixelArt.GOLD if full else PixelArt.METER)
+	for k in range(1, BattleSide.METER_MAX):
+		_rect(bx + roundi(bw * k / float(BattleSide.METER_MAX)), y + 11, 1, 1, _a(PixelArt.PANEL, 0.5))
 
 
-func _bar(pos: Vector2, size: Vector2, frac: float, col: Color, text: String) -> void:
-	draw_rect(Rect2(pos, size), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(pos, Vector2(size.x * clampf(frac, 0.0, 1.0), size.y)), col)
-	if text != "":
-		draw_string(font, pos + Vector2(8, size.y - 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+func _draw_buttons() -> void:
+	var me: BattleSide = sides[PLAYER]
+	var mine := _my_turn()
+	if selected != NONE:
+		_draw_button(0, ["DISMISS", "UNIT"], mine and me.can_delete(selected.x, selected.y))
+	else:
+		_draw_button(0, ["REINFORCE", "%d LEFT" % me.reserve.size()], mine and me.can_reinforce())
+	var ab := "-"
+	if me.ability != "":
+		ab = str(GameData.ABILITIES[me.ability]["name"]).to_upper()
+		if PixelArt.text_width(ab) > BUTTONS[1][1] - 2: # too long: keep the last word
+			ab = ab.get_slice(" ", ab.get_slice_count(" ") - 1)
+	_draw_button(1, [ab, "%d/%d" % [int(disp[PLAYER].y), BattleSide.METER_MAX]], mine and me.can_use_ability())
+	_draw_button(2, ["END TURN"], mine)
+
+
+func _draw_button(i: int, lines: Array, on: bool) -> void:
+	var x: int = BUTTONS[i][0]
+	var w: int = BUTTONS[i][1]
+	var down := 1 if on and pressed_btn == i and _button_at(pointer) == i else 0
+	if down == 0:
+		_rect(x + 1, BTN_Y + 1, w, BTN_H, INK)
+	var y := BTN_Y + down
+	_rect(x, y, w, BTN_H, PixelArt.PANEL.lerp(INK, 0.25) if down else PixelArt.PANEL)
+	_frame(x, y, w, BTN_H, INK)
+	var tc := INK if on else PixelArt.BTN_OFF
+	var ty := y + floori((BTN_H - (lines.size() * 6 - 1)) / 2.0)
+	for k in lines.size():
+		var s: String = lines[k]
+		_text(s, x + floori((w - PixelArt.text_width(s)) / 2.0), ty + k * 6, tc)
+
+
+func _draw_status() -> void:
+	var text := ""
+	var col := INK
+	if banner_t > 0.0:
+		text = banner
+		col = PixelArt.RUBRIC
+	elif turn == PLAYER:
+		text = "Your turn" + ("   actions %d" % actions if actions > 0 else "")
+	else:
+		text = "%s's turn" % sides[ENEMY].name
+	text = text.to_upper().left(35)
+	_text(text, floori((AW - PixelArt.text_width(text)) / 2.0), EF + 1, col)
+
+
+func _draw_result() -> void:
+	var x := BX - 1
+	var w := BOARD_W + 2
+	var y := EF - 13
+	var h := 32
+	_rect(x + 1, y + 1, w, h, INK)
+	_rect(x, y, w, h, PixelArt.PANEL)
+	_frame(x, y, w, h, INK)
+	_frame(x + 2, y + 2, w - 4, h - 4, PixelArt.RUBRIC)
+	var title := "VICTORY" if won else "DEFEAT"
+	_text(title, floori((AW - PixelArt.text_width(title) * 2) / 2.0), y + 7, INK,
+		{"scale": 2, "first": PixelArt.RUBRIC})
+	var sub := "THE FIELD IS YOURS" if won else "YOUR BANNER FALLS"
+	_text(sub, floori((AW - PixelArt.text_width(sub)) / 2.0), y + 21, INK)

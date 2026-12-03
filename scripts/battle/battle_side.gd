@@ -241,10 +241,10 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
 	gain_meter(dealt / 2 + int(f.get("meter", 0)) + int(mod("meter_gain")))
-	enemy.resolve()
-	resolve()
+	var enemy_r := enemy.resolve()
+	var own_r := resolve()
 	return {"col": c, "power": f["power"], "dealt": dealt, "kills": kills, "hero_dmg": hero_dmg,
-		"color": f["color"], "depth": depth}
+		"color": f["color"], "depth": depth, "events": own_r["events"], "enemy_events": enemy_r["events"]}
 
 
 func use_ability(enemy: BattleSide) -> Dictionary:
@@ -281,8 +281,10 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 
 ## Sort columns, find matches, turn them into formations/walls, repeat until stable.
 ## "bonus" = extra actions earned: every match group beyond the first in one action.
+## "events" tells the view what merged: {type, col, id (the new piece), from: [ids of the units it replaced]}.
 func resolve() -> Dictionary:
-	var result := {"formations": 0, "walls": 0, "groups": 0, "waves": 0, "form_cols": [], "wall_cols": []}
+	var result := {"formations": 0, "walls": 0, "groups": 0, "waves": 0, "form_cols": [], "wall_cols": [],
+		"events": []}
 	for safety in 20:
 		for c in COLS:
 			_sort_column(c)
@@ -294,6 +296,7 @@ func resolve() -> Dictionary:
 		result["groups"] += found["groups"]
 		result["form_cols"].append_array(found["form_cols"])
 		result["wall_cols"].append_array(found["wall_cols"])
+		result["events"].append_array(found["events"])
 		result["waves"] += 1
 	result["bonus"] = maxi(0, result["groups"] - 1)
 	return result
@@ -394,26 +397,34 @@ func _apply_matches() -> Dictionary:
 				hgroups.append(grp)
 			c = e
 
+	var events: Array = []
 	var form_cols: Array = []
 	for vg in vgroups:
 		var c: int = vg[0]
 		var members: Array = vg[1]
 		var col: Array = columns[c]
 		var idx := _index_of(col, members[0]["id"])
+		var from: Array = []
 		for m in members:
 			col.remove_at(_index_of(col, m["id"]))
-		col.insert(idx, _make_formation(members))
+			from.append(m["id"])
+		var f := _make_formation(members)
+		col.insert(idx, f)
 		form_cols.append(c)
+		events.append({"type": "formation", "col": c, "id": f["id"], "from": from})
 
 	var wall_cols: Array = []
 	for hg in hgroups:
 		for entry in hg:
 			var col: Array = columns[entry[0]]
-			col[_index_of(col, entry[1]["id"])] = _make_wall(entry[1])
+			var w := _make_wall(entry[1])
+			col[_index_of(col, entry[1]["id"])] = w
 			wall_cols.append(entry[0])
+			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
 
 	return {"formations": vgroups.size(), "walls": wall_cols.size(),
-		"groups": vgroups.size() + hgroups.size(), "form_cols": form_cols, "wall_cols": wall_cols}
+		"groups": vgroups.size() + hgroups.size(), "form_cols": form_cols, "wall_cols": wall_cols,
+		"events": events}
 
 
 func _make_formation(members: Array) -> Dictionary:

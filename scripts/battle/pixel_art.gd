@@ -1,0 +1,413 @@
+class_name PixelArt
+extends RefCounted
+## Woodcut pixel art for the battle screen: palette, sprites and pixel fonts, all defined in code
+## (no image files) and baked into small cached textures.
+##
+## The battle screen is drawn on a 144x256 art-pixel grid, scaled SCALE times to the 720x1280
+## design size. Style: black ink lines over colour washes, hatched shading, paper boards.
+## Every sprite and both fonts are original.
+
+const SCALE := 5
+
+# ---------------------------------------------------------------- palette ("Deep pigments")
+const INK := Color("#1b1611")
+const PAPER := Color("#f6efdb")
+const GOLD := Color("#d9b24f")
+## Team washes: crimson (brazilwood), azure (ultramarine), verdant (malachite).
+const TEAM := [Color("#b3323b"), Color("#3566b8"), Color("#2e8650")]
+const BG := Color("#cbbd98")
+const BOARD := [Color("#efe5c8"), Color("#e5d6b1")] ## player, enemy
+const GRAIN := [Color("#ddd0aa"), Color("#d4c39b")]
+const STONE := Color("#ece2c6")
+const PANEL := Color("#f3ead0")
+const RUBRIC := Color("#b4452f")
+const HP := Color("#b4452f")
+const HP_BG := Color("#d6c8a2")
+const HP_TEXT := Color("#fbf5e4")
+const METER := Color("#4f78ab")
+const BTN_OFF := Color("#a7997a")
+const NUM := Color("#fbf5e4")
+const SELECT := Color("#b4452f")
+
+
+static func light(c: int) -> Color:
+	return (TEAM[c] as Color).lerp(PAPER, 0.35)
+
+
+static func dark(c: int) -> Color:
+	return (TEAM[c] as Color).lerp(INK, 0.3)
+
+
+# ---------------------------------------------------------------- sprites
+## Unit figures, 13x13, drawn at +1,+1 on a 15x15 tile.
+## o ink outline, w cloth (team wash), m steel, g gold, s skin, d wood/leather, h horse coat.
+const FIG := {
+	"spear": [
+		"..........m..",
+		".....o...mmm.",
+		"....omo...m..",
+		"...ommmo..d..",
+		"...ommmo..d..",
+		"...osmso..d..",
+		"....oso...d..",
+		"oooowwwoo.d..",
+		"oggowwwwwsd..",
+		"ogmowwwwo.d..",
+		".ogowwwwo.d..",
+		"..o.owwwo.d..",
+		"....oo.oo.d..",
+	],
+	"archer": [
+		"..d..........",
+		".dm...ooo..g.",
+		".dm..odddo.g.",
+		"d.m..osssodd.",
+		"d.m...oso.dd.",
+		"dswwwwwwwodd.",
+		"d.m.owwwwodd.",
+		"d.m.owwwwod..",
+		".dm.owgwwo...",
+		".dm.owwwwo...",
+		"..d..owwo....",
+		".....o..o....",
+		"....oo..oo...",
+	],
+	"brute": [
+		"..o.....o.dm.",
+		"..om...mo.dmm",
+		"...ommmo..dmm",
+		"...osmso..dmm",
+		"...odddo..dm.",
+		".ooowwwoood..",
+		"owwwwwwwwsd..",
+		"owwwwwwwwod..",
+		"owwmmmmwwod..",
+		".owwwwwwwod..",
+		"..owwowwo.d..",
+		"..owo.owo.d..",
+		".ooo..ooo.d..",
+	],
+	"shield": [
+		".....ooo.....",
+		"....ommmo....",
+		"....osmso....",
+		"..ooooooooo..",
+		"..ogggggggo..",
+		"..ogwwwwwgo..",
+		"..ogwwmwwgo..",
+		"..ogwmmmwgo..",
+		"..ogwwmwwgo..",
+		"..ogwwwwwgo..",
+		"..ogggggggo..",
+		"..ooooooooo..",
+		"...oo...oo...",
+	],
+	"rider": [
+		"...ooo.......",
+		"..ommmo...oo.",
+		"..osmso..ohho",
+		"..owwwo..ohho",
+		"..owwwo.oohho",
+		"..owswo.ohhoo",
+		"oooodoooohho.",
+		"dohhdhhhhhho.",
+		"dohhhhhhhhho.",
+		"d.ohhhhhhho..",
+		"..oo....oo...",
+		"..oo....oo...",
+		"..oo.....oo..",
+	],
+	"mystic": [
+		"..........g..",
+		".........gwg.",
+		"..........g..",
+		".....o....d..",
+		"....odo...d..",
+		"...odddo..d..",
+		"...ossso..d..",
+		"..owwwwwosd..",
+		"..owwgwwo.d..",
+		".owwwgwwwod..",
+		".owwwgwwwod..",
+		".owwwgwwwod..",
+		".ooooooooood..",
+	],
+}
+
+## Banner charges, 9x10, fill only: an ink outline is added when baked. w paper, g gold, o ink.
+const EMBLEM := {
+	"spear": ["....w....", "....w....", "...www...", "...www...", "...www...",
+		"....w....", "..ggggg..", "....g....", "....g....", "....g...."],
+	"archer": [".ggg.....", ".w..g....", ".w...g...", "ww....g.w", "wwwwwwwww",
+		"ww....g.w", ".w...g...", ".w..g....", ".ggg.....", "........."],
+	"brute": ["....g....", "ww..g..ww", "www.g.www", "wwwwgwwww", "www.g.www",
+		"ww..g..ww", "....g....", "....g....", "....g....", "...ggg..."],
+	"shield": ["ww.www.ww", "wwwwwwwww", ".wwwwwww.", ".wwwowww.", ".wwwowww.",
+		".wwwwwww.", ".wwoooww.", ".wwoooww.", ".wwoooww.", "wwwooowww"],
+	"rider": ["...w.w...", "...wwww..", "..wwwwww.", ".wwowwwww", "wwwwwwwww",
+		"www..wwww", ".....wwww", "....wwwww", "...wwwwww", "ggggggggg"],
+	"mystic": ["....g....", "....g....", "...ggg...", "ggggggggg", ".ggggggg.",
+		"..ggggg..", "..gg.gg..", ".gg...gg.", ".g.....g.", "........."],
+}
+
+const HOURGLASS := ["wwwww", ".w.w.", "..w..", ".w.w.", "wwwww"]
+
+## Banner cloth: rows 1-40 are full width, then a swallowtail.
+const TAIL := ["xxxxxxx.xxxxxxx", "xxxxxx...xxxxxx", ".xxxxx...xxxxx.", ".xxxx.....xxxx.",
+	"..xxx.....xxx..", "..xx.......xx.."]
+const BANNER_ROWS := 47 ## row 0 is the pole, 1-46 the cloth
+
+# ---------------------------------------------------------------- fonts (original 3x5 and 5x7)
+const F3 := {
+	"A": [".#.", "#.#", "###", "#.#", "#.#"], "B": ["##.", "#.#", "##.", "#.#", "##."],
+	"C": [".##", "#..", "#..", "#..", ".##"], "D": ["##.", "#.#", "#.#", "#.#", "##."],
+	"E": ["###", "#..", "##.", "#..", "###"], "F": ["###", "#..", "##.", "#..", "#.."],
+	"G": [".##", "#..", "#.#", "#.#", ".##"], "H": ["#.#", "#.#", "###", "#.#", "#.#"],
+	"I": ["###", ".#.", ".#.", ".#.", "###"], "J": ["..#", "..#", "..#", "#.#", ".#."],
+	"K": ["#.#", "#.#", "##.", "#.#", "#.#"], "L": ["#..", "#..", "#..", "#..", "###"],
+	"M": ["#.#", "###", "###", "#.#", "#.#"], "N": ["##.", "#.#", "#.#", "#.#", "#.#"],
+	"O": [".#.", "#.#", "#.#", "#.#", ".#."], "P": ["##.", "#.#", "##.", "#..", "#.."],
+	"Q": [".#.", "#.#", "#.#", "##.", ".##"], "R": ["##.", "#.#", "##.", "#.#", "#.#"],
+	"S": [".##", "#..", ".#.", "..#", "##."], "T": ["###", ".#.", ".#.", ".#.", ".#."],
+	"U": ["#.#", "#.#", "#.#", "#.#", "###"], "V": ["#.#", "#.#", "#.#", "#.#", ".#."],
+	"W": ["#.#", "#.#", "###", "###", "#.#"], "X": ["#.#", "#.#", ".#.", "#.#", "#.#"],
+	"Y": ["#.#", "#.#", ".#.", ".#.", ".#."], "Z": ["###", "..#", ".#.", "#..", "###"],
+	"0": ["###", "#.#", "#.#", "#.#", "###"], "1": [".#.", "##.", ".#.", ".#.", "###"],
+	"2": ["##.", "..#", ".#.", "#..", "###"], "3": ["##.", "..#", ".#.", "..#", "##."],
+	"4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "##.", "..#", "##."],
+	"6": [".##", "#..", "###", "#.#", "###"], "7": ["###", "..#", ".#.", ".#.", ".#."],
+	"8": ["###", "#.#", "###", "#.#", "###"], "9": ["###", "#.#", "###", "..#", "##."],
+	"/": ["..#", "..#", ".#.", "#..", "#.."], "-": ["...", "...", "###", "...", "..."],
+	"+": ["...", ".#.", "###", ".#.", "..."], ":": ["...", ".#.", "...", ".#.", "..."],
+	".": ["...", "...", "...", "...", ".#."], "'": [".#.", ".#.", "...", "...", "..."],
+	"!": [".#.", ".#.", ".#.", "...", ".#."],
+}
+const F5 := {
+	"0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+	"1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+	"2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+	"3": ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
+	"4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+	"5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+	"6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+	"7": ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+	"8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+	"9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
+	"-": [".....", ".....", ".....", "####.", ".....", ".....", "....."],
+	"+": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
+}
+
+static var _cache := {}
+
+
+static func text_width(s: String, big: bool = false) -> int:
+	return 0 if s.is_empty() else s.length() * (6 if big else 4) - 1
+
+
+## White glyph texture (tint it when drawing), or its 1-px dilated outline. Null for blanks.
+static func glyph(ch: String, big: bool, outline: bool = false) -> Texture2D:
+	var key := "g%s%s%s" % [ch, "B" if big else "s", "O" if outline else ""]
+	if _cache.has(key):
+		return _cache[key]
+	var font: Dictionary = F5 if big else F3
+	var tex: Texture2D = null
+	if font.has(ch):
+		var rows: Array = font[ch]
+		var gw: int = rows[0].length()
+		var gh: int = rows.size()
+		var pad := 1 if outline else 0
+		var img := Image.create(gw + pad * 2, gh + pad * 2, false, Image.FORMAT_RGBA8)
+		for j in gh:
+			for i in gw:
+				if rows[j][i] != "#":
+					continue
+				if outline:
+					for dy in 3:
+						for dx in 3:
+							img.set_pixel(i + dx, j + dy, Color.WHITE)
+				else:
+					img.set_pixel(i, j, Color.WHITE)
+		tex = ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+static func _fig_color(ch: String, wash: Color) -> Color:
+	match ch:
+		"o", "d":
+			return INK
+		"m", "s":
+			return PAPER
+		"g":
+			return GOLD
+	return wash ## w, h
+
+
+## Exterior of a figure: background cells reachable from the sprite border (for hatching).
+static func _outside(unit: String) -> PackedByteArray:
+	var key := "out" + unit
+	if _cache.has(key):
+		return _cache[key]
+	var rows: Array = FIG[unit]
+	var w: int = rows[0].length()
+	var h: int = rows.size()
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	var stack: Array = []
+	for x in w:
+		stack.append(Vector2i(x, 0))
+		stack.append(Vector2i(x, h - 1))
+	for y in h:
+		stack.append(Vector2i(0, y))
+		stack.append(Vector2i(w - 1, y))
+	while not stack.is_empty():
+		var p: Vector2i = stack.pop_back()
+		if p.x < 0 or p.y < 0 or p.x >= w or p.y >= h:
+			continue
+		if seen[p.y * w + p.x] == 1 or rows[p.y][p.x] != ".":
+			continue
+		seen[p.y * w + p.x] = 1
+		stack.append(Vector2i(p.x + 1, p.y))
+		stack.append(Vector2i(p.x - 1, p.y))
+		stack.append(Vector2i(p.x, p.y + 1))
+		stack.append(Vector2i(p.x, p.y - 1))
+	_cache[key] = seen
+	return seen
+
+
+## 15x15 unit tile: ink edge, team wash, hatched background, figure in the light wash.
+static func unit_tex(unit: String, color: int) -> Texture2D:
+	var key := "u%s%d" % [unit, color]
+	if _cache.has(key):
+		return _cache[key]
+	var team: Color = TEAM[color]
+	var wash := light(color)
+	var shade := dark(color)
+	var out := _outside(unit)
+	var img := Image.create(15, 15, false, Image.FORMAT_RGBA8)
+	for j in 15:
+		for i in 15:
+			var edge := i == 0 or j == 0 or i == 14 or j == 14
+			var bg := edge or out[(j - 1) * 13 + (i - 1)] == 1
+			var hatch := not edge and bg and i + j > 15 and (i - j + 30) % 3 == 0
+			img.set_pixel(i, j, INK if edge else (shade if hatch else team))
+	var rows: Array = FIG[unit]
+	for j in 13:
+		for i in 13:
+			var ch: String = rows[j][i]
+			if ch != ".":
+				img.set_pixel(i + 1, j + 1, _fig_color(ch, wash))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+## 15x15 stone wall (the HP label is drawn on top at runtime).
+static func wall_tex() -> Texture2D:
+	if _cache.has("wall"):
+		return _cache["wall"]
+	var img := Image.create(15, 15, false, Image.FORMAT_RGBA8)
+	for j in 15:
+		for i in 15:
+			var edge := i == 0 or j == 0 or i == 14 or j == 14
+			var course := 0 if j < 5 else (1 if j < 10 else 2)
+			var joint := j == 4 or j == 9 or ((i == 4 or i == 10) if course == 1 else i == 7)
+			var high := j % 5 == 0 or ((i == 5 or i == 11) if course == 1 else (i == 8 or i == 1))
+			img.set_pixel(i, j, INK if edge or joint else (PAPER if high else STONE))
+	var tex := ImageTexture.create_from_image(img)
+	_cache["wall"] = tex
+	return tex
+
+
+static func in_banner(i: int, j: int) -> bool:
+	if j < 1 or j > 46 or i < 0 or i > 14:
+		return false
+	if j <= 40:
+		return true
+	return TAIL[j - 41][i] == "x"
+
+
+## 17x47 banner: the pole on row 0 (one pixel wider each side), the cloth below, offset by 1.
+## silhouette = true gives a white version of the same shape, for hit flashes.
+static func banner_tex(color: int, silhouette: bool = false) -> Texture2D:
+	var key := "b%d%s" % [color, "S" if silhouette else ""]
+	if _cache.has(key):
+		return _cache[key]
+	var team: Color = TEAM[color]
+	var shade := dark(color)
+	var img := Image.create(17, BANNER_ROWS, false, Image.FORMAT_RGBA8)
+	for i in 17:
+		img.set_pixel(i, 0, Color.WHITE if silhouette else INK)
+	for j in range(1, BANNER_ROWS):
+		for i in 15:
+			if not in_banner(i, j):
+				continue
+			var c := team
+			if silhouette:
+				c = Color.WHITE
+			elif not in_banner(i - 1, j) or not in_banner(i + 1, j) or not in_banner(i, j - 1) or not in_banner(i, j + 1):
+				c = INK
+			elif i + (j % 15) > 18 and (i - j + 60) % 3 == 0:
+				c = shade
+			img.set_pixel(i + 1, j, c)
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+## 11x12 banner charge for a unit type, with its ink outline.
+static func emblem_tex(unit: String) -> Texture2D:
+	var key := "e" + unit
+	if _cache.has(key):
+		return _cache[key]
+	var rows: Array = EMBLEM[unit]
+	var w: int = rows[0].length()
+	var h: int = rows.size()
+	var img := Image.create(w + 2, h + 2, false, Image.FORMAT_RGBA8)
+	for y in h + 2:
+		for x in w + 2:
+			var ch := _at(rows, x - 1, y - 1)
+			if ch == ".":
+				if _at(rows, x, y - 1) != "." or _at(rows, x - 2, y - 1) != "." \
+						or _at(rows, x - 1, y) != "." or _at(rows, x - 1, y - 2) != ".":
+					img.set_pixel(x, y, INK)
+				continue
+			img.set_pixel(x, y, INK if ch == "o" else (GOLD if ch == "g" else PAPER))
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex
+
+
+static func _at(rows: Array, x: int, y: int) -> String:
+	if y < 0 or y >= rows.size() or x < 0 or x >= rows[0].length():
+		return "."
+	return rows[y][x]
+
+
+## White 5x5 hourglass (tint when drawing).
+static func hourglass_tex() -> Texture2D:
+	if _cache.has("hourglass"):
+		return _cache["hourglass"]
+	var img := Image.create(5, 5, false, Image.FORMAT_RGBA8)
+	for j in 5:
+		for i in 5:
+			if HOURGLASS[j][i] == "w":
+				img.set_pixel(i, j, Color.WHITE)
+	var tex := ImageTexture.create_from_image(img)
+	_cache["hourglass"] = tex
+	return tex
+
+
+## Paper board with sparse grain flecks. (x0, y0) is its art-pixel position, which seeds the grain.
+static func board_tex(side: int, x0: int, y0: int, w: int, h: int) -> Texture2D:
+	var key := "board%d" % side
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for j in h:
+		for i in w:
+			var hsh := (((x0 + i) * 73856093) & 0xFFFFFFFF) ^ (((y0 + j) * 19349663) & 0xFFFFFFFF)
+			img.set_pixel(i, j, GRAIN[side] if hsh % 17 == 0 else BOARD[side])
+	var tex := ImageTexture.create_from_image(img)
+	_cache[key] = tex
+	return tex

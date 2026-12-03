@@ -18,7 +18,13 @@ and README.md for how to run, test and deploy.
 - `scripts/game_data.gd`: `GameData`, all static content (units, heroes, abilities, relics, enemies).
 - `scripts/battle/battle_side.gd`: `BattleSide`, the pure battle rules. No nodes; cloneable for the AI.
 - `scripts/battle/battle_ai.gd`: greedy AI over cloned `BattleSide`s.
-- `scripts/battle/battle.gd`: battle view, touch input and turn sequencing only. Keep rules out of it.
+- `scripts/battle/battle.gd`: battle view, touch input, animation and turn sequencing only. Keep rules
+  out of it. It keeps its own copy of each piece (`vis`, keyed by side and piece id). After every rules
+  change it animates that copy toward the rules state, then snaps to it (`_play_changes`, `_sync`).
+  `BattleSide.resolve()` reports `events` (which units merged into each new formation or wall) for this.
+- `scripts/battle/pixel_art.gd`: `PixelArt`, the woodcut palette, sprites and 3x5/5x7 pixel fonts.
+  All are defined in code and baked into cached textures. The battle screen is a 144x256 art-pixel grid
+  drawn at 5x (720x1280).
 - `scripts/run_state.gd`: autoload `RunState`, the run persistence, map and enemy generation.
 - `scripts/main.gd`: screen flow. `scripts/screens/`: menu and map screens.
 
@@ -53,13 +59,23 @@ is installed).
   and art stay original. The game then grows into variable heroes, a world-map campaign and
   roguelite runs (see DESIGN.md).
 - Mobile-first portrait with touch only; a desktop/landscape port maybe later.
+- Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
+  in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette.
+  - Sources must be original, expired-copyright or free (CC0) assets.
+  - Animation pace is "Balanced". All timings are base values times `anim_speed`, so a settings
+    slider can scale them later.
+  - Tapping during an animation finishes it.
+  - Planned for a settings page and not built yet: alternate palettes and a colour-blind mode with
+    team marks on tiles. Crimson and verdant are hard to tell apart under deuteranopia.
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
   Cloudflare Pages is ruled out (file size cap).
 
 **Next steps:**
 1. Connect Vercel: import the repo, framework "Other", no build command, output `.`, Production
    Branch `web-build`. Then playtest on a phone.
-2. Battle feel (milestone M1): tweened moves and strikes, damage numbers, formations fusing into
-   stronger attacks ("linking"), elite 1x2 units.
+2. Battle feel (milestone M1).
+   - Done: woodcut art, animated moves, matches, charges with hit-stops, damage numbers and
+     screen shake.
+   - Still to do: formations fusing into stronger attacks ("linking") and elite 1x2 units.
 3. Then the hex world map (M3) and hero doctrines (M2).
 4. Balance pass: in AI-vs-AI sims the player heroes' side won 20 of 30.
