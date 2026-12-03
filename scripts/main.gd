@@ -85,7 +85,7 @@ func _battle_done(type: String, won: bool, hp_left: int) -> void:
 	RunState.heal(int(RunState.mods().get("heal_after", 0)))
 	match type:
 		"boss":
-			_menu("Victory!", "The Grey King is broken. The march is won.", [["Back to title", "", _title]])
+			_menu("Victory!", "The Grey Emperor is broken. The march is won.", [["Back to title", "", _title]])
 		"elite":
 			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
 		_:
