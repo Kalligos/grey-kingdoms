@@ -955,12 +955,14 @@ func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
 
 
-## A formation is a banner: timer and power on the cloth, the charge of its main troop below.
+## A formation is a banner: timer and power on the cloth, the charge of its troop below.
+## Empowered formations (3 of a type) have a gold trim.
 func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float) -> void:
 	var rows := roundi(unfurl * 46.0)
 	var src := Rect2(0, 0, 17, rows + 1)
 	var dst := Rect2((x - 1) * PX, y * PX, 17 * PX, (rows + 1) * PX)
-	draw_texture_rect_region(PixelArt.banner_tex(p["color"]), dst, src, Color(1, 1, 1, a))
+	var trim: bool = p.get("rank", "") == "empowered"
+	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim), dst, src, Color(1, 1, 1, a))
 	if rows < 41:
 		_rect(x, y + rows, 15, 1, _a(INK, a)) # the hem while it unrolls
 	if rows >= 9:
@@ -971,19 +973,9 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 		_text(s, x + floorf((15 - PixelArt.text_width(s, true)) / 2.0), y + 15, PixelArt.PAPER,
 			{"big": true, "outline": PixelArt.dark(p["color"]), "alpha": a})
 	if rows >= 39:
-		_tex(PixelArt.emblem_tex(_main_troop(p)), x + 2, y + 26, Color(1, 1, 1, a))
+		_tex(PixelArt.emblem_tex(p["troop"]), x + 2, y + 26, Color(1, 1, 1, a))
 	if fl > 0.0:
 		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true), dst, src, Color(1, 1, 1, fl * a))
-
-
-## The unit type most of a formation's members share (the front-most one on a tie).
-static func _main_troop(p: Dictionary) -> String:
-	var members: Array = p["members"]
-	var best: String = members[0]
-	for u in members:
-		if members.count(u) > members.count(best):
-			best = u
-	return best
 
 
 func _draw_panel(side: int) -> void:

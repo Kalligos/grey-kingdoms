@@ -27,9 +27,16 @@ not just the numbers, across a world map where the route you take shapes your ar
   - *Ability*: free; needs a full meter (12).
 - **Layout (portrait):** enemy panel, enemy board, a status strip, your board, your panel, then
   three thumb-sized buttons (Reinforce/Dismiss, Ability, End turn).
-- **3 same colour vertically → formation.** Power is the sum of the members' ATK. Charge time is the
-  slowest member's. Mixed unit types are allowed, and that is a real choice (e.g. Brute + Archers =
-  high power but slow).
+- **3 same colour vertically → formation.** Colour alone decides the match. The formation then fights
+  as one troop type:
+  - **3 of a type → empowered:** that type, +25% power, with a gold-trimmed banner.
+  - **2 of a type → standard:** the majority type. The odd member only fills the rank, so 2 Archers +
+    1 Brute strike fast and light, like Archers.
+  - **3 different → militia:** a neutral levy (ATK 3, charge 2).
+
+  Power is 3 × the troop's ATK, charge is the troop's, meter is 3 × the troop's. This rule ("D") won
+  the AI-vs-AI comparison of four rules (see `tests/sim/run_sims.gd`). It gave the most formations
+  and the fewest empty turns, and every unit type shows up as its own formation.
 - **3+ same colour horizontally → walls.** Each unit becomes a wall (3 HP + unit/hero bonuses).
 - **Sorting:** walls, then formations, then idle units, front to back.
 - **Combos:** every match group beyond the first from one action = **+1 action**.
@@ -99,6 +106,7 @@ scripts/
 tests/
   test_rules.gd         unit tests + 30 AI-vs-AI battles
   smoke_flow.gd         drives a whole run through the real screens
+  sim/run_sims.gd       AI-vs-AI balance sims per matching rule (sim/rule_variants.gd)
 ```
 Rules are kept separate from the view on purpose. The AI, tests and future balancing scripts all
 reuse `BattleSide` with no scene running.

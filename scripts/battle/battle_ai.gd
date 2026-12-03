@@ -39,6 +39,11 @@ static func choose(me: BattleSide, foe: BattleSide) -> Dictionary:
 
 static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -> float:
 	var v: float = r["formations"] * 10.0 + r["walls"] * 2.0 + r["bonus"] * 6.0
+	for e in r["events"]:
+		if e["type"] == "formation":
+			for p in s.columns[e["col"]]:
+				if p["id"] == e["id"]:
+					v += p["power"] * 0.5 # empowered and strong troops are worth building
 	for c in r["form_cols"]:
 		var soak := 0
 		for p in foe.columns[c]:
@@ -51,14 +56,17 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 	return v + (_potential(s) - base) * 1.5
 
 
-## Rough "how close am I to new matches" heuristic: same-colour neighbours.
+## Rough "how close am I to new matches" heuristic: stacked neighbours that chain (more if they share a
+## type, since that builds a standard or empowered formation), and same-colour row neighbours.
 static func _potential(s: BattleSide) -> float:
 	var v := 0.0
 	for c in BattleSide.COLS:
 		var col: Array = s.columns[c]
 		for i in range(1, col.size()):
-			if col[i]["kind"] == "unit" and BattleSide._is_unit(col[i - 1], col[i]["color"]):
+			if s.chains(col[i - 1], col[i]):
 				v += 1.0
+				if col[i - 1]["unit"] == col[i]["unit"]:
+					v += 0.5
 	var g := s._grid()
 	for r in BattleSide.ROWS:
 		for c in BattleSide.COLS - 1:

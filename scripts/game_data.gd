@@ -6,9 +6,12 @@ extends RefCounted
 const COLORS := [Color(0.85, 0.33, 0.31), Color(0.29, 0.56, 0.85), Color(0.36, 0.72, 0.36)]
 const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 
-## atk: contributes to formation power. hp: toughness while idle.
-## charge: turns a formation needs before it strikes (the slowest member decides).
-## wall: extra HP when this unit becomes a wall. meter: hero meter gained when its formation strikes.
+## A formation fights as one troop type, picked from its three members:
+##   3 of a type  -> empowered: that type, power x (1 + EMPOWERED_BONUS)
+##   2 of a type  -> standard: that type (the odd member only fills the rank)
+##   all different -> neutral: MILITIA
+## Its power is 3 x the troop's atk, its charge the troop's charge, its meter 3 x the troop's meter.
+## hp: toughness while idle. wall: extra HP when this unit becomes a wall.
 const UNITS := {
 	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 2, "charge": 2, "wall": 0, "meter": 0,
 		"desc": "Reliable line infantry."},
@@ -24,6 +27,11 @@ const UNITS := {
 		"desc": "Its formations feed your hero's ability meter."},
 }
 
+## What three different troops fight as. Never recruited, so not in UNITS.
+const MILITIA := {"name": "Militia", "atk": 3, "charge": 2, "meter": 0,
+	"desc": "Three different troops fight as a plain levy."}
+const EMPOWERED_BONUS := 0.25
+
 const ABILITIES := {
 	"rally": {"name": "Rally", "desc": "Gain 2 extra actions this turn."},
 	"firebrand": {"name": "Firebrand", "desc": "Deal 3 damage to the front piece of every enemy column."},
@@ -32,7 +40,8 @@ const ABILITIES := {
 }
 
 ## Mods are summed from hero + relics. Known keys:
-## wall_hp, power_bonus (fraction), charge_minus, actions, start_meter, free_reinforce, meter_gain, heal_after
+## wall_hp, power_bonus (fraction), empowered_bonus (fraction, added to EMPOWERED_BONUS), charge_minus,
+## actions, start_meter, free_reinforce, meter_gain, heal_after
 const HEROES := {
 	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 40,
 		"army": {"spear": 9, "shield": 6, "archer": 6},

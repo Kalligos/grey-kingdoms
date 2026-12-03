@@ -15,6 +15,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 - If it's the back unit of its column, **tap another column** (or **drag** it there) to move it.
 - With a unit selected, the left button becomes **Dismiss**.
 - **3 same colour vertically** → a charging attack. It strikes when its timer (T) reaches 0.
+  It fights as the type most of its units share: 3 of a type are empowered (gold trim), 2 of a type
+  fight as that type, and 3 different types fight as militia.
 - **3+ same colour horizontally** → walls.
 - More than one match from a single action gives bonus actions.
 - Fill your meter by dealing damage, then use your hero's ability.
@@ -24,6 +26,7 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd   # rules + 30 AI-vs-AI battles
 godot --headless --path . -s tests/smoke_flow.gd   # plays a whole run through the UI
+godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # balance sims (battles per rule, rules)
 ```
 
 ## Web builds

@@ -33,8 +33,11 @@ and README.md for how to run, test and deploy.
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
 godot --headless --path . -s tests/smoke_flow.gd    # plays a full run through the UI
+godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
 ```
-Run both tests after changing rules or screens.
+Run both tests after changing rules or screens. Run the sims for balance changes; the game's rule is
+"D". `tests/sim/rule_variants.gd` subclasses `BattleSide` (overriding `chains`/`_make_formation`) for
+the old rules A-C.
 
 ## GDScript gotchas seen in this project
 - `var x := some_dict["k"]` fails to parse ("cannot infer type"): use `var x: Type = ...`.
@@ -56,9 +59,19 @@ is installed).
 
 **Decisions already made (don't re-open without asking):**
 - The battle system starts from the Clash of Heroes style of column matching, but all names, units
-  and art stay original. The game then grows into variable heroes, a world-map campaign and
-  roguelite runs (see DESIGN.md).
+  and art stay original.
+- **Direction change (2026-12-03):** not a pure roguelite. The user wants a big adventure across a
+  world map, with hero level-ups, item drops, heroes recruited during the campaign, and heroes switched
+  per mission or sent on parallel missions. Roguelike runs become side content (quests/dungeons) later.
+  Details are still being decided, and DESIGN.md sections 3-4 still describe the old roguelite plan.
 - Mobile-first portrait with touch only; a desktop/landscape port maybe later.
+- Formation rule "D" (2026-12-03, chosen after AI-vs-AI sims of four rules). Colour alone decides the
+  match, and the formation fights as one troop type:
+  - 3 of a type = empowered (+25%, gold-trimmed banner);
+  - 2 of a type = standard (the majority type);
+  - 3 different = militia.
+
+  The user wants unit types to matter enough that players rotate troops when a type is used up.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
   in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette.
   - Sources must be original, expired-copyright or free (CC0) assets.

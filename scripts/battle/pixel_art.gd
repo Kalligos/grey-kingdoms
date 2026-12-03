@@ -148,6 +148,8 @@ const EMBLEM := {
 		"www..wwww", ".....wwww", "....wwwww", "...wwwwww", "ggggggggg"],
 	"mystic": ["....g....", "....g....", "...ggg...", "ggggggggg", ".ggggggg.",
 		"..ggggg..", "..gg.gg..", ".gg...gg.", ".g.....g.", "........."],
+	"militia": ["w...w...w", "w...w...w", "w...w...w", "w...w...w", ".w..w..w.",
+		"..wwwww..", "....g....", "....g....", "....g....", "....g...."],
 }
 
 const HOURGLASS := ["wwwww", ".w.w.", "..w..", ".w.w.", "wwwww"]
@@ -327,10 +329,17 @@ static func in_banner(i: int, j: int) -> bool:
 	return TAIL[j - 41][i] == "x"
 
 
+## Ink outline of the banner cloth.
+static func _banner_edge(i: int, j: int) -> bool:
+	return in_banner(i, j) and not (in_banner(i - 1, j) and in_banner(i + 1, j) and in_banner(i, j - 1)
+		and in_banner(i, j + 1))
+
+
 ## 17x47 banner: the pole on row 0 (one pixel wider each side), the cloth below, offset by 1.
 ## silhouette = true gives a white version of the same shape, for hit flashes.
-static func banner_tex(color: int, silhouette: bool = false) -> Texture2D:
-	var key := "b%d%s" % [color, "S" if silhouette else ""]
+## trim = true adds a gold line inside the outline (empowered formations).
+static func banner_tex(color: int, silhouette: bool = false, trim: bool = false) -> Texture2D:
+	var key := "b%d%s%s" % [color, "S" if silhouette else "", "T" if trim else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var team: Color = TEAM[color]
@@ -345,8 +354,11 @@ static func banner_tex(color: int, silhouette: bool = false) -> Texture2D:
 			var c := team
 			if silhouette:
 				c = Color.WHITE
-			elif not in_banner(i - 1, j) or not in_banner(i + 1, j) or not in_banner(i, j - 1) or not in_banner(i, j + 1):
+			elif _banner_edge(i, j):
 				c = INK
+			elif trim and (_banner_edge(i - 1, j) or _banner_edge(i + 1, j) or _banner_edge(i, j - 1)
+					or _banner_edge(i, j + 1)):
+				c = GOLD
 			elif i + (j % 15) > 18 and (i - j + 60) % 3 == 0:
 				c = shade
 			img.set_pixel(i + 1, j, c)

@@ -20,8 +20,22 @@ func _init() -> void:
 	s.columns[1] = [s.new_unit("archer", 0)]
 	var r := s.move(1, 0)
 	check(r["formations"] == 1, "vertical match forms a formation")
-	check(s.columns[0][0]["kind"] == "formation" and s.columns[0][0]["power"] == 8, "formation power = 3+3+2")
-	check(s.columns[0][0]["turns"] == 2, "charge = slowest member")
+	var f0: Dictionary = s.columns[0][0]
+	check(f0["kind"] == "formation" and f0["troop"] == "spear" and f0["rank"] == "standard",
+		"2 spears + 1 archer fight as standard spearmen")
+	check(f0["power"] == 9 and f0["turns"] == 2, "standard = 3 x the troop's ATK, the troop's charge")
+
+	# Troop type: 2 alike = standard, 3 alike = empowered, all different = militia
+	var fa := form(["archer", "brute", "archer"])
+	check(fa["troop"] == "archer" and fa["power"] == 6 and fa["turns"] == 1, "2 archers + brute = fast archers")
+	var fm := form(["spear", "archer", "brute"])
+	check(fm["troop"] == "militia" and fm["rank"] == "neutral" and fm["power"] == 9 and fm["turns"] == 2,
+		"3 different = militia")
+	var fe := form(["mystic", "mystic", "mystic"])
+	check(fe["rank"] == "empowered" and fe["power"] == 11 and fe["meter"] == 9, "empowered = +25% power")
+	check(form(["spear", "spear", "spear"], {"empowered_bonus": 0.25})["power"] == 14, "empowered_bonus mod adds up")
+	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 23, "power_bonus stacks on top")
+	check(fm["members"] == ["spear", "archer", "brute"], "members keep the real units")
 
 	# Horizontal match -> walls, sorted to the front
 	s = BattleSide.new("A", {"wall_hp": 1}, [], 10, 10, rng)
@@ -44,8 +58,8 @@ func _init() -> void:
 	def.columns[2] = [def.new_unit("spear", 1)] # 2 toughness
 	var f: Dictionary = atk.columns[2][0]
 	var log := atk.strike(2, f["id"], def)
-	check(log["hero_dmg"] == 15 - 2, "leftover power hits hero")
-	check(def.hp == 7, "hero HP reduced")
+	check(log["hero_dmg"] == 19 - 2, "leftover power hits hero (empowered brutes: 19)")
+	check(def.hp == 3, "hero HP reduced")
 	check(atk.reserve.size() == 3 and def.reserve.size() == 1, "units return to reserve")
 
 	# Reinforce fills without accidental matches
@@ -72,6 +86,16 @@ func _init() -> void:
 
 	print("ALL PASSED" if failures == 0 else "%d FAILURES" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## The formation that three units (front to back, same colour) make.
+func form(units: Array, mods: Dictionary = {}) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	var s := BattleSide.new("F", mods, [], 10, 10, rng)
+	for u in units:
+		s.columns[0].append(s.new_unit(u, 0))
+	s.resolve()
+	return s.columns[0][0]
 
 
 func sim(seed_value: int) -> Array:

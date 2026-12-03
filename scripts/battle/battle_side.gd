@@ -5,7 +5,8 @@ extends RefCounted
 ## Each column is a stack of pieces ordered front (index 0, toward the enemy) to back.
 ## A piece is a Dictionary with a "kind":
 ##   "unit"      idle 1-cell unit
-##   "formation" 3 same-colour units stacked vertically, charging an attack (3 cells tall)
+##   "formation" 3 same-colour units stacked vertically, charging an attack (3 cells tall). It fights as
+##               one troop type ("troop", "rank"): see GameData.UNITS and _make_formation.
 ##   "wall"      a unit that was lined up horizontally with 2+ same-colour neighbours
 ## Pieces always sort walls -> formations -> idle units, so walls end up in front.
 
@@ -42,7 +43,7 @@ func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int
 func clone() -> BattleSide:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
-	var s := BattleSide.new(name, mods, [], hp, max_hp, r, ability)
+	var s: BattleSide = get_script().new(name, mods, [], hp, max_hp, r, ability) # keeps subclasses (rule sims)
 	s.reserve = reserve.duplicate()
 	s.columns = columns.duplicate(true)
 	s.meter = meter
@@ -333,6 +334,11 @@ static func _is_unit(p: Variant, color: int) -> bool:
 	return p != null and p["kind"] == "unit" and p["color"] == color
 
 
+## Do two pieces belong to the same vertical run? (The rule sims override this.)
+func chains(a: Variant, b: Variant) -> bool:
+	return a != null and a["kind"] == "unit" and _is_unit(b, a["color"])
+
+
 func _would_match(c: int, color: int) -> bool:
 	var col: Array = columns[c]
 	var n := col.size()
@@ -367,7 +373,7 @@ func _apply_matches() -> Dictionary:
 				i += 1
 				continue
 			var j := i
-			while j < col.size() and _is_unit(col[j], p["color"]):
+			while j < col.size() and chains(p, col[j]):
 				j += 1
 			var k := i
 			while j - k >= 3:
@@ -427,24 +433,35 @@ func _apply_matches() -> Dictionary:
 		"events": events}
 
 
+## The formation fights as one troop: 3 alike = empowered, 2 alike = standard (the majority type),
+## all different = neutral (militia). "members" keeps the real units, which return to the reserve.
 func _make_formation(members: Array) -> Dictionary:
-	var atk := 0
-	var charge := 0
-	var meter_bonus := 0
 	var ids: Array = []
-	var glyphs := ""
+	var counts := {}
 	for m in members:
-		var d: Dictionary = GameData.UNITS[m["unit"]]
-		atk += d["atk"]
-		charge = maxi(charge, d["charge"])
-		meter_bonus += d["meter"]
 		ids.append(m["unit"])
-		glyphs += d["glyph"]
+		counts[m["unit"]] = counts.get(m["unit"], 0) + 1
+	var troop: String = ids[0]
+	for u in counts:
+		if counts[u] > counts[troop]:
+			troop = u
+	var rank: String = ["empowered", "standard", "neutral"][counts.size() - 1]
+	var d: Dictionary = GameData.MILITIA if rank == "neutral" else GameData.UNITS[troop]
+	if rank == "neutral":
+		troop = "militia"
+	var atk := 3.0 * float(d["atk"])
+	if rank == "empowered":
+		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
+	return _formation(members[0]["color"], atk, int(d["charge"]), 3 * int(d["meter"]), ids, troop, rank)
+
+
+func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
+		rank: String) -> Dictionary:
 	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0)))))
 	_next_id += 1
-	return {"id": _next_id, "kind": "formation", "color": members[0]["color"], "power": power,
-		"max_power": power, "turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3,
-		"members": ids, "glyphs": glyphs, "meter": meter_bonus}
+	return {"id": _next_id, "kind": "formation", "color": color, "power": power, "max_power": power,
+		"turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,
+		"troop": troop, "rank": rank, "meter": meter_bonus}
 
 
 func _make_wall(u: Dictionary) -> Dictionary:
