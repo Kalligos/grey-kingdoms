@@ -40,3 +40,26 @@ Run both tests after changing rules or screens.
 Pushing to `main` runs `.github/workflows/web.yml`. It tests, exports Web and force-pushes the
 build to the `web-build` branch, which the static host (Vercel) serves. (Cloudflare Pages is not an option: 25 MB file cap vs ~35 MB index.wasm.) Add `?seed=N` to the URL
 to reproduce a run.
+
+## Status & next steps (handoff, 2026-12-03)
+**Where things stand:** a playable prototype covering battle rules, AI, 3 heroes (Ilsa/Vesk/Oro),
+a branching run map, rewards/relics, tests, and a CI web build that passes. The repo was renamed
+from `ashen-banners` (the working title was "Ashen Banners"). Development moved from a cloud
+session to the Claude Code VS Code extension on Windows (PowerShell; no `claude` terminal command
+is installed).
+
+**Decisions already made (don't re-open without asking):**
+- The battle system starts from the Clash of Heroes style of column matching, but all names, units
+  and art stay original. The game then grows into variable heroes, a world-map campaign and
+  roguelite runs (see DESIGN.md).
+- Mobile-first portrait with touch only; a desktop/landscape port maybe later.
+- Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
+  Cloudflare Pages is ruled out (file size cap).
+
+**Next steps:**
+1. Connect Vercel: import the repo, framework "Other", no build command, output `.`, Production
+   Branch `web-build`. Then playtest on a phone.
+2. Battle feel (milestone M1): tweened moves and strikes, damage numbers, formations fusing into
+   stronger attacks ("linking"), elite 1x2 units.
+3. Then the hex world map (M3) and hero doctrines (M2).
+4. Balance pass: in AI-vs-AI sims the player heroes' side won 20 of 30.
