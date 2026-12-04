@@ -153,6 +153,7 @@ const EMBLEM := {
 }
 
 const HOURGLASS := ["wwwww", ".w.w.", "..w..", ".w.w.", "wwwww"]
+const CHAIN := ["www..", "w.w..", "wwwww", "..w.w", "..www"]
 
 ## Banner cloth: rows 1-40 are full width, then a swallowtail.
 const TAIL := ["xxxxxxx.xxxxxxx", "xxxxxx...xxxxxx", ".xxxxx...xxxxx.", ".xxxx.....xxxx.",
@@ -304,10 +305,12 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 	return tex
 
 
-## 15x15 stone wall (the HP label is drawn on top at runtime).
-static func wall_tex() -> Texture2D:
-	if _cache.has("wall"):
-		return _cache["wall"]
+## 15x15 stone wall (the HP label is drawn on top at runtime). A merged wall (two walls in one) is
+## bound with iron straps and gold rivets above and below the label.
+static func wall_tex(merged: bool = false) -> Texture2D:
+	var key := "wallM" if merged else "wall"
+	if _cache.has(key):
+		return _cache[key]
 	var img := Image.create(15, 15, false, Image.FORMAT_RGBA8)
 	for j in 15:
 		for i in 15:
@@ -315,9 +318,12 @@ static func wall_tex() -> Texture2D:
 			var course := 0 if j < 5 else (1 if j < 10 else 2)
 			var joint := j == 4 or j == 9 or ((i == 4 or i == 10) if course == 1 else i == 7)
 			var high := j % 5 == 0 or ((i == 5 or i == 11) if course == 1 else (i == 8 or i == 1))
-			img.set_pixel(i, j, INK if edge or joint else (PAPER if high else STONE))
+			var c := INK if edge or joint else (PAPER if high else STONE)
+			if merged and not edge and (j == 2 or j == 12):
+				c = GOLD if i in [3, 7, 11] else INK
+			img.set_pixel(i, j, c)
 	var tex := ImageTexture.create_from_image(img)
-	_cache["wall"] = tex
+	_cache[key] = tex
 	return tex
 
 
@@ -398,15 +404,24 @@ static func _at(rows: Array, x: int, y: int) -> String:
 
 ## White 5x5 hourglass (tint when drawing).
 static func hourglass_tex() -> Texture2D:
-	if _cache.has("hourglass"):
-		return _cache["hourglass"]
-	var img := Image.create(5, 5, false, Image.FORMAT_RGBA8)
-	for j in 5:
-		for i in 5:
-			if HOURGLASS[j][i] == "w":
+	return _mask_tex("hourglass", HOURGLASS)
+
+
+## White 5x5 chain link, shown instead of the hourglass on linked banners (tint when drawing).
+static func chain_tex() -> Texture2D:
+	return _mask_tex("chain", CHAIN)
+
+
+static func _mask_tex(key: String, rows: Array) -> Texture2D:
+	if _cache.has(key):
+		return _cache[key]
+	var img := Image.create(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+	for j in rows.size():
+		for i in rows[0].length():
+			if rows[j][i] == "w":
 				img.set_pixel(i, j, Color.WHITE)
 	var tex := ImageTexture.create_from_image(img)
-	_cache["hourglass"] = tex
+	_cache[key] = tex
 	return tex
 
 

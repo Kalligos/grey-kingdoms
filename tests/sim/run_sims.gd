@@ -1,18 +1,23 @@
 extends SceneTree
-## AI-vs-AI battles under each matching rule, for balancing. The same seeds are used for every rule,
-## cycling through all 9 player-hero / enemy-hero pairings. Both sides have 40 HP.
-##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per rule] [rules, e.g. A,D]
-## The default is 9 battles per rule. B almost never forms anything, so its battles run to the
-## 300 side-turn cap and are slow.
+## AI-vs-AI battles under each rule variant, for balancing. The same seeds are used for every config,
+## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points.
+##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D]
+## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
+## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
+## [key, label, rule, extra mods for both sides, variant fields]
 const CONFIGS := [
-	["A  colour only, sum of members (the rule before D)", "A", {}],
-	["B  colour + type", "B", {}],
-	["C  colour only, pure +25%", "C", {}],
-	["D  game rules (empowered +25%)", "D", {}],
-	["D  empowered +50%", "D", {"empowered_bonus": 0.25}],
+	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
+	["B", "B  colour + type", "B", {}, {}],
+	["C", "C  colour only, pure +25%", "C", {}, {}],
+	["D", "D  game rules", "D", {}, {}],
+	["EMP25", "D  empowered +25% more", "D", {"empowered_bonus": 0.25}, {}],
+	["P75", "D  power x0.75", "D", {}, {"power_scale": 0.75}],
+	["NOLINK", "D  no link bonus", "D", {"link_bonus": -0.25}, {}], # cancels GameData.LINK_BONUS
+	["REST", "D  troops that struck rest 2 turns", "D", {}, {"rest_turns": 2}],
 ]
 const CAP := 300
+const HP := 30
 
 var Side: GDScript
 
@@ -24,15 +29,16 @@ func _init() -> void:
 	var only: String = args[1] if args.size() > 1 else ""
 	print("%d battles per rule" % n)
 	for cfg in CONFIGS:
-		if only != "" and not only.split(",").has(cfg[1]):
+		if only != "" and not only.split(",").has(cfg[0]):
 			continue
 		var t0 := Time.get_ticks_msec()
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
+			"linked": 0, "fuse_colour": 0, "fuse_troop": 0, "repeat": 0, "last": ["", ""],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in n:
 			_battle(g, cfg, st)
-		_report(cfg[0], st, Time.get_ticks_msec() - t0)
+		_report(cfg[1], st, Time.get_ticks_msec() - t0)
 	quit()
 
 
@@ -50,15 +56,18 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
 	var hmods: Dictionary = h["mods"].duplicate()
-	hmods.merge(cfg[2])
+	hmods.merge(cfg[3])
 	var emods: Dictionary = e["mods"].duplicate()
-	emods.merge(cfg[2])
-	var sides := [Side.new("P", hmods, army, 40, 40, rng, h["ability"]),
-		Side.new("E", emods, earmy, 40, 40, rng, e["ability"])]
+	emods.merge(cfg[3])
+	var sides := [Side.new("P", hmods, army, HP, HP, rng, h["ability"]),
+		Side.new("E", emods, earmy, HP, HP, rng, e["ability"])]
 	for s in sides:
-		s.rule = cfg[1]
+		s.rule = cfg[2]
+		for field in cfg[4]:
+			s.set(field, cfg[4][field])
 	for s in sides:
 		s.reinforce()
+	st["last"] = ["", ""]
 	var seen := [{}, {}]
 	var made := [0, 0]
 	_scan(sides, seen, st, made)
@@ -68,13 +77,14 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		var foe: BattleSide = sides[1 - turn]
 		st["side_turns"] += 1
 		made = [0, 0]
+		var cascades := 0
 		for rd in me.tick_formations(1):
-			_strike(me, foe, rd, st)
+			cascades += _strike(me, foe, rd, st)
 		_scan(sides, seen, st, made)
 		if foe.hp <= 0:
 			_finish(st, turn, t)
 			return
-		var actions: int = me.actions_per_turn()
+		var actions: int = me.actions_per_turn() + cascades
 		var guard := 0
 		var ended := false
 		while actions > 0 and not ended and guard < 40:
@@ -98,7 +108,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					var res: Dictionary = me.use_ability(foe)
 					actions += int(res.get("actions", 0))
 					for rd in res.get("ready", []):
-						_strike(me, foe, rd, st)
+						actions += _strike(me, foe, rd, st)
 				_:
 					ended = true
 			_scan(sides, seen, st, made)
@@ -111,23 +121,42 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	st["capped"] += 1
 	st["battles"] += 1
 	st["turns"] += CAP
+	var desc: Array = []
+	for s in sides:
+		var n := {"unit": 0, "wall": 0, "formation": 0, "in walls": 0}
+		for col in s.columns:
+			for p in col:
+				n[p["kind"]] += 1
+				if p["kind"] == "wall":
+					n["in walls"] += p["members"].size()
+		desc.append("%s hp %d: %d units, %d walls (%d units in them), %d formations, reserve %d" % [
+			s.name, s.hp, n["unit"], n["wall"], n["in walls"], n["formation"], s.reserve.size()])
+	print("  stalled (seed %d): %s | %s" % [seed_value, desc[0], desc[1]])
 
 
-func _strike(me: BattleSide, foe: BattleSide, rd: Array, st: Dictionary) -> void:
+## Returns the bonus actions from cascades on the striker's side.
+func _strike(me: BattleSide, foe: BattleSide, rd: Array, st: Dictionary) -> int:
+	for p in me.columns[rd[0]]:
+		if p["id"] == rd[1] and int(p.get("link", 0)) >= 2:
+			st["linked"] += 1
 	var res: Dictionary = me.strike(rd[0], rd[1], foe)
 	if res.is_empty():
-		return
+		return 0
 	st["strikes"] += 1
 	st["hero_dmg"] += res["hero_dmg"]
 	if res["hero_dmg"] > 0:
 		st["hero_hits"] += 1
+	st["combos"] += res["bonus"]
+	return res["bonus"]
 
 
 ## Count each new formation and wall once, when it first appears on either board.
+## A formation forming right behind a same-colour formation is a chance to fuse them (not a rule yet).
 func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 	for s in 2:
 		for col in sides[s].columns:
-			for p in col:
+			for i in col.size():
+				var p: Dictionary = col[i]
 				var key := "%s%d" % [p["kind"], p["id"]]
 				if p["kind"] == "unit" or seen[s].has(key):
 					continue
@@ -141,6 +170,13 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 				_inc(st["charge"], p["turns"])
 				_inc(st["rank"], p["rank"])
 				_inc(st["troop"], p["troop"])
+				if p["troop"] == st["last"][s]:
+					st["repeat"] += 1
+				st["last"][s] = p["troop"]
+				if i > 0 and col[i - 1]["kind"] == "formation" and col[i - 1]["color"] == p["color"]:
+					st["fuse_colour"] += 1
+					if col[i - 1]["troop"] == p["troop"]:
+						st["fuse_troop"] += 1
 
 
 func _inc(d: Dictionary, k: Variant) -> void:
@@ -175,6 +211,9 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("  side-turns with no new formation %d%%   avg formation power %.1f   strikes reaching the hero %d%%" % [
 		roundi(100.0 * st["dead"] / turns), float(st["power"]) / maxf(1, f),
 		roundi(100.0 * st["hero_hits"] / maxf(1, st["strikes"]))])
+	print("  strikes that were linked %d%%   new formation behind a same-colour one %d%% (same troop %d%%)   same troop as the side's previous formation %d%%" % [
+		roundi(100.0 * st["linked"] / maxf(1, st["strikes"])), roundi(100.0 * st["fuse_colour"] / maxf(1, f)),
+		roundi(100.0 * st["fuse_troop"] / maxf(1, f)), roundi(100.0 * st["repeat"] / maxf(1, f))])
 	print("  charge turns: %s" % _pct(st["charge"], f))
 	print("  ranks: %s" % _pct(st["rank"], f))
 	print("  troops: %s" % _pct(st["troop"], f))

@@ -2,6 +2,8 @@ class_name BattleAI
 extends RefCounted
 ## Greedy one-action-lookahead AI. Simulates every legal move/dismiss on a cloned board and scores it.
 
+const LINK_WEIGHT := 3.0
+
 
 static func choose(me: BattleSide, foe: BattleSide) -> Dictionary:
 	if me.can_use_ability():
@@ -44,6 +46,7 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 			for p in s.columns[e["col"]]:
 				if p["id"] == e["id"]:
 					v += p["power"] * 0.5 # empowered and strong troops are worth building
+					v += s.link_partners(p) * LINK_WEIGHT # will strike linked with another banner
 	for c in r["form_cols"]:
 		var soak := 0
 		for p in foe.columns[c]:

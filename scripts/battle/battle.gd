@@ -109,13 +109,14 @@ func _start_turn(who: int) -> void:
 	queued = []
 	_clear_selection()
 	var ready: Array = sides[who].tick_formations(1)
-	await _play_changes() # timers tick
+	await _play_changes() # timers tick (linked formations gain their bonus here)
 	if not ready.is_empty():
+		await _announce_links(who, ready)
 		await _wait(T["banner"])
-	await _do_strikes(who, ready)
+	var cascades: int = await _do_strikes(who, ready)
 	if _check_over():
 		return
-	actions = sides[who].actions_per_turn()
+	actions = sides[who].actions_per_turn() + cascades
 	if who == ENEMY:
 		_run_ai()
 	else:
@@ -137,7 +138,8 @@ func _after_action(r: Dictionary, cost: int = 1, hint: Dictionary = {}) -> void:
 	var bonus: int = r.get("bonus", 0)
 	if bonus > 0:
 		actions += bonus
-		_flash("Combo! +%d action%s" % [bonus, "s" if bonus > 1 else ""])
+		_flash("%s +%d action%s" % ["Cascade!" if r.get("cascades", 0) > 0 else "Combo!", bonus,
+			"s" if bonus > 1 else ""])
 	var h := hint.duplicate()
 	var side: int = h.get("side", turn)
 	h["side"] = side
@@ -168,8 +170,31 @@ func _set_ready() -> void:
 			_touch(e[0], e[1])
 
 
-func _do_strikes(who: int, ready: Array) -> void:
+## Linked banners pulse and the status line names the bonus before they charge.
+func _announce_links(who: int, ready: Array) -> void:
+	var keys: Array = []
+	var size := 0
+	for rd in ready:
+		for p in sides[who].columns[rd[0]]:
+			if p["id"] == rd[1] and int(p.get("link", 0)) >= 2:
+				keys.append(_key(who, p["id"]))
+				size = maxi(size, p["link"])
+	if keys.is_empty():
+		return
+	_flash("Linked charge! +%d%%" % roundi(100.0 * sides[who].link_bonus(size)))
+	Sound.play("link")
+	var pulse_fn := func(k: float) -> void:
+		for key in keys:
+			if vis.has(key):
+				vis[key]["flash"] = 0.7 * sin(k * PI)
+	await _anim(T["flash"] * 2.0, pulse_fn)
+
+
+## Plays the ready formations' charges. Returns the bonus actions from cascades on the striker's side
+## (the gaps the formations leave can set off matches).
+func _do_strikes(who: int, ready: Array) -> int:
 	var foe: BattleSide = sides[1 - who]
+	var bonus := 0
 	for rd in ready:
 		if foe.hp <= 0:
 			break
@@ -181,6 +206,10 @@ func _do_strikes(who: int, ready: Array) -> void:
 		if res.is_empty():
 			continue
 		await _play_strike(who, _key(who, rd[1]), in_way, res)
+		bonus += int(res.get("bonus", 0))
+	if bonus > 0 and foe.hp > 0:
+		_flash("Cascade! +%d action%s" % [bonus, "s" if bonus > 1 else ""])
+	return bonus
 
 
 func _run_ai() -> void:
@@ -211,11 +240,14 @@ func _use_ability(who: int) -> void:
 	busy = true
 	var s: BattleSide = sides[who]
 	_flash("%s: %s!" % [s.name, GameData.ABILITIES[s.ability]["name"]])
+	Sound.play("ability")
 	var res := s.use_ability(sides[1 - who])
 	actions += int(res.get("actions", 0))
 	_drain(who)
 	await _play_changes({"side": who, "burst": true})
-	await _do_strikes(who, res.get("ready", []))
+	await _announce_links(who, res.get("ready", []))
+	var cascades: int = await _do_strikes(who, res.get("ready", []))
+	actions += cascades
 	if _check_over():
 		return
 	if who == PLAYER:
@@ -237,6 +269,7 @@ func _finish(won_: bool) -> void:
 	won = won_
 	skipping = false
 	queue_redraw()
+	Sound.play("win" if won_ else "lose")
 	await get_tree().create_timer(1.8).timeout
 	finished.emit(won_, sides[PLAYER].hp)
 
@@ -281,7 +314,7 @@ func _touch(pressed: bool, pos: Vector2) -> void:
 		if _button_at(pos) == b:
 			_on_button(b)
 	else:
-		_on_release(_player_cell(pos))
+		_on_release(_player_cell(pos), pos)
 	queue_redraw()
 
 
@@ -294,6 +327,7 @@ func _button_at(pos: Vector2) -> int:
 
 
 func _on_button(i: int) -> void:
+	Sound.play("tap", 0.8)
 	match i:
 		0: _on_left_button()
 		1: _on_ability()
@@ -306,6 +340,7 @@ func _on_left_button() -> void:
 	var me: BattleSide = sides[PLAYER]
 	if selected != NONE:
 		if me.can_delete(selected.x, selected.y):
+			Sound.play("break", 1.3)
 			_after_action(me.delete(selected.x, selected.y))
 		return
 	if me.can_reinforce():
@@ -341,7 +376,7 @@ func _on_press(cell: Vector2i) -> void:
 	if selected != NONE:
 		if cell.x == selected.x and i == selected.y:
 			pressing_selected = true
-			dragging = _sel_is_back()
+			dragging = true
 			return
 		if cell.x != selected.x and _sel_is_back() and me.can_move(selected.x, cell.x):
 			_move(selected.x, cell.x)
@@ -354,10 +389,19 @@ func _on_press(cell: Vector2i) -> void:
 		_clear_selection()
 
 
-func _on_release(cell: Vector2i) -> void:
+## Dropping a dragged unit: on another of your columns it moves there (back units only); on the enemy's
+## side it is dismissed.
+func _on_release(cell: Vector2i, pos: Vector2) -> void:
 	var me: BattleSide = sides[PLAYER]
-	if dragging and selected != NONE and cell.x >= 0 and cell.x != selected.x:
-		if me.can_move(selected.x, cell.x):
+	if dragging and selected != NONE and _over_enemy(pos):
+		if me.can_delete(selected.x, selected.y):
+			var r := me.delete(selected.x, selected.y)
+			Sound.play("break", 1.3)
+			_after_action(r)
+	elif dragging and selected != NONE and cell.x >= 0 and cell.x != selected.x:
+		if not _sel_is_back():
+			_flash("Only the back unit can move")
+		elif me.can_move(selected.x, cell.x):
 			_move(selected.x, cell.x)
 		else:
 			_flash("No room in that column")
@@ -365,6 +409,11 @@ func _on_release(cell: Vector2i) -> void:
 		_clear_selection()
 	dragging = false
 	pressing_selected = false
+
+
+## Is this art-pixel position over the enemy's half (its board or panel), the dismiss drop zone?
+func _over_enemy(pos: Vector2) -> bool:
+	return pos.y >= 0.0 and pos.y < EF and pos.x >= BX - 1 and pos.x <= BX + BOARD_W
 
 
 func _move(a: int, b: int) -> void:
@@ -375,8 +424,9 @@ func _move(a: int, b: int) -> void:
 
 func _select(c: int, i: int) -> void:
 	selected = Vector2i(c, i)
-	dragging = _sel_is_back()
+	dragging = true
 	sel_lift = 0.0
+	Sound.play("tap")
 	_start_tween(T["select"], func(k: float) -> void: sel_lift = k, "out_quad")
 
 
@@ -603,6 +653,8 @@ func _play_changes(hint: Dictionary = {}) -> void:
 		else:
 			v["alpha"] = 0.0
 		born.append(v)
+	for v in born:
+		Sound.play("form" if v["p"]["kind"] == "formation" else "wall")
 	if not members.is_empty():
 		var flash_fn := func(k: float) -> void:
 			for m in members:
@@ -643,6 +695,8 @@ func _play_changes(hint: Dictionary = {}) -> void:
 		if dv != 0:
 			_number(v["x"] + 7.5, v["y"] + 4.0, ("+%d" if dv > 0 else "%d") % dv, false)
 			bumped.append(v)
+			if dv > 0 and now["kind"] == "wall":
+				Sound.play("wall", 0.85) # a wall merged into this one
 		elif now.get("turns", 0) != was.get("turns", 0):
 			ticked.append(v)
 		v["p"] = now.duplicate()
@@ -710,6 +764,7 @@ func _hop(v: Dictionary, to_col: int) -> void:
 		v["y"] = p.y
 		v["lift"] = roundf(sin(k * PI) * 4.0)
 	await _anim(T["move"], hop_fn, "out_cubic")
+	Sound.play("drop")
 	var land_fn := func(k: float) -> void:
 		v["lift"] = -roundf(sin(k * PI))
 	await _anim(T["land"], land_fn)
@@ -734,6 +789,7 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 	f["over"] = true
 	var y0: float = f["y"]
 	var lean := 3.0 if up else -3.0
+	Sound.play("charge")
 	var wind_fn := func(k: float) -> void:
 		f["y"] = y0 + lean * k
 		f["flash"] = 0.35 * k
@@ -761,9 +817,11 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 		if hit >= tough:
 			vis.erase(tk)
 			_burst(t, 14 if t["p"]["kind"] == "wall" else 10)
+			Sound.play("break", 0.8 if t["p"]["kind"] == "wall" else 1.0)
 		else:
 			BattleSide.damage(t["p"], hit)
 			t["flash"] = 0.6
+			Sound.play("hit")
 		_shake(T["shake"] * 0.5, 1.0)
 		f["flash"] = 0.6
 		await _wait(T["hitstop"])
@@ -773,6 +831,7 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 		await _glide(f, hero_y, speed, first)
 		_number(f["x"] + 7.5, 22.0 if up else 210.0, "-%d" % left, true)
 		_shake(T["shake"], 2.0)
+		Sound.play("hero")
 		_burst_at(f["x"], hero_y - 6.0 if up else hero_y + 38.0, 12.0, 12, PixelArt.TEAM[f["p"]["color"]])
 		_drain(1 - who)
 		f["flash"] = 0.8
@@ -861,6 +920,9 @@ func _draw() -> void:
 		for c in BattleSide.COLS:
 			if me.can_move(selected.x, c):
 				_rect(BX + c * CELL, PF, 15, BOARD_H, _a(PixelArt.SELECT, 0.12))
+	if _my_turn() and dragging and selected != NONE and pointer.x >= 0.0 \
+			and _player_cell(pointer).x != selected.x: # the enemy's side is the dismiss drop zone
+		_rect(BX, EF - BOARD_H, BOARD_W, BOARD_H, _a(PixelArt.RUBRIC, 0.18 if _over_enemy(pointer) else 0.07))
 	var sk := _selected_key()
 	for v in loose:
 		if v["under"]:
@@ -881,7 +943,12 @@ func _draw() -> void:
 			_draw_view(v, sk)
 	if dragging and pointer.x >= 0.0 and vis.has(sk):
 		if _player_cell(pointer).x != selected.x:
-			_draw_unit(vis[sk]["p"], roundf(pointer.x - 7.0), roundf(pointer.y - 7.0), 0.6, 0.0)
+			var gx := roundf(pointer.x - 7.0)
+			var gy := roundf(pointer.y - 7.0)
+			_draw_unit(vis[sk]["p"], gx, gy, 0.6, 0.0)
+			if _over_enemy(pointer):
+				_text("DISMISS", roundf(pointer.x - PixelArt.text_width("DISMISS") / 2.0), gy - 7.0,
+					PixelArt.PAPER, {"outline": PixelArt.RUBRIC})
 	for q in parts:
 		_rect(roundf(q["x"]), roundf(q["y"]), 1, 1, _a(q["c"], minf(1.0, q["life"] / q["max"] * 2.0)))
 	for n in nums:
@@ -929,7 +996,7 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 		"wall":
 			_draw_wall(p, x, y, a, fl)
 		_:
-			_draw_banner(p, x, y, a, fl, v["unfurl"])
+			_draw_banner(p, x, y, a, fl, v["unfurl"], _has_link(v))
 	if is_sel:
 		_frame(x - 1, y - 1, 17, p["height"] * CELL + 1, PixelArt.SELECT)
 
@@ -944,7 +1011,7 @@ func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 
 
 func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
-	_tex(PixelArt.wall_tex(), x, y, Color(1, 1, 1, a))
+	_tex(PixelArt.wall_tex(p.get("merged", false)), x, y, Color(1, 1, 1, a))
 	var n := str(p["hp"])
 	var w := PixelArt.text_width(n) + 4
 	var lx := x + floorf((15 - w) / 2.0)
@@ -955,9 +1022,21 @@ func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
 
 
+## Will this banner strike linked? Another banner on its side with the same colour and timer.
+func _has_link(v: Dictionary) -> bool:
+	var p: Dictionary = v["p"]
+	for k in vis:
+		var o: Dictionary = vis[k]
+		if o["side"] == v["side"] and o["id"] != v["id"] and o["p"]["kind"] == "formation" \
+				and o["p"]["color"] == p["color"] and o["p"]["turns"] == p["turns"]:
+			return true
+	return false
+
+
 ## A formation is a banner: timer and power on the cloth, the charge of its troop below.
-## Empowered formations (3 of a type) have a gold trim.
-func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float) -> void:
+## Empowered formations (3 of a type) have a gold trim. Linked ones show a gold chain by the timer.
+func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float,
+		linked: bool) -> void:
 	var rows := roundi(unfurl * 46.0)
 	var src := Rect2(0, 0, 17, rows + 1)
 	var dst := Rect2((x - 1) * PX, y * PX, 17 * PX, (rows + 1) * PX)
@@ -966,7 +1045,10 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 	if rows < 41:
 		_rect(x, y + rows, 15, 1, _a(INK, a)) # the hem while it unrolls
 	if rows >= 9:
-		_tex(PixelArt.hourglass_tex(), x + 3, y + 5, _a(PixelArt.PAPER, a))
+		if linked:
+			_tex(PixelArt.chain_tex(), x + 3, y + 5, _a(PixelArt.GOLD, a))
+		else:
+			_tex(PixelArt.hourglass_tex(), x + 3, y + 5, _a(PixelArt.PAPER, a))
 		_text(str(maxi(0, p["turns"])), x + 9, y + 5, PixelArt.PAPER, {"alpha": a})
 	if rows >= 22:
 		var s := str(p["power"])
@@ -1018,7 +1100,27 @@ func _draw_buttons() -> void:
 		if PixelArt.text_width(ab) > BUTTONS[1][1] - 2: # too long: keep the last word
 			ab = ab.get_slice(" ", ab.get_slice_count(" ") - 1)
 	_draw_button(1, [ab, "%d/%d" % [int(disp[PLAYER].y), BattleSide.METER_MAX]], mine and me.can_use_ability())
-	_draw_button(2, ["END TURN"], mine)
+	var show_pips := turn == PLAYER and not over and actions > 0
+	_draw_button(2, ["END TURN", ""] if show_pips else ["END TURN"], mine)
+	if show_pips:
+		_draw_action_pips(actions)
+
+
+## Your remaining actions as gold pips under "END TURN" (beyond 6: 4 pips and "+N").
+func _draw_action_pips(n: int) -> void:
+	var x: int = BUTTONS[2][0]
+	var w: int = BUTTONS[2][1]
+	var down := 1 if pressed_btn == 2 and _button_at(pointer) == 2 else 0
+	var shown := n if n <= 6 else 4
+	var label := "+%d" % (n - shown) if n > shown else ""
+	var total := shown * 6 - 1 + (PixelArt.text_width(label) + 1 if label != "" else 0)
+	var px := x + floori((w - total) / 2.0)
+	var py := BTN_Y + 9 + down
+	for i in shown:
+		_rect(px + i * 6, py, 5, 5, INK)
+		_rect(px + i * 6 + 1, py + 1, 3, 3, PixelArt.GOLD)
+	if label != "":
+		_text(label, px + shown * 6, py, PixelArt.RUBRIC)
 
 
 func _draw_button(i: int, lines: Array, on: bool) -> void:
@@ -1044,7 +1146,7 @@ func _draw_status() -> void:
 		text = banner
 		col = PixelArt.RUBRIC
 	elif turn == PLAYER:
-		text = "Your turn" + ("   actions %d" % actions if actions > 0 else "")
+		text = "Your turn"
 	else:
 		text = "%s's turn" % sides[ENEMY].name
 	text = text.to_upper().left(35)

@@ -7,30 +7,37 @@ const COLORS := [Color(0.85, 0.33, 0.31), Color(0.29, 0.56, 0.85), Color(0.36, 0
 const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 
 ## A formation fights as one troop type, picked from its three members:
-##   3 of a type  -> empowered: that type, power x (1 + EMPOWERED_BONUS)
-##   2 of a type  -> standard: that type (the odd member only fills the rank)
+##   3 of a type   -> empowered: that type, + EMPOWERED_BONUS
+##   2 of a type   -> standard: that type (the odd member only fills the rank)
 ##   all different -> neutral: MILITIA
-## Its power is 3 x the troop's atk, its charge the troop's charge, its meter 3 x the troop's meter.
-## hp: toughness while idle. wall: extra HP when this unit becomes a wall.
+## atk IS the formation's power and charge its timer: what the stats say is what the banner shows.
+## meter: hero meter its formation gives when it strikes. hp: toughness while idle.
+## wall: extra HP when this unit becomes a wall.
+## Charge times: mostly 2 or 3 turns, a few 4; Archers strike after 1.
 const UNITS := {
-	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 2, "charge": 2, "wall": 0, "meter": 0,
+	"spear": {"name": "Spearman", "glyph": "S", "atk": 6, "hp": 2, "charge": 3, "wall": 0, "meter": 0,
 		"desc": "Reliable line infantry."},
-	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
+	"archer": {"name": "Archer", "glyph": "A", "atk": 4, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
 		"desc": "Fragile, but strikes after a single turn."},
-	"brute": {"name": "Brute", "glyph": "B", "atk": 5, "hp": 3, "charge": 3, "wall": 0, "meter": 0,
+	"brute": {"name": "Brute", "glyph": "B", "atk": 10, "hp": 3, "charge": 4, "wall": 0, "meter": 0,
 		"desc": "Slow to rouse, devastating when it lands."},
-	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 2, "hp": 3, "charge": 2, "wall": 3, "meter": 0,
+	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 4, "hp": 3, "charge": 3, "wall": 3, "meter": 0,
 		"desc": "Builds much sturdier walls."},
-	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 2, "charge": 2, "wall": 0, "meter": 0,
+	"rider": {"name": "Outrider", "glyph": "R", "atk": 8, "hp": 2, "charge": 3, "wall": 0, "meter": 0,
 		"desc": "Strong all-rounder."},
-	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 3,
+	"mystic": {"name": "Mystic", "glyph": "M", "atk": 6, "hp": 1, "charge": 2, "wall": 0, "meter": 6,
 		"desc": "Its formations feed your hero's ability meter."},
 }
 
 ## What three different troops fight as. Never recruited, so not in UNITS.
-const MILITIA := {"name": "Militia", "atk": 3, "charge": 2, "meter": 0,
+const MILITIA := {"name": "Militia", "atk": 6, "charge": 3, "meter": 0,
 	"desc": "Three different troops fight as a plain levy."}
-const EMPOWERED_BONUS := 0.25
+## Empowered formations (3 of a type): power and meter x (1 + this).
+const EMPOWERED_BONUS := 0.5
+## Formations of the same colour that strike on the same turn are linked. A pair gains LINK_BONUS power
+## each; every further banner in the link adds LINK_STEP more (3 linked: +35% each, 4: +45%).
+const LINK_BONUS := 0.25
+const LINK_STEP := 0.1
 
 const ABILITIES := {
 	"rally": {"name": "Rally", "desc": "Gain 2 extra actions this turn."},
@@ -40,16 +47,17 @@ const ABILITIES := {
 }
 
 ## Mods are summed from hero + relics. Known keys:
-## wall_hp, power_bonus (fraction), empowered_bonus (fraction, added to EMPOWERED_BONUS), charge_minus,
-## actions, start_meter, free_reinforce, meter_gain, heal_after
+## wall_hp, power_bonus (fraction), empowered_bonus / link_bonus (fractions added to the constants),
+## charge_minus, actions, start_meter, free_reinforce, meter_gain, heal_after
+## Hero HP was cut by a quarter together with formation power (2026-12-04) to keep battles ~11 rounds.
 const HEROES := {
-	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 40,
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 30,
 		"army": {"spear": 9, "shield": 6, "archer": 6},
 		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
-	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 34,
+	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 26,
 		"army": {"brute": 6, "spear": 9, "archer": 6},
 		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
-	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 36,
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 27,
 		"army": {"archer": 9, "mystic": 6, "rider": 6},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},

@@ -18,6 +18,7 @@ func _swap(n: Node) -> void:
 
 
 func _menu(title: String, body: String, options: Array) -> void:
+	Sound.music("camp")
 	_swap(MenuScreen.new().setup(title, body, options))
 
 
@@ -45,6 +46,7 @@ func _start_run(id: String) -> void:
 
 
 func _show_map() -> void:
+	Sound.music("camp")
 	var m := MapScreen.new()
 	m.node_selected.connect(_on_node)
 	_swap(m)
@@ -74,6 +76,7 @@ func _battle(type: String, layer: int) -> void:
 	var b := BattleScreen.new()
 	b.setup(player, enemy, type.capitalize())
 	b.finished.connect(func(won: bool, hp_left: int): _battle_done(type, won, hp_left))
+	Sound.music("battle")
 	_swap(b)
 
 

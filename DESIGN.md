@@ -1,63 +1,126 @@
-# Records of the Grey Kingdoms — Design Doc (v0.2)
+# Records of the Grey Kingdoms — Design Doc (v0.3)
 
 ## Pitch
-A tactical column-battler, built on the "stack, match, charge" genre of puzzle combat, inside a
-roguelite war campaign. Every run you lead one hero, and each hero changes the *rules* of the board,
-not just the numbers, across a world map where the route you take shapes your army.
+A tactical column-battler, built on the "stack, match, charge" genre of puzzle combat, inside a big
+adventure across a world map. You gather a roster of heroes, level them up, equip them with relics
+and items, and send them on missions, some at the same time. Each hero changes the *rules* of the
+board, not just the numbers. Roguelike dungeons are side content, not the main game.
 
 ## Pillars
-1. **Readable tactics.** Each board state shows what will happen: power, turns, walls.
+1. **Readable tactics.** Each board state shows what will happen: power, timers, links, walls.
 2. **Heroes bend the rules.** A hero should change how you play, not just add +10%.
-3. **The campaign is the deckbuilder.** Recruiting, losing and upgrading troops between fights is
-   the meta-game, like building a deck in a card roguelite.
-4. **Short battles, long consequences.** Battles take 3–6 minutes. HP, losses and relics carry over.
-5. **Phone first.** Designed for a portrait phone held in one hand: touch only (no hover, no
-   right-click), large tap targets, sessions you can pause at any point. Desktop/landscape is a later port.
+3. **The barracks is the deck.** Choosing which troops and which hero go on each mission is the
+   meta-game. Troops that fought need rest, so you rotate types and heroes.
+4. **Short battles, long consequences.** Battles take 3–6 minutes. Wounds, tired troops, loot and
+   time carry over.
+5. **Phone first.** Portrait, one hand, touch only (no hover, no right-click), large tap targets.
+   You can suspend at any moment and pick up where you left off. Desktop/landscape is a later port.
+6. **Loved characters don't die outside story beats.** Losing costs time, troops and wounds, not
+   heroes.
+7. **Original and legal.** All content is original, public domain or CC0. Art and audio are made in code.
 
 ---
 
 ## 1. Battle (implemented in the prototype)
 - 8 columns × 6 rows per side. Columns stack toward the front, with no gaps.
-- **Actions (3 per turn):**
+- **Actions (3 per turn)**, shown as gold pips under End Turn:
   - *Move*: take the **back** unit of a column and drop it at the back of another column
     (tap it, then tap the column, or drag it).
-  - *Dismiss*: select any idle unit and press Dismiss (it goes back to the reserve). Units behind
-    it slide forward, which can set off matches.
+  - *Dismiss*: drag any idle unit onto the enemy's side (or select it and press Dismiss, until that
+    button becomes the potions/powers tray). It goes back to the reserve. Units behind it slide
+    forward, which can set off matches.
   - *Reinforce*: refill the board from the reserve. Placement avoids accidental matches.
   - *Ability*: free; needs a full meter (12).
 - **Layout (portrait):** enemy panel, enemy board, a status strip, your board, your panel, then
   three thumb-sized buttons (Reinforce/Dismiss, Ability, End turn).
 - **3 same colour vertically → formation.** Colour alone decides the match. The formation then fights
-  as one troop type:
-  - **3 of a type → empowered:** that type, +25% power, with a gold-trimmed banner.
+  as one troop type ("rule D", chosen after AI-vs-AI sims of four rules):
+  - **3 of a type → empowered:** that type, +50% power. Gold-trimmed banner.
   - **2 of a type → standard:** the majority type. The odd member only fills the rank, so 2 Archers +
     1 Brute strike fast and light, like Archers.
-  - **3 different → militia:** a neutral levy (ATK 3, charge 2).
+  - **3 different → militia:** a neutral levy (ATK 6, charge 3, pitchfork banner).
 
-  Power is 3 × the troop's ATK, charge is the troop's, meter is 3 × the troop's. This rule ("D") won
-  the AI-vs-AI comparison of four rules (see `tests/sim/run_sims.gd`). It gave the most formations
-  and the fewest empty turns, and every unit type shows up as its own formation.
+  **A unit's ATK is its formation's power** and its charge is the timer, so the stats say exactly
+  what the banner will show: Archers 4 (empowered 6), Spearmen 6 (9), Outriders 8 (12), Brutes 10 (15),
+  before hero bonuses.
+- **Charge times:** mostly 2 or 3 turns, a few 4. Archers strike after 1. Archer 1, Mystic 2,
+  Spearman, Shieldbearer, Outrider and Militia 3, Brute 4.
+- **Linked charge:** formations of the same colour that strike on the same turn (same colour, same
+  timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
+  (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
+  plan links.
 - **3+ same colour horizontally → walls.** Each unit becomes a wall (3 HP + unit/hero bonuses).
+- **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
+  strength (iron-strapped look). The stones join the front wall and the soldier returns to the
+  reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
 - **Sorting:** walls, then formations, then idle units, front to back.
-- **Combos:** every match group beyond the first from one action = **+1 action**.
+- **Bonus actions:**
+  - *Combo:* every match beyond the first from one move is +1 action.
+  - *Cascade:* every match set off by a gap or a slide is +1 action. That covers matches after a
+    dismiss, after pieces slide behind a new formation, and on your side after your own formation
+    charges away.
 - **Strike:** when the timer hits 0, the formation charges down its column. Each enemy piece absorbs
   power equal to its toughness (HP, or the remaining power of an enemy formation). Leftover power
   hits the hero. Units always return to the reserve, so armies grind down but don't vanish.
 - **Meter:** half the damage dealt, plus unit and relic bonuses.
+- **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
+
+- **Scale:** heroes have 26–30 HP (campaign enemies 10+, elites 16+, the boss 34). Power and HP were
+  both cut by about a quarter (2026-12-04) because the numbers felt too big. Battles take about 11
+  rounds in the sims, close to the 10–12 rounds before rule D.
+
+### What the sims say (tests/sim/run_sims.gd, 180 AI-vs-AI battles per option)
+- **Damage scale:** cutting power alone made battles 40–50% longer (14–15 rounds). Cutting hero HP
+  too brings them back to about 12 rounds.
+- **Links** happen on about 1 strike in 5 when the AI aims for them. The bonus shortens battles by
+  about 8%.
+- **Fusion** (stacking a new formation behind a same-colour one in the same column) only comes up for
+  1–2% of formations, and almost never with the same troop. It isn't worth a rule unless a hero or
+  doctrine is built around it.
+- **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
+  already repeats the same troop type only about 20% of the time. It only starves the board: empty
+  turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
+- **Walls that kept every merged unit** were sinks: whole armies ended up inside walls and 2 battles
+  in 180 stalled. Returning the merged-in soldier to the reserve fixed it.
+- **Current rules** (with cascades and wall merging): 1.33 formations per side-turn, 14% of turns with
+  none, about 0.26 bonus actions per turn, battles of 11.2 rounds. The player heroes' side wins 67%
+  (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
 
 ### Next battle features (in rough priority order)
-- **Linking:** two same-colour formations stacked in one column fuse (power ×1.5, keep the longest timer).
-- **Wall stacking/merging** and walls that damage attackers ("spiked").
-- **Elite units (1×2) and champions (2×2)** that need 2 or 4 matching cores behind them to charge,
-  like big tiles in a block puzzle.
-- **Unit traits:** pierce (ignores walls), splash (hits neighbouring columns), regen, ranged (strikes
-  the back row first), and so on.
-- **Animations/juice:** tweened moves, screen shake, damage numbers, SFX.
+- **Elites (1×2):** an elite charges when 2 units of its colour sit behind it. Any type works, and its
+  own family makes it empowered (e.g. a Knight backed by Outriders), the same idea as rule D.
+  Leadership limits how many you bring, and each hero has a signature elite.
+- **Champions (2×2):** need 4 cores. Test whether "4 of its family" is too strict (the user expects it
+  to feel bad) against "any 4 of its colour".
+- **Unit families:** group types so families are well spread but not too spread (to be designed with elites).
+- **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
+  many of them. Ideas: pierce (ignores walls), splash (hits neighbouring columns), regen, ranged
+  (strikes the back row first), shields that counter.
 - **Better AI:** 2-ply search and defensive awareness (walls in front of incoming attacks are already
   weighted).
+- **Wall stacking/merging** and walls that damage attackers ("spiked").
 
-## 2. Variable heroes (partly implemented)
-Each hero = starting army + passive mod + active ability + **doctrine** (a rule change, planned).
+## 2. Heroes
+- **Roster:** hand-made heroes with personalities. They join through the main story, side quests and
+  "secret" events. About 6–8 for the first release; the current three are the first.
+- **One hero commands each battle** (the hero is the HP pool behind the board, as now).
+- **Levels:** XP from battles. Each level gives small stat gains (HP, Leadership) and a pick of 1 of 2
+  talents from that hero's own tree. Level cap around 15–20. Talents can change rules (doctrines).
+- **Leadership** sets the army size a hero can take and how many elites.
+- **Affinities:** each hero leads some troop types better (e.g. Ilsa with Shieldbearers), and may get
+  more out of some relics.
+- **Equipment** (details open, see Open questions):
+  - **Relics:** lasting effects that never wear out. A relic can affect the troops under the hero who
+    wears it, and some give an active power.
+  - **Gear (durability items):** normal equipment that loses 1 durability per battle fought.
+  - **Potions:** single use.
+  - **On the battle screen:** potions and relic powers share one button that opens a small tray. The
+    left button becomes that tray once potions exist (dismissing is already a drag to the enemy side).
+  - **Slots** open as the hero levels, for example: 1 relic slot, then 1 relic + 1 durability slot,
+    and so on, until late slots accept either kind (perhaps one stays durability-only). The other
+    option is to open every slot at once and limit what a hero can wear with affinity points.
+- **Loot:** hand-made named items in a few rarities, from battles, bosses and quests. Random stats
+  only in dungeons.
 
 | Hero | Army | Passive | Ability | Doctrine idea |
 |---|---|---|---|---|
@@ -68,30 +131,43 @@ Each hero = starting army + passive mod + active ability + **doctrine** (a rule 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
 4-colour board; a tactician who sees the enemy's next 2 actions; a hero with 2 actions but 7-row columns.
 
-**Hero XP/talents across a run:** level up after battles and pick 1 of 2 talents (a small tech tree
-per hero). This is where most build variety comes from.
+## 3. Campaign
+- **World map:** a painted map in the woodcut style, with roads between places (towns, forts,
+  mission sites, dungeons). Heroes are tokens that travel along roads. This replaces the hex plan.
+- **Time:** days. Travel and missions cost days; a day passes when you tap "End day". No real-time
+  timers.
+- **Story:** a written main quest plus a recruitment quest per hero, told in short text scenes with
+  portraits. Kept simple at first, for testing. There will be different species and viewpoints. Open:
+  does the viewpoint change by chapter, or are there 3+ parallel campaigns and then one big final
+  campaign that brings them together (where the roguelike dungeons open)?
+- **Missions:** story missions must be played. Side missions can be played or auto-resolved; some
+  missions always require playing. Auto-resolve runs the real battle rules AI against AI, so the
+  outcome depends on the hero and troops you sent, and you get a short report.
+- **Parallel missions:** several heroes can be out on different missions at once.
+- **Losing:** no game over. You retreat: troops are wounded, the hero is out for some days, and story
+  missions can be retried.
+- **Barracks:** troops are shared, and you draft an army for each mission ("same as last time" is one
+  tap). Some troops are exclusive to a hero, but could become shared somehow (a questline, relationship
+  levels; open).
+- **Tired troops:** troops that fought rest for some days before they're fit again, so you bring
+  other types (and other heroes) to the next mission.
+- **Troop progression:** no per-unit levels. Talents and relics can affect troops. How whole troop
+  types improve is open (town upgrades such as Spearman → Pikeman are one option).
+- **Currency:** gold (recruit, upgrade, buy). Supplies only if travel needs a cost.
 
-## 3. World map campaign (placeholder implemented)
-The prototype uses a vertical branching node map, start at the bottom and boss at the top
-(battle / elite / recruit / camp / shrine / boss), with persistent HP, army and relics.
+## 4. Side content
+- **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.
+- **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
+  home. No permadeath for loved characters (to be discussed).
 
-**Target vision (the "completely different" part):**
-- A **hex overworld of regions**, scrolled and pinch-zoomed on a portrait screen. Each region is one run "act", with factions that hold territory.
-- Moving costs **supplies/days**. Enemy armies move too. Avoiding or ambushing them matters.
-- **Towns** (recruit, upgrade units, buy relics), **forts** (siege battles with pre-built enemy walls),
-  **events** (text choices with risk/reward), **allied heroes** you can free and swap to mid-run.
-- **Army attrition:** troops lost in a battle are wounded and come back only after resting or healing,
-  so a costly win hurts the next fight.
-- **Doom clock:** a spreading blight (the "Ash") eats map tiles each day, which pushes you forward.
+## 5. Saves, platform, legal
+- **3 campaign save slots**, autosaved, and the game can be suspended at any moment.
+- Made for fun for now; it may become commercial later. Keep everything legal and ethical: original,
+  public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
+- Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation
+  milestone. The settings page adds volume, the animation speed slider, palettes and a colour-blind mode.
 
-## 4. Roguelite structure
-- **Run:** 3 acts × ~8 encounters + a boss each. Death ends the run.
-- **Meta-progression:** unlock heroes, new unit types in the recruit pool, relics, and starting perks.
-  Keep it mostly *sideways* (more options), not raw power.
-- **Ascension/heat levels:** opt-in difficulty modifiers after the first win.
-- **Seeds:** RunState already supports a fixed seed, so a daily run is easy to add.
-
-## 5. Architecture (current code)
+## 6. Architecture (current code)
 ```
 scripts/
   game_data.gd          static content (units, heroes, abilities, relics, enemies)
@@ -101,26 +177,41 @@ scripts/
   battle/battle_ai.gd   greedy AI using cloned simulations
   battle/battle.gd      battle view, input, animation, turn sequencing
   battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
+  audio/synth.gd        sound effects and music synthesized in code
+  audio/sound.gd        autoload "Sound": plays effects, switches music
   screens/menu_screen.gd generic choice screen (menus, rewards, events)
   screens/map_screen.gd node map view
 tests/
   test_rules.gd         unit tests + 30 AI-vs-AI battles
   smoke_flow.gd         drives a whole run through the real screens
-  sim/run_sims.gd       AI-vs-AI balance sims per matching rule (sim/rule_variants.gd)
+  sim/run_sims.gd       AI-vs-AI balance sims per rule variant (sim/rule_variants.gd)
 ```
-Rules are kept separate from the view on purpose. The AI, tests and future balancing scripts all
-reuse `BattleSide` with no scene running.
+Rules are kept separate from the view on purpose. The AI, tests and balancing sims all reuse
+`BattleSide` with no scene running. Auto-resolved missions will too.
 
-**Suggested refactors as content grows:** move `GameData` into custom `Resource` types (`UnitDef`,
-`HeroDef`, `RelicDef`) as `.tres` files; replace mod dictionaries with an effect/hook system
-(`on_formation_created`, `on_strike`, `on_wall_hit`...) so relics and doctrines can change rules,
-not just numbers.
+**Refactors needed for the campaign:** move `GameData` into custom `Resource` types (`UnitDef`,
+`HeroDef`, `ItemDef`) as `.tres` files; replace mod dictionaries with an effect/hook system
+(`on_formation_created`, `on_strike`, `on_wall_hit`...) so relics, talents and doctrines can change
+rules, not just numbers; a save system with 3 slots and suspend.
 
-## 6. Milestones
-1. **M1 — Fun board (now → 2 weeks):** linking, elites, animations, balance pass. Goal: battles feel
-   good with placeholder art.
-2. **M2 — Heroes matter:** doctrines, hero leveling and talents, 6 heroes, 12 unit types.
-3. **M3 — The world:** hex overworld, supplies, moving enemy armies, towns, events.
-4. **M4 — Roguelite loop:** meta unlocks, 3 acts, ascension, save/load mid-run.
-5. **M5 — Presentation:** art direction, audio, UI polish, app-store builds (Android/iOS), then a
+## 7. Milestones
+1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale and basic
+   audio (done); then elites, champions, unit special abilities, 2-ply AI, balance with the sims.
+2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
+3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
+   potions, relic powers, more heroes.
+4. **M4 — Chapter 1 slice:** the road map with days, a town, the barracks and drafting, tired troops,
+   about 6 missions, 2 recruitment quests, story scenes. About an hour of play; playtest on a phone.
+5. **M5 — Parallel missions:** several heroes out at once, auto-resolve with battle reports.
+6. **M6 — The campaign:** more chapters, the story structure, more heroes, units and enemies.
+7. **M7 — Side content:** dungeons; quick fight polish.
+8. **M8 — Presentation:** real audio, UI polish, app-store builds (Android/iOS), then a
    landscape/desktop port.
+
+## 8. Open questions
+- Story structure: viewpoint per chapter, or 3+ parallel campaigns and a final one?
+- Equipment slots: unlock by level, or all open with affinity points?
+- How do whole troop types improve?
+- How do hero-exclusive troops become shared?
+- Unit families for elites and champions.
+- Dungeon rules (stakes without permadeath of loved characters).

@@ -148,12 +148,19 @@ func move(a: int, b: int) -> Dictionary:
 	return resolve()
 
 
-## Dismiss an idle unit (it returns to the reserve). Units behind it slide forward.
+## Dismiss an idle unit (it returns to the reserve). Units behind it slide forward, and every match
+## that the gap sets off is a cascade worth +1 action.
 func delete(c: int, i: int) -> Dictionary:
 	var p = columns[c][i]
 	columns[c].remove_at(i)
 	return_members(p)
-	return resolve()
+	return _all_cascades(resolve())
+
+
+static func _all_cascades(r: Dictionary) -> Dictionary:
+	r["cascades"] = r["groups"]
+	r["bonus"] = r["groups"]
+	return r
 
 
 ## Bring reserve units onto the board, avoiding accidental matches where possible.
@@ -198,15 +205,44 @@ func gain_meter(n: int) -> void:
 
 
 ## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike.
+## Ready formations of the same colour strike together as a linked charge: each one's power grows by
+## link_bonus(size), and "link" records the link's size.
 func tick_formations(amount: int = 1) -> Array:
 	var ready: Array = []
+	var by_color := {}
 	for c in COLS:
 		for p in columns[c]:
 			if p["kind"] == "formation":
 				p["turns"] -= amount
 				if p["turns"] <= 0:
 					ready.append([c, p["id"]])
+					by_color[p["color"]] = by_color.get(p["color"], []) + [p]
+	for color in by_color:
+		var group: Array = by_color[color]
+		if group.size() < 2:
+			continue
+		for p in group:
+			p["link"] = group.size()
+			p["power"] = int(round(p["power"] * (1.0 + link_bonus(group.size()))))
 	return ready
+
+
+## Power bonus for each banner in a link of n banners: a pair gets LINK_BONUS, each extra one LINK_STEP.
+func link_bonus(n: int) -> float:
+	if n < 2:
+		return 0.0
+	return GameData.LINK_BONUS + GameData.LINK_STEP * (n - 2) + float(mod("link_bonus", 0.0))
+
+
+## Formations that will strike linked with p (same colour, same timer), not counting p itself.
+func link_partners(p: Dictionary) -> int:
+	var n := 0
+	for col in columns:
+		for q in col:
+			if q["kind"] == "formation" and q["id"] != p["id"] and q["color"] == p["color"] \
+					and q["turns"] == p["turns"]:
+				n += 1
+	return n
 
 
 ## A formation charges straight down its column into the enemy's same column.
@@ -243,9 +279,10 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 		dealt += hero_dmg
 	gain_meter(dealt / 2 + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var enemy_r := enemy.resolve()
-	var own_r := resolve()
+	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
 	return {"col": c, "power": f["power"], "dealt": dealt, "kills": kills, "hero_dmg": hero_dmg,
-		"color": f["color"], "depth": depth, "events": own_r["events"], "enemy_events": enemy_r["events"]}
+		"color": f["color"], "depth": depth, "events": own_r["events"], "enemy_events": enemy_r["events"],
+		"bonus": own_r["bonus"]}
 
 
 func use_ability(enemy: BattleSide) -> Dictionary:
@@ -280,18 +317,25 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 
 # ---------------------------------------------------------------- matching
 
-## Sort columns, find matches, turn them into formations/walls, repeat until stable.
-## "bonus" = extra actions earned: every match group beyond the first in one action.
+## Sort columns, merge walls, find matches, turn them into formations/walls, repeat until stable.
+## "bonus" = extra actions earned: every match group beyond the first in the first wave (a combo), plus
+## every group in later waves ("cascades": matches set off by pieces sliding after earlier matches).
 ## "events" tells the view what merged: {type, col, id (the new piece), from: [ids of the units it replaced]}.
 func resolve() -> Dictionary:
-	var result := {"formations": 0, "walls": 0, "groups": 0, "waves": 0, "form_cols": [], "wall_cols": [],
-		"events": []}
+	var result := {"formations": 0, "walls": 0, "groups": 0, "waves": 0, "cascades": 0, "form_cols": [],
+		"wall_cols": [], "events": []}
+	var first := 0
 	for safety in 20:
 		for c in COLS:
 			_sort_column(c)
+			_merge_walls(c)
 		var found := _apply_matches()
 		if found["groups"] == 0:
 			break
+		if result["waves"] == 0:
+			first = found["groups"]
+		else:
+			result["cascades"] += found["groups"]
 		result["formations"] += found["formations"]
 		result["walls"] += found["walls"]
 		result["groups"] += found["groups"]
@@ -299,8 +343,30 @@ func resolve() -> Dictionary:
 		result["wall_cols"].append_array(found["wall_cols"])
 		result["events"].append_array(found["events"])
 		result["waves"] += 1
-	result["bonus"] = maxi(0, result["groups"] - 1)
+	result["bonus"] = maxi(0, first - 1) + result["cascades"]
 	return result
+
+
+## A wall right behind another wall merges into it, up to double a single wall's strength. Its stones
+## go to the front wall and its soldier returns to the reserve, so merging frees a cell and a unit
+## (walls that kept every unit became sinks: whole armies ended up stuck in them). A wall already at
+## double strength doesn't merge further.
+func _merge_walls(c: int) -> void:
+	var col: Array = columns[c]
+	var i := 0
+	while i + 1 < col.size() and col[i]["kind"] == "wall" and col[i + 1]["kind"] == "wall":
+		var a: Dictionary = col[i]
+		var b: Dictionary = col[i + 1]
+		var cap := 2 * maxi(int(a["base"]), int(b["base"]))
+		if a["hp"] >= cap:
+			i += 1
+			continue
+		a["hp"] = mini(cap, a["hp"] + b["hp"])
+		a["max_hp"] = maxi(a["max_hp"], a["hp"])
+		a["base"] = maxi(int(a["base"]), int(b["base"]))
+		a["merged"] = true
+		return_members(b)
+		col.remove_at(i + 1)
 
 
 func _sort_column(c: int) -> void:
@@ -433,26 +499,33 @@ func _apply_matches() -> Dictionary:
 		"events": events}
 
 
-## The formation fights as one troop: 3 alike = empowered, 2 alike = standard (the majority type),
-## all different = neutral (militia). "members" keeps the real units, which return to the reserve.
+## The formation fights as one troop, the type most of its members share, with that type's ATK as its
+## power and its charge as its timer. 3 alike = empowered (+EMPOWERED_BONUS), 2 alike = standard (the
+## odd one only fills the rank), all different = neutral militia.
+## "members" keeps the real units, which return to the reserve.
 func _make_formation(members: Array) -> Dictionary:
 	var ids: Array = []
-	var counts := {}
 	for m in members:
 		ids.append(m["unit"])
-		counts[m["unit"]] = counts.get(m["unit"], 0) + 1
 	var troop: String = ids[0]
-	for u in counts:
-		if counts[u] > counts[troop]:
+	for u in ids:
+		if ids.count(u) > ids.count(troop):
 			troop = u
-	var rank: String = ["empowered", "standard", "neutral"][counts.size() - 1]
-	var d: Dictionary = GameData.MILITIA if rank == "neutral" else GameData.UNITS[troop]
-	if rank == "neutral":
-		troop = "militia"
-	var atk := 3.0 * float(d["atk"])
-	if rank == "empowered":
+	var n := ids.count(troop)
+	var color: int = members[0]["color"]
+	if n == 1:
+		var mil: Dictionary = GameData.MILITIA
+		return _formation(color, float(mil["atk"]), int(mil["charge"]), int(mil["meter"]), ids, "militia",
+			"neutral")
+	var d: Dictionary = GameData.UNITS[troop]
+	var atk := float(d["atk"])
+	var meter_bonus := int(d["meter"])
+	var rank := "standard"
+	if n == 3:
+		rank = "empowered"
 		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
-	return _formation(members[0]["color"], atk, int(d["charge"]), 3 * int(d["meter"]), ids, troop, rank)
+		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
+	return _formation(color, atk, int(d["charge"]), meter_bonus, ids, troop, rank)
 
 
 func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
@@ -467,7 +540,7 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 func _make_wall(u: Dictionary) -> Dictionary:
 	var hp_ := 3 + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
 	_next_id += 1
-	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "height": 1,
+	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
 		"members": [u["unit"]]}
 
 

@@ -52,6 +52,7 @@ func _ready() -> void:
 		btn.text = opt[0]
 		btn.custom_minimum_size = Vector2(0, 80)
 		btn.add_theme_font_size_override("font_size", 24)
+		btn.pressed.connect(func(): Sound.play("tap", 0.8))
 		btn.pressed.connect(opt[2])
 		box.add_child(btn)
 		if opt[1] != "":

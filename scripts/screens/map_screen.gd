@@ -37,6 +37,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := _node_at(get_local_mouse_position())
 		if p.x >= 0 and RunState.reachable().has(p):
+			Sound.play("tap", 0.8)
 			node_selected.emit(p)
 
 

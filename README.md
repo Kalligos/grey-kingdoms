@@ -1,24 +1,30 @@
 # Records of the Grey Kingdoms (prototype)
 
-A Godot 4.3 prototype: column-matching tactical battles inside a roguelite campaign.
+A Godot 4.3 prototype: column-matching tactical battles, growing into a world-map campaign
+(the current build plays a short roguelite run).
 Built **mobile-first, portrait** (720x1280 design size, touch controls).
 See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 
 ## Run it
 - **Editor:** open `project.godot` in Godot 4.3+ and press F5. The desktop window opens at
-  phone proportions (450x800). All visuals are drawn in code, so no assets are needed.
+  phone proportions (450x800). All visuals and sounds are made in code, so no assets are needed.
 - **Phone:** every push to `main` builds the web version (see "Web builds" below).
   Add `?seed=1234` to the URL to replay the exact same run.
 
 ## How to play
 - **Tap** one of your units to select it.
 - If it's the back unit of its column, **tap another column** (or **drag** it there) to move it.
-- With a unit selected, the left button becomes **Dismiss**.
+- **Drag** any unit onto the enemy's side to **dismiss** it (or select it and press **Dismiss**).
+- Your remaining actions are the gold pips under **End turn**.
 - **3 same colour vertically** → a charging attack. It strikes when its timer (T) reaches 0.
   It fights as the type most of its units share: 3 of a type are empowered (gold trim), 2 of a type
   fight as that type, and 3 different types fight as militia.
+- Banners of the same colour with the same timer strike together as a **linked charge** (gold chain
+  icon) and hit harder.
 - **3+ same colour horizontally** → walls.
-- More than one match from a single action gives bonus actions.
+- Walls right behind walls merge into a stronger wall (up to double).
+- More than one match from a single action gives bonus actions, and so does every match set off by a
+  gap or a slide (a cascade).
 - Fill your meter by dealing damage, then use your hero's ability.
 
 ## Tests
