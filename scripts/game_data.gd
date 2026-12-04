@@ -14,23 +14,24 @@ const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 ## meter: hero meter its formation gives when it strikes. hp: toughness while idle.
 ## wall: extra HP when this unit becomes a wall.
 ## Charge times: mostly 2 or 3 turns, a few 4; Archers strike after 1.
+## Numbers start small (2026-12-04, the user's call) so that upgrades can grow them later.
 const UNITS := {
-	"spear": {"name": "Spearman", "glyph": "S", "atk": 6, "hp": 2, "charge": 3, "wall": 0, "meter": 0,
+	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
 		"desc": "Reliable line infantry."},
-	"archer": {"name": "Archer", "glyph": "A", "atk": 4, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
+	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
 		"desc": "Fragile, but strikes after a single turn."},
-	"brute": {"name": "Brute", "glyph": "B", "atk": 10, "hp": 3, "charge": 4, "wall": 0, "meter": 0,
+	"brute": {"name": "Brute", "glyph": "B", "atk": 5, "hp": 2, "charge": 4, "wall": 0, "meter": 0,
 		"desc": "Slow to rouse, devastating when it lands."},
-	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 4, "hp": 3, "charge": 3, "wall": 3, "meter": 0,
+	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 2, "hp": 2, "charge": 3, "wall": 2, "meter": 0,
 		"desc": "Builds much sturdier walls."},
-	"rider": {"name": "Outrider", "glyph": "R", "atk": 8, "hp": 2, "charge": 3, "wall": 0, "meter": 0,
+	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
 		"desc": "Strong all-rounder."},
-	"mystic": {"name": "Mystic", "glyph": "M", "atk": 6, "hp": 1, "charge": 2, "wall": 0, "meter": 6,
+	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 6,
 		"desc": "Its formations feed your hero's ability meter."},
 }
 
 ## What three different troops fight as. Never recruited, so not in UNITS.
-const MILITIA := {"name": "Militia", "atk": 6, "charge": 3, "meter": 0,
+const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
 	"desc": "Three different troops fight as a plain levy."}
 ## Empowered formations (3 of a type): power and meter x (1 + this).
 const EMPOWERED_BONUS := 0.5
@@ -38,26 +39,32 @@ const EMPOWERED_BONUS := 0.5
 ## each; every further banner in the link adds LINK_STEP more (3 linked: +35% each, 4: +45%).
 const LINK_BONUS := 0.25
 const LINK_STEP := 0.1
+## A wall's HP before unit (UNITS.wall) and hero (wall_hp) bonuses.
+const WALL_HP := 2
+## Firebrand's damage to each enemy front piece, and Bulwark's HP for each wall.
+const FIREBRAND_DMG := 2
+const BULWARK_HP := 2
 
 const ABILITIES := {
 	"rally": {"name": "Rally", "desc": "Gain 2 extra actions this turn."},
-	"firebrand": {"name": "Firebrand", "desc": "Deal 3 damage to the front piece of every enemy column."},
+	"firebrand": {"name": "Firebrand", "desc": "Deal 2 damage to the front piece of every enemy column."},
 	"tide": {"name": "Turning Tide", "desc": "Your charging formations advance 1 turn; ready ones strike at once."},
-	"bulwark": {"name": "Bulwark", "desc": "Every wall you own gains +3 HP."},
+	"bulwark": {"name": "Bulwark", "desc": "Every wall you own gains +2 HP."},
 }
 
 ## Mods are summed from hero + relics. Known keys:
-## wall_hp, power_bonus (fraction), empowered_bonus / link_bonus (fractions added to the constants),
-## charge_minus, actions, start_meter, free_reinforce, meter_gain, heal_after
-## Hero HP was cut by a quarter together with formation power (2026-12-04) to keep battles ~11 rounds.
+## wall_hp, power_bonus (fraction), power_plus (flat, added to every formation),
+## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
+## free_reinforce, meter_gain, heal_after
+## Hero HP is tuned with the sims (13 per side in run_sims) so battles last about 11 rounds.
 const HEROES := {
-	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 30,
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 13,
 		"army": {"spear": 9, "shield": 6, "archer": 6},
 		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
-	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 26,
+	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 11,
 		"army": {"brute": 6, "spear": 9, "archer": 6},
 		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
-	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 27,
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 12,
 		"army": {"archer": 9, "mystic": 6, "rider": 6},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},
@@ -69,15 +76,15 @@ const ENEMY_HEROES := [
 	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "ability": "rally"},
 ]
 
-const BOSS := {"name": "The Grey Emperor", "mods": {"power_bonus": 0.2, "wall_hp": 1},
+const BOSS := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
 	"pool": ["brute", "shield", "rider", "spear"], "ability": "tide"}
 
 const RELICS := {
 	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},
 	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}},
-	"whetstone": {"name": "Whetstone", "desc": "Formations hit 15% harder.", "mods": {"power_bonus": 0.15}},
+	"whetstone": {"name": "Whetstone", "desc": "Formations hit +1 harder.", "mods": {"power_plus": 1}},
 	"quick_horn": {"name": "Quick Horn", "desc": "Formations charge 1 turn faster (min 1).", "mods": {"charge_minus": 1}},
 	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with 6 meter.", "mods": {"start_meter": 6}},
-	"field_medic": {"name": "Field Medic", "desc": "Heal 4 HP after each victory.", "mods": {"heal_after": 4}},
+	"field_medic": {"name": "Field Medic", "desc": "Heal 2 HP after each victory.", "mods": {"heal_after": 2}},
 	"runed_stone": {"name": "Runed Stone", "desc": "+2 meter every time a formation strikes.", "mods": {"meter_gain": 2}},
 }

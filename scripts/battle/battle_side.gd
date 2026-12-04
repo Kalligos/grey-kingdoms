@@ -16,6 +16,9 @@ const METER_MAX := 12
 
 var columns: Array = []
 var reserve: Array = [] ## unit ids not on the board
+## Empty rows at the front of each column. When the enemy destroys a front piece, the pieces behind stay
+## put until this side's own turn starts (settle), so the matches they set off are this side's cascades.
+var gaps: Array = []
 var name := ""
 var mods: Dictionary = {}
 var hp := 0
@@ -37,6 +40,7 @@ func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int
 	reserve = army.duplicate()
 	for c in COLS:
 		columns.append([])
+		gaps.append(0)
 	meter = mini(int(mods.get("start_meter", 0)), METER_MAX)
 
 
@@ -46,6 +50,7 @@ func clone() -> BattleSide:
 	var s: BattleSide = get_script().new(name, mods, [], hp, max_hp, r, ability) # keeps subclasses (rule sims)
 	s.reserve = reserve.duplicate()
 	s.columns = columns.duplicate(true)
+	s.gaps = gaps.duplicate()
 	s.meter = meter
 	s._next_id = _next_id
 	return s
@@ -72,7 +77,7 @@ func new_unit(unit_id: String, color: int) -> Dictionary:
 
 
 func column_height(c: int) -> int:
-	var h := 0
+	var h: int = gaps[c] # a gap counts as taken until it closes
 	for p in columns[c]:
 		h += p["height"]
 	return h
@@ -111,7 +116,7 @@ func can_use_ability() -> bool:
 
 ## Index of the piece covering a given row in a column, or -1.
 func piece_index_at(c: int, row: int) -> int:
-	var r := 0
+	var r: int = gaps[c]
 	for i in columns[c].size():
 		var h: int = columns[c][i]["height"]
 		if row >= r and row < r + h:
@@ -247,6 +252,8 @@ func link_partners(p: Dictionary) -> int:
 
 ## A formation charges straight down its column into the enemy's same column.
 ## Each piece it meets soaks up power equal to its toughness; leftovers hit the hero.
+## The pieces it destroys leave a gap that only closes on the enemy's turn (settle); the gap the
+## formation itself leaves closes at once, so matches it sets off are the striker's cascades.
 func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	var idx := _index_of(columns[c], pid)
 	if idx == -1:
@@ -267,8 +274,7 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 			dealt += tough
 			kills += 1
 			depth += t["height"]
-			target_col.remove_at(0)
-			enemy.return_members(t)
+			enemy.remove_front(c)
 		else:
 			damage(t, power)
 			dealt += power
@@ -277,12 +283,36 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
-	gain_meter(dealt / 2 + int(f.get("meter", 0)) + int(mod("meter_gain")))
-	var enemy_r := enemy.resolve()
+	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
 	return {"col": c, "power": f["power"], "dealt": dealt, "kills": kills, "hero_dmg": hero_dmg,
-		"color": f["color"], "depth": depth, "events": own_r["events"], "enemy_events": enemy_r["events"],
-		"bonus": own_r["bonus"]}
+		"color": f["color"], "depth": depth, "events": own_r["events"], "bonus": own_r["bonus"]}
+
+
+## The front piece of column c is destroyed. The pieces behind it stay where they are: the gap closes
+## when this side's turn starts (settle).
+func remove_front(c: int) -> void:
+	var t: Dictionary = columns[c].pop_front()
+	gaps[c] += t["height"]
+	return_members(t)
+
+
+## Start of this side's turn, after its timers tick: the gaps the enemy left close and every match that
+## sets off is a cascade worth +1 action. Returns the resolve() result.
+func settle() -> Dictionary:
+	close_gaps()
+	return _all_cascades(resolve())
+
+
+## Closes the gaps without looking for matches (the view animates the two steps apart). Returns whether
+## any piece moved up.
+func close_gaps() -> bool:
+	var moved := false
+	for c in COLS:
+		if gaps[c] > 0 and not columns[c].is_empty():
+			moved = true
+		gaps[c] = 0
+	return moved
 
 
 func use_ability(enemy: BattleSide) -> Dictionary:
@@ -296,12 +326,10 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 				if col.is_empty():
 					continue
 				var t: Dictionary = col[0]
-				if toughness(t) <= 3:
-					col.remove_at(0)
-					enemy.return_members(t)
+				if toughness(t) <= GameData.FIREBRAND_DMG:
+					enemy.remove_front(c)
 				else:
-					damage(t, 3)
-			enemy.resolve()
+					damage(t, GameData.FIREBRAND_DMG)
 			return {}
 		"tide":
 			return {"ready": tick_formations(1)}
@@ -309,8 +337,8 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 			for col in columns:
 				for p in col:
 					if p["kind"] == "wall":
-						p["hp"] += 3
-						p["max_hp"] += 3
+						p["hp"] += GameData.BULWARK_HP
+						p["max_hp"] += GameData.BULWARK_HP
 			return {}
 	return {}
 
@@ -386,7 +414,7 @@ func _grid() -> Array:
 	for c in COLS:
 		var col: Array = []
 		col.resize(ROWS)
-		var r := 0
+		var r: int = gaps[c]
 		for p in columns[c]:
 			for k in p["height"]:
 				if r < ROWS:
@@ -530,7 +558,7 @@ func _make_formation(members: Array) -> Dictionary:
 
 func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
 		rank: String) -> Dictionary:
-	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0)))))
+	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0))))) + int(mod("power_plus"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "formation", "color": color, "power": power, "max_power": power,
 		"turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,
@@ -538,7 +566,7 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 
 
 func _make_wall(u: Dictionary) -> Dictionary:
-	var hp_ := 3 + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
+	var hp_ := GameData.WALL_HP + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
 		"members": [u["unit"]]}

@@ -110,10 +110,11 @@ func _start_turn(who: int) -> void:
 	_clear_selection()
 	var ready: Array = sides[who].tick_formations(1)
 	await _play_changes() # timers tick (linked formations gain their bonus here)
+	var cascades: int = await _settle(who)
 	if not ready.is_empty():
 		await _announce_links(who, ready)
 		await _wait(T["banner"])
-	var cascades: int = await _do_strikes(who, ready)
+	cascades += await _do_strikes(who, ready)
 	if _check_over():
 		return
 	actions = sides[who].actions_per_turn() + cascades
@@ -168,6 +169,26 @@ func _set_ready() -> void:
 	for e in q:
 		if _my_turn():
 			_touch(e[0], e[1])
+
+
+## Start of a turn: the gaps the enemy's strikes left close (the pieces behind move up), then any matches
+## that sets off form. Returns the bonus actions: +1 per match, like any cascade.
+func _settle(who: int) -> int:
+	var s: BattleSide = sides[who]
+	if not s.close_gaps():
+		s.settle()
+		return 0
+	await _play_changes({"side": who})
+	Sound.play("drop", 0.8)
+	var r := s.settle()
+	if r["groups"] == 0:
+		return 0
+	_flash("Cascade! +%d action%s" % [r["bonus"], "s" if r["bonus"] > 1 else ""])
+	var evs: Array = []
+	for e in r["events"]:
+		evs.append([who, e])
+	await _play_changes({"side": who, "events": evs})
+	return r["bonus"]
 
 
 ## Linked banners pulse and the status line names the bonus before they charge.
@@ -579,7 +600,7 @@ func _layout() -> Dictionary:
 	for s in 2:
 		var side: BattleSide = sides[s]
 		for c in BattleSide.COLS:
-			var row := 0
+			var row: int = side.gaps[c]
 			for p in side.columns[c]:
 				out[_key(s, p["id"])] = [s, c, row, p]
 				row += p["height"]
@@ -779,8 +800,6 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 	var evs: Array = []
 	for e in res.get("events", []):
 		evs.append([who, e])
-	for e in res.get("enemy_events", []):
-		evs.append([1 - who, e])
 	if not vis.has(fkey):
 		await _play_changes({"events": evs})
 		return

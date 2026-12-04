@@ -22,7 +22,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 ---
 
 ## 1. Battle (implemented in the prototype)
-- 8 columns × 6 rows per side. Columns stack toward the front, with no gaps.
+- 8 columns × 6 rows per side. Columns stack toward the front. The one exception: pieces the enemy
+  breaks leave a gap, and the pieces behind only move up when your own turn starts.
 - **Actions (3 per turn)**, shown as gold pips under End Turn:
   - *Move*: take the **back** unit of a column and drop it at the back of another column
     (tap it, then tap the column, or drag it).
@@ -38,18 +39,20 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   - **3 of a type → empowered:** that type, +50% power. Gold-trimmed banner.
   - **2 of a type → standard:** the majority type. The odd member only fills the rank, so 2 Archers +
     1 Brute strike fast and light, like Archers.
-  - **3 different → militia:** a neutral levy (ATK 6, charge 3, pitchfork banner).
+  - **3 different → militia:** a neutral levy (ATK 3, charge 3, pitchfork banner).
 
   **A unit's ATK is its formation's power** and its charge is the timer, so the stats say exactly
-  what the banner will show: Archers 4 (empowered 6), Spearmen 6 (9), Outriders 8 (12), Brutes 10 (15),
-  before hero bonuses.
+  what the banner will show: Archers 2 (empowered 3), Spearmen 3 (5), Outriders 4 (6), Brutes 5 (8),
+  before hero bonuses. The numbers start small on purpose, so troop upgrades can grow them later
+  (see Troop progression). Small numbers round: +25% on a 3 is +1, so flat bonuses (+1) read best.
 - **Charge times:** mostly 2 or 3 turns, a few 4. Archers strike after 1. Archer 1, Mystic 2,
   Spearman, Shieldbearer, Outrider and Militia 3, Brute 4.
 - **Linked charge:** formations of the same colour that strike on the same turn (same colour, same
   timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
   plan links.
-- **3+ same colour horizontally → walls.** Each unit becomes a wall (3 HP + unit/hero bonuses).
+- **3+ same colour horizontally → walls.** Each unit becomes a wall (2 HP + unit/hero bonuses;
+  Shieldbearers +2).
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
@@ -57,21 +60,25 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Bonus actions:**
   - *Combo:* every match beyond the first from one move is +1 action.
   - *Cascade:* every match set off by a gap or a slide is +1 action. That covers matches after a
-    dismiss, after pieces slide behind a new formation, and on your side after your own formation
-    charges away.
+    dismiss, after pieces slide behind a new formation, on your side after your own formation
+    charges away, and at the start of your turn, when the gaps the enemy's strikes left close. So a
+    side that was hit hard can start its turn with extra actions.
 - **Strike:** when the timer hits 0, the formation charges down its column. Each enemy piece absorbs
   power equal to its toughness (HP, or the remaining power of an enemy formation). Leftover power
-  hits the hero. Units always return to the reserve, so armies grind down but don't vanish.
-- **Meter:** half the damage dealt, plus unit and relic bonuses.
+  hits the hero. Units always return to the reserve, so armies grind down but don't vanish. The
+  pieces it breaks leave a gap that stays open until the struck side's turn (see Cascade).
+- **Meter:** the damage dealt, plus unit and relic bonuses.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
-- **Scale:** heroes have 26–30 HP (campaign enemies 10+, elites 16+, the boss 34). Power and HP were
-  both cut by about a quarter (2026-12-04) because the numbers felt too big. Battles take about 11
-  rounds in the sims, close to the 10–12 rounds before rule D.
+- **Scale:** small numbers that upgrades will grow (2026-12-04): heroes have 11–13 HP (campaign
+  enemies 4+, elites 7+, the boss 15). Battles take about 11 rounds in the sims, close to the 10–12
+  rounds before rule D.
 
 ### What the sims say (tests/sim/run_sims.gd, 180 AI-vs-AI battles per option)
-- **Damage scale:** cutting power alone made battles 40–50% longer (14–15 rounds). Cutting hero HP
-  too brings them back to about 12 rounds.
+- **Damage scale:** cutting power alone made battles 40–50% longer (14–15 rounds); HP has to shrink
+  with it. Halving every number made battles 15% longer (13 rounds), because toughness and walls
+  can't halve cleanly (an Archer can't have 0.5 HP, a wall went from 3 to 2), so defence got
+  relatively stronger. Hero HP 13 instead of 15 brings it back to 11.3 rounds.
 - **Links** happen on about 1 strike in 5 when the AI aims for them. The bonus shortens battles by
   about 8%.
 - **Fusion** (stacking a new formation behind a same-colour one in the same column) only comes up for
@@ -82,8 +89,12 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
 - **Walls that kept every merged unit** were sinks: whole armies ended up inside walls and 2 battles
   in 180 stalled. Returning the merged-in soldier to the reserve fixed it.
-- **Current rules** (with cascades and wall merging): 1.33 formations per side-turn, 14% of turns with
-  none, about 0.26 bonus actions per turn, battles of 11.2 rounds. The player heroes' side wins 67%
+- **Gaps that wait for their turn:** closing them at turn start sets off a match only about once in
+  1,000 turns. AI boards are sparse (walls in front, banners behind, few loose units), so a column
+  moving up rarely lines up three loose units. The rule mostly keeps the struck board still and
+  readable during the enemy's turn.
+- **Current rules** (small numbers, 13 HP per side): 1.34 formations per side-turn, 14% of turns with
+  none, about 0.26 bonus actions per turn, battles of 11.3 rounds. The player heroes' side wins 69%
   (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
 
 ### Next battle features (in rough priority order)
@@ -98,7 +109,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   (strikes the back row first), shields that counter.
 - **Better AI:** 2-ply search and defensive awareness (walls in front of incoming attacks are already
   weighted).
-- **Wall stacking/merging** and walls that damage attackers ("spiked").
+- **Spiked walls** that damage attackers.
 
 ## 2. Heroes
 - **Roster:** hand-made heroes with personalities. They join through the main story, side quests and
@@ -125,7 +136,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 | Hero | Army | Passive | Ability | Doctrine idea |
 |---|---|---|---|---|
 | Marshal Ilsa | Spear/Shield/Archer | Walls +1 HP | Rally: +2 actions | Walls counter-attack for 1 |
-| Vesk the Burned | Brute/Spear/Archer | +25% power | Firebrand: 3 dmg to each enemy front | Dismissed units explode for 2 dmg |
+| Vesk the Burned | Brute/Spear/Archer | +25% power | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
 | Oro Stillwater | Archer/Mystic/Rider | Free reinforce, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
@@ -151,8 +162,9 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   levels; open).
 - **Tired troops:** troops that fought rest for some days before they're fit again, so you bring
   other types (and other heroes) to the next mission.
-- **Troop progression:** no per-unit levels. Talents and relics can affect troops. How whole troop
-  types improve is open (town upgrades such as Spearman → Pikeman are one option).
+- **Troop progression:** no per-unit levels. Talents and relics can affect troops. Whole troop types
+  improve, starting from small numbers (a Spearman hits for 3) so each upgrade shows (+1 ATK is a
+  third more). How they improve is open (town upgrades such as Spearman → Pikeman are one option).
 - **Currency:** gold (recruit, upgrade, buy). Supplies only if travel needs a cost.
 
 ## 4. Side content

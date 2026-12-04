@@ -23,19 +23,22 @@ func _init() -> void:
 	var f0: Dictionary = s.columns[0][0]
 	check(f0["kind"] == "formation" and f0["troop"] == "spear" and f0["rank"] == "standard",
 		"2 spears + 1 archer fight as standard spearmen")
-	check(f0["power"] == 6 and f0["turns"] == 3, "standard = the Spearman's ATK and charge")
+	check(f0["power"] == 3 and f0["turns"] == 3, "standard = the Spearman's ATK and charge")
 	check(r["bonus"] == 0, "a plain match gives no bonus action")
 
 	# Troop type: 2 alike = standard, 3 alike = empowered, all different = militia
 	var fa := form(["archer", "brute", "archer"])
-	check(fa["troop"] == "archer" and fa["power"] == 4 and fa["turns"] == 1, "2 archers + brute = fast archers")
+	check(fa["troop"] == "archer" and fa["power"] == 2 and fa["turns"] == 1, "2 archers + brute = fast archers")
 	var fm := form(["spear", "archer", "brute"])
-	check(fm["troop"] == "militia" and fm["rank"] == "neutral" and fm["power"] == 6 and fm["turns"] == 3,
+	check(fm["troop"] == "militia" and fm["rank"] == "neutral" and fm["power"] == 3 and fm["turns"] == 3,
 		"3 different = militia")
 	var fe := form(["mystic", "mystic", "mystic"])
-	check(fe["rank"] == "empowered" and fe["power"] == 9 and fe["meter"] == 9, "empowered = ATK and meter +50%")
-	check(form(["spear", "spear", "spear"], {"empowered_bonus": 0.25})["power"] == 11, "empowered_bonus mod")
-	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 19, "power_bonus on top")
+	check(fe["rank"] == "empowered" and fe["power"] == 5 and fe["meter"] == 9,
+		"empowered = ATK and meter +50% (4.5 rounds to 5)")
+	check(form(["brute", "brute", "brute"])["power"] == 8, "empowered Brutes: 7.5 rounds to 8")
+	check(form(["brute", "brute", "brute"], {"empowered_bonus": 0.25})["power"] == 9, "empowered_bonus mod")
+	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 9, "power_bonus on top")
+	check(form(["spear", "spear", "archer"], {"power_plus": 1})["power"] == 4, "power_plus adds a flat 1")
 	check(fm["members"] == ["spear", "archer", "brute"], "members keep the real units")
 
 	# Cascades: matches set off by a gap or by pieces sliding give +1 action each
@@ -56,16 +59,18 @@ func _init() -> void:
 	s = BattleSide.new("A", {}, [], 10, 10, rng)
 	s.columns[0] = [s._make_wall(s.new_unit("spear", 0)), s._make_wall(s.new_unit("spear", 0))]
 	s.resolve()
-	check(s.columns[0].size() == 1 and s.columns[0][0]["hp"] == 6 and s.columns[0][0].get("merged", false),
+	check(s.columns[0].size() == 1 and s.columns[0][0]["hp"] == 2 * GameData.WALL_HP
+		and s.columns[0][0].get("merged", false),
 		"two walls merge into one double wall")
 	check(s.columns[0][0]["members"].size() == 1 and s.reserve.size() == 1,
 		"the merged-in wall's soldier returns to the reserve")
 	s.columns[0].append(s._make_wall(s.new_unit("spear", 0)))
 	s.resolve()
 	check(s.columns[0].size() == 2, "a full double wall doesn't take a third")
-	s.columns[0][0]["hp"] = 2
+	s.columns[0][0]["hp"] = 1
 	s.resolve()
-	check(s.columns[0].size() == 1 and s.columns[0][0]["hp"] == 5, "a damaged double wall tops up")
+	check(s.columns[0].size() == 1 and s.columns[0][0]["hp"] == 1 + GameData.WALL_HP,
+		"a damaged double wall tops up")
 
 	# Horizontal match -> walls, sorted to the front
 	s = BattleSide.new("A", {"wall_hp": 1}, [], 10, 10, rng)
@@ -78,7 +83,8 @@ func _init() -> void:
 	s.columns[2] = [s.new_unit("spear", 1)]
 	r = s.resolve()
 	check(r["walls"] == 3, "three in a row make walls")
-	check(s.columns[1][0]["hp"] == 3 + 3 + 1, "shield wall gets bonus HP + mod")
+	check(s.columns[1][0]["hp"] == GameData.WALL_HP + GameData.UNITS["shield"]["wall"] + 1,
+		"shield wall gets bonus HP + mod")
 
 	# Linked charge: same-colour formations that become ready together gain LINK_BONUS per partner
 	var ls := BattleSide.new("L", {}, [], 10, 10, rng)
@@ -109,8 +115,8 @@ func _init() -> void:
 	def.columns[2] = [def.new_unit("spear", 1)] # 2 toughness
 	var f: Dictionary = atk.columns[2][0]
 	var log := atk.strike(2, f["id"], def)
-	check(log["hero_dmg"] == 15 - 2, "leftover power hits hero (empowered brutes: 15)")
-	check(def.hp == 7, "hero HP reduced")
+	check(log["hero_dmg"] == 8 - 1, "leftover power hits hero (empowered Brutes 8, Spearman 1)")
+	check(def.hp == 13, "hero HP reduced")
 	check(atk.reserve.size() == 3 and def.reserve.size() == 1, "units return to reserve")
 
 	# A strike's gap can cascade on the striker's own side
@@ -123,6 +129,24 @@ func _init() -> void:
 	atk.resolve()
 	log = atk.strike(0, atk.columns[0][0]["id"], def)
 	check(log["bonus"] == 1, "the unit behind slides into a row of walls = +1 action")
+
+	# What a strike breaks leaves a gap that only closes when the struck side's turn starts
+	atk = BattleSide.new("A", {}, [], 10, 10, rng)
+	def = BattleSide.new("D", {}, [], 20, 20, rng)
+	atk.columns[0] = [atk.new_unit("spear", 2), atk.new_unit("spear", 2), atk.new_unit("spear", 2)]
+	atk.resolve()
+	atk.columns[0][0]["power"] = GameData.UNITS["spear"]["hp"] # just enough to break the front unit
+	def.columns[0] = [def.new_unit("spear", 1), def.new_unit("spear", 0)]
+	def.columns[1] = [def.new_unit("spear", 0)]
+	def.columns[2] = [def.new_unit("spear", 0)]
+	def.resolve()
+	log = atk.strike(0, atk.columns[0][0]["id"], def)
+	check(log["kills"] == 1 and log["hero_dmg"] == 0, "the strike breaks only the front unit")
+	check(def.gaps[0] == 1 and def.piece_index_at(0, 1) == 0, "the unit behind stays put")
+	check(def.columns[1][0]["kind"] == "unit", "nothing matches on the struck side yet")
+	r = def.settle()
+	check(def.gaps[0] == 0 and r["walls"] == 3 and r["bonus"] == 1,
+		"at the struck side's turn the gap closes: its match is a cascade, +1 action")
 
 	# Reinforce fills without accidental matches
 	s = BattleSide.new("A", {}, ["spear", "spear", "archer", "archer", "brute", "brute"].duplicate() + ["spear"].duplicate(), 10, 10, rng)
@@ -173,16 +197,17 @@ func sim(seed_value: int) -> Array:
 	var earmy: Array = []
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
-	var sides := [BattleSide.new("P", h["mods"], army, 30, 30, rng, h["ability"]),
-		BattleSide.new("E", e["mods"], earmy, 30, 30, rng, e["ability"])]
+	var sides := [BattleSide.new("P", h["mods"], army, 13, 13, rng, h["ability"]),
+		BattleSide.new("E", e["mods"], earmy, 13, 13, rng, e["ability"])]
 	for s in sides:
 		s.reinforce()
 	var turn := 0
 	for t in 300:
 		var me: BattleSide = sides[turn]
 		var foe: BattleSide = sides[1 - turn]
-		var cascades := 0
-		for rd in me.tick_formations(1):
+		var ready := me.tick_formations(1)
+		var cascades: int = me.settle()["bonus"] # the gaps the foe left close
+		for rd in ready:
 			cascades += int(me.strike(rd[0], rd[1], foe).get("bonus", 0))
 		if foe.hp <= 0:
 			return [turn, t]

@@ -1,7 +1,8 @@
 extends SceneTree
 ## AI-vs-AI battles under each rule variant, for balancing. The same seeds are used for every config,
-## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points.
-##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D]
+## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points (or the
+## third argument).
+##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
@@ -17,9 +18,10 @@ const CONFIGS := [
 	["REST", "D  troops that struck rest 2 turns", "D", {}, {"rest_turns": 2}],
 ]
 const CAP := 300
-const HP := 30
+const HP := 13
 
 var Side: GDScript
+var hp := HP
 
 
 func _init() -> void:
@@ -27,14 +29,15 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 else 9
 	var only: String = args[1] if args.size() > 1 else ""
-	print("%d battles per rule" % n)
+	hp = int(args[2]) if args.size() > 2 else HP
+	print("%d battles per rule, %d HP per side" % [n, hp])
 	for cfg in CONFIGS:
 		if only != "" and not only.split(",").has(cfg[0]):
 			continue
 		var t0 := Time.get_ticks_msec()
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
-			"linked": 0, "fuse_colour": 0, "fuse_troop": 0, "repeat": 0, "last": ["", ""],
+			"linked": 0, "settle": 0, "fuse_colour": 0, "fuse_troop": 0, "repeat": 0, "last": ["", ""],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in n:
 			_battle(g, cfg, st)
@@ -59,8 +62,8 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e["mods"].duplicate()
 	emods.merge(cfg[3])
-	var sides := [Side.new("P", hmods, army, HP, HP, rng, h["ability"]),
-		Side.new("E", emods, earmy, HP, HP, rng, e["ability"])]
+	var sides := [Side.new("P", hmods, army, hp, hp, rng, h["ability"]),
+		Side.new("E", emods, earmy, hp, hp, rng, e["ability"])]
 	for s in sides:
 		s.rule = cfg[2]
 		for field in cfg[4]:
@@ -77,8 +80,12 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		var foe: BattleSide = sides[1 - turn]
 		st["side_turns"] += 1
 		made = [0, 0]
-		var cascades := 0
-		for rd in me.tick_formations(1):
+		var ready: Array = me.tick_formations(1)
+		var settled: Dictionary = me.settle() # the gaps the foe left close
+		var cascades: int = settled["bonus"]
+		st["combos"] += cascades
+		st["settle"] += cascades
+		for rd in ready:
 			cascades += _strike(me, foe, rd, st)
 		_scan(sides, seen, st, made)
 		if foe.hp <= 0:
@@ -206,8 +213,9 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("\n== %s  (%.0fs)" % [label, ms / 1000.0])
 	print("  player-hero side wins %d%%   rounds per battle %.1f   capped at %d side-turns: %d" % [
 		roundi(100.0 * st["wins0"] / b), st["turns"] / 2.0 / b, CAP, st["capped"]])
-	print("  per side-turn: formations %.2f   strikes %.2f   hero damage %.1f   walls %.2f   combo actions %.2f" % [
-		f / turns, st["strikes"] / turns, st["hero_dmg"] / turns, st["walls"] / turns, st["combos"] / turns])
+	print("  per side-turn: formations %.2f   strikes %.2f   hero damage %.1f   walls %.2f   bonus actions %.2f (at turn start %.2f)" % [
+		f / turns, st["strikes"] / turns, st["hero_dmg"] / turns, st["walls"] / turns, st["combos"] / turns,
+		st["settle"] / turns])
 	print("  side-turns with no new formation %d%%   avg formation power %.1f   strikes reaching the hero %d%%" % [
 		roundi(100.0 * st["dead"] / turns), float(st["power"]) / maxf(1, f),
 		roundi(100.0 * st["hero_hits"] / maxf(1, st["strikes"]))])

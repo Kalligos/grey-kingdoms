@@ -25,6 +25,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 - Walls right behind walls merge into a stronger wall (up to double).
 - More than one match from a single action gives bonus actions, and so does every match set off by a
   gap or a slide (a cascade).
+- Pieces the enemy breaks leave holes. They close when your turn starts, and any match that makes is
+  a cascade too.
 - Fill your meter by dealing damage, then use your hero's ability.
 
 ## Tests
@@ -32,7 +34,7 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd   # rules + 30 AI-vs-AI battles
 godot --headless --path . -s tests/smoke_flow.gd   # plays a whole run through the UI
-godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # balance sims (battles per rule, rules)
+godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D 13   # balance sims (battles per rule, rules, hero HP)
 ```
 
 ## Web builds

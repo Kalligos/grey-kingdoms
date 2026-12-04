@@ -45,13 +45,13 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 		if e["type"] == "formation":
 			for p in s.columns[e["col"]]:
 				if p["id"] == e["id"]:
-					v += p["power"] * 0.5 # empowered and strong troops are worth building
+					v += p["power"] # empowered and strong troops are worth building
 					v += s.link_partners(p) * LINK_WEIGHT # will strike linked with another banner
 	for c in r["form_cols"]:
 		var soak := 0
 		for p in foe.columns[c]:
 			soak += BattleSide.toughness(p)
-		v += 4.0 if soak < 8 else 0.0 # likely to reach the hero
+		v += 4.0 if soak < 4 else 0.0 # likely to reach the hero
 	for c in r["wall_cols"]:
 		for p in foe.columns[c]:
 			if p["kind"] == "formation":

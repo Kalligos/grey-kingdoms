@@ -89,11 +89,14 @@ is installed).
   - 3 different = militia.
 
   **A unit's ATK stat is its formation's power, with no hidden multiplier** (the user found a "x3"
-  confusing). Hero and enemy HP were cut by a quarter (2026-12-04, the user found the numbers too big).
+  confusing). **Numbers start small and grow with troop upgrades** (user, 2026-12-04): a Spearman hits
+  for 3, a Brute for 5, heroes have 11–13 HP. Prefer flat +1 bonuses; small percentages round away.
   The user wants unit types to matter enough that players rotate troops when a type is used up.
 - Charge times are mostly 2–3, a few 4; Archers 1 (user's rule).
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
+  Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
+  the matches this sets off are that side's cascades (`BattleSide.gaps`, `settle()`).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
   reserve (keeping it locked in the wall made armies vanish into walls and stalled battles).
 - Dismiss = drag a unit onto the enemy's side. The Dismiss button stays until potions/relic powers
