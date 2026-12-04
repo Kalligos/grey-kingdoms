@@ -52,13 +52,34 @@ const ELITES := {
 }
 
 
-## A unit's or an elite's stats.
+## Champions are 2 columns wide and 2 rows tall. An idle champion charges when two units of its colour
+## stand right behind each of its halves (4 in all): they join it, and it charges as one 2x2 banner down
+## both its columns with one pool of power, meeting the nearest enemy piece in either column first.
+## Any four units work; four of its own family make it empowered. Never become walls.
+## The rule sims also try "only 4 of its family" (CHFAM in run_sims.gd).
+const CHAMPIONS := {
+	"castellan": {"name": "Castellan", "atk": 10, "hp": 5, "charge": 3, "meter": 0, "family": "foot",
+		"desc": "A commander in full plate behind a tower shield: a keep on two legs."},
+	"destrier": {"name": "Destrier", "atk": 11, "hp": 4, "charge": 3, "meter": 0, "family": "riders",
+		"desc": "A barded warhorse and its rider. Nothing stands in front of it for long."},
+	"ettin": {"name": "Ettin", "atk": 13, "hp": 5, "charge": 4, "meter": 0, "family": "wild",
+		"desc": "A two-headed giant of the hills. Slow to agree with itself, terrible when it does."},
+}
+
+
+## A unit's, an elite's or a champion's stats.
 static func unit(id: String) -> Dictionary:
-	return UNITS[id] if UNITS.has(id) else ELITES[id]
+	if UNITS.has(id):
+		return UNITS[id]
+	return ELITES[id] if ELITES.has(id) else CHAMPIONS[id]
 
 
 static func is_elite(id: String) -> bool:
 	return ELITES.has(id)
+
+
+static func is_champion(id: String) -> bool:
+	return CHAMPIONS.has(id)
 
 ## What three different troops fight as. Never recruited, so not in UNITS.
 const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
@@ -86,33 +107,35 @@ const ABILITIES := {
 ## wall_hp, power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
 ## free_reinforce, meter_gain, heal_after
-## Hero HP is tuned with the sims (16 per side in run_sims) so battles last about 10-11 rounds.
-## Each hero brings 2 of a signature elite (Leadership will set how many, see DESIGN.md).
+## Hero HP is tuned with the sims (16 per side in run_sims): battles last about 10 rounds without
+## champions, 13.8 with them (DESIGN.md, open questions: lower HP to 13?).
+## Each hero brings 2 of a signature elite and 1 champion (Leadership will set how many, see DESIGN.md).
 const HEROES := {
 	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 16,
-		"army": {"spear": 9, "shield": 6, "archer": 6, "warden": 2},
+		"army": {"spear": 9, "shield": 6, "archer": 6, "warden": 2, "castellan": 1},
 		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
 	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 14,
-		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2},
+		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2, "ettin": 1},
 		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
 	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 15,
-		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2},
+		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2, "destrier": 1},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},
 }
 
-## elite: the elite they field (see RunState.enemy_for for how many).
+## elite, champion: the ones they field (see RunState.enemy_for for how many).
 const ENEMY_HEROES := [
 	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "elite": "wodewose",
-		"ability": "firebrand"},
+		"champion": "ettin", "ability": "firebrand"},
 	{"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "pool": ["shield", "mystic", "spear"], "elite": "warden",
-		"ability": "bulwark"},
+		"champion": "castellan", "ability": "bulwark"},
 	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "elite": "knight",
-		"ability": "rally"},
+		"champion": "destrier", "ability": "rally"},
 ]
 
 const BOSS := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
-	"pool": ["brute", "shield", "rider", "spear"], "elite": "knight", "ability": "tide"}
+	"pool": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
+	"ability": "tide"}
 
 const RELICS := {
 	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},

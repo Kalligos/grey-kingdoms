@@ -7,7 +7,8 @@ extends SceneTree
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
 ## [key, label, rule, extra mods for both sides, variant fields, army options]
-## Army options: "elites" = how many of its signature elite each side brings (default: as in GameData).
+## Army options: "elites" / "champions" = how many of its signature elite / champion each side brings
+## (default: as in GameData, 2 and 1).
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -19,6 +20,10 @@ const CONFIGS := [
 	["REST", "D  troops that struck rest 2 turns", "D", {}, {"rest_turns": 2}],
 	["NOELITE", "D  no elites", "D", {}, {}, {"elites": 0}],
 	["ELITE4", "D  4 elites a side", "D", {}, {}, {"elites": 4}],
+	["NOCHAMP", "D  no champions", "D", {}, {}, {"champions": 0}],
+	["CHFAM", "D  champions charge only with 4 of their family", "D", {}, {"champ_family": true}],
+	["CHAMP2", "D  2 champions a side", "D", {}, {}, {"champions": 2}],
+	["CHHP2", "D  champions have toughness 2 while they wait", "D", {}, {"champ_hp": 2}],
 ]
 const CAP := 300
 const HP := 16
@@ -40,7 +45,8 @@ func _init() -> void:
 		var t0 := Time.get_ticks_msec()
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
-			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "fuse_colour": 0, "fuse_troop": 0,
+			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "champs": 0, "champ_emp": 0, "champ_idle": 0,
+			"champ_power": 0, "fuse_colour": 0, "fuse_troop": 0,
 			"repeat": 0, "last": ["", ""],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in n:
@@ -58,6 +64,8 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	var army: Array = []
 	for uid in h["army"]:
 		var n: int = h["army"][uid]
+		if GameData.is_champion(uid):
+			n = opts.get("champions", n)
 		if GameData.is_elite(uid):
 			n = opts.get("elites", n)
 		for i in n:
@@ -66,6 +74,8 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	var earmy: Array = []
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
+	for i in opts.get("champions", 1):
+		earmy.append(e["champion"])
 	for i in opts.get("elites", 2):
 		earmy.append(e["elite"])
 	var hmods: Dictionary = h["mods"].duplicate()
@@ -91,7 +101,10 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		st["side_turns"] += 1
 		made = [0, 0]
 		var ready: Array = me.tick_formations(1)
-		var settled: Dictionary = me.settle() # the gaps the foe left close
+		var settled: Dictionary = me.settle() # the holes the foe left close
+		for pc in me.pieces():
+			if pc[1]["kind"] == "champion":
+				st["champ_idle"] += 1
 		var cascades: int = settled["bonus"]
 		st["combos"] += cascades
 		st["settle"] += cascades
@@ -140,15 +153,40 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	st["turns"] += CAP
 	var desc: Array = []
 	for s in sides:
-		var n := {"unit": 0, "wall": 0, "formation": 0, "in walls": 0}
-		for col in s.columns:
-			for p in col:
-				n[p["kind"]] += 1
-				if p["kind"] == "wall":
-					n["in walls"] += p["members"].size()
-		desc.append("%s hp %d: %d units, %d walls (%d units in them), %d formations, reserve %d" % [
-			s.name, s.hp, n["unit"], n["wall"], n["in walls"], n["formation"], s.reserve.size()])
+		var n := {"unit": 0, "elite": 0, "champion": 0, "wall": 0, "formation": 0, "in walls": 0}
+		for pc in s.pieces():
+			var p: Dictionary = pc[1]
+			n[p["kind"]] += 1
+			if p["kind"] == "wall":
+				n["in walls"] += p["members"].size()
+		desc.append("%s hp %d: %d units, %d elites, %d champions, %d walls (%d units in them), %d formations, reserve %d" % [
+			s.name, s.hp, n["unit"], n["elite"], n["champion"], n["wall"], n["in walls"], n["formation"],
+			s.reserve.size()])
 	print("  stalled (seed %d): %s | %s" % [seed_value, desc[0], desc[1]])
+	for s in sides:
+		print(_board_text(s))
+
+
+## A side's board, front row first: unit glyph + colour (S0), elite E, champion C (both halves), wall
+## W + HP, formation F + turns, hole __, empty ..
+func _board_text(s: BattleSide) -> String:
+	var g := s._grid()
+	var lines: Array = []
+	for r in BattleSide.ROWS:
+		var cells: Array = []
+		for c in BattleSide.COLS:
+			var p = g[c][r]
+			if p == null:
+				cells.append("..")
+				continue
+			match p["kind"]:
+				"unit": cells.append("%s%d" % [GameData.UNITS[p["unit"]]["glyph"], p["color"]])
+				"elite": cells.append("E%d" % p["color"])
+				"champion": cells.append("C%d" % p["color"])
+				"wall": cells.append("W%d" % p["hp"])
+				_: cells.append("F%d" % p["turns"])
+		lines.append("    " + " ".join(cells))
+	return "  %s:\n%s" % [s.name, "\n".join(lines)]
 
 
 ## Returns the bonus actions from cascades on the striker's side.
@@ -175,7 +213,7 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 			for i in col.size():
 				var p: Dictionary = col[i]
 				var key := "%s%d" % [p["kind"], p["id"]]
-				if BattleSide.is_idle(p) or seen[s].has(key):
+				if BattleSide.is_idle(p) or p["kind"] == "hole" or seen[s].has(key):
 					continue
 				seen[s][key] = true
 				if p["kind"] == "wall":
@@ -183,6 +221,11 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 					continue
 				made[s] += 1
 				st["forms"] += 1
+				if p.get("champion", false):
+					st["champs"] += 1
+					st["champ_power"] += p["power"]
+					if p["rank"] == "empowered":
+						st["champ_emp"] += 1
 				if p.get("elite", false):
 					st["elites"] += 1
 					if p["rank"] == "empowered":
@@ -238,6 +281,9 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 		roundi(100.0 * st["fuse_troop"] / maxf(1, f)), roundi(100.0 * st["repeat"] / maxf(1, f))])
 	print("  elite charges per side-turn %.2f (empowered %d%%)" % [st["elites"] / turns,
 		roundi(100.0 * st["elite_emp"] / maxf(1, st["elites"]))])
+	print("  champion charges per battle %.2f (empowered %d%%, avg power %.1f)   side-turns a champion stood idle per charge %.1f" % [
+		st["champs"] / maxf(1, b), roundi(100.0 * st["champ_emp"] / maxf(1, st["champs"])),
+		float(st["champ_power"]) / maxf(1, st["champs"]), st["champ_idle"] / maxf(1, st["champs"])])
 	print("  charge turns: %s" % _pct(st["charge"], f))
 	print("  ranks: %s" % _pct(st["rank"], f))
 	print("  troops: %s" % _pct(st["troop"], f))

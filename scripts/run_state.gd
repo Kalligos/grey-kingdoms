@@ -170,6 +170,8 @@ func enemy_for(type: String, layer: int) -> Dictionary:
 	var elites: int = {"elite": 2, "boss": 3}.get(type, 1 if layer >= 2 else 0) # Leadership, later
 	for i in elites:
 		army_.append(e["elite"])
+	if type == "elite" or type == "boss":
+		army_.append(e["champion"])
 	e["army"] = army_
 	e["hp"] = hp_
 	return e

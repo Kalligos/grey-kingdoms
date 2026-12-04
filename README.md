@@ -29,6 +29,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
   a cascade too.
 - **Elites** stand 2 rows tall. Put 2 units of the elite's colour right behind it and it charges
   (pointed banner); 2 of its own family make it empowered.
+- **Champions** stand 2 columns wide and 2 rows tall. Put 2 units of its colour right behind each half
+  (4 in all) and it charges down both columns at once; 4 of its own family make it empowered.
 - Fill your meter by dealing damage, then use your hero's ability.
 
 ## Tests

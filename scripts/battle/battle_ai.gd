@@ -49,8 +49,8 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 					v += s.link_partners(p) * LINK_WEIGHT # will strike linked with another banner
 	for c in r["form_cols"]:
 		var soak := 0
-		for p in foe.columns[c]:
-			soak += BattleSide.toughness(p)
+		for t in foe.in_path([c]):
+			soak += BattleSide.toughness(t[1])
 		v += 4.0 if soak < 4 else 0.0 # likely to reach the hero
 	for c in r["wall_cols"]:
 		for p in foe.columns[c]:
@@ -60,8 +60,8 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 
 
 ## Rough "how close am I to new matches" heuristic: stacked neighbours that chain (more if they share a
-## type, since that builds a standard or empowered formation), a unit of an elite's colour right behind
-## it (more if it is of the elite's family), and same-colour row neighbours.
+## type, since that builds a standard or empowered formation), units of an elite's or a champion's
+## colour right behind it (more if of its family), and same-colour row neighbours.
 static func _potential(s: BattleSide) -> float:
 	var v := 0.0
 	for c in BattleSide.COLS:
@@ -74,8 +74,17 @@ static func _potential(s: BattleSide) -> float:
 					v += 0.5
 			elif a["kind"] == "elite" and BattleSide._is_unit(col[i], a["color"]):
 				v += 1.5
-				if GameData.UNITS[col[i]["unit"]]["family"] == GameData.ELITES[a["unit"]]["family"]:
+				if _family(col[i]) == GameData.ELITES[a["unit"]]["family"]:
 					v += 0.5
+			elif a["kind"] == "champion":
+				if not s._joins_champion(a, col[i]):
+					v -= 0.75 # blocks it: only units of its colour right behind it make it charge
+					continue
+				v += 1.5 # per half; the second unit behind it is counted below
+				if _family(col[i]) == GameData.CHAMPIONS[a["unit"]]["family"]:
+					v += 0.25
+				if i + 1 < col.size() and s._joins_champion(a, col[i + 1]):
+					v += 1.5
 	var g := s._grid()
 	for r in BattleSide.ROWS:
 		for c in BattleSide.COLS - 1:
@@ -83,3 +92,7 @@ static func _potential(s: BattleSide) -> float:
 			if a != null and a["kind"] == "unit" and BattleSide._is_unit(g[c + 1][r], a["color"]):
 				v += 0.5
 	return v
+
+
+static func _family(p: Dictionary) -> String:
+	return GameData.UNITS[p["unit"]]["family"]

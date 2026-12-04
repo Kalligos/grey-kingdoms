@@ -78,6 +78,108 @@ func _init() -> void:
 	check(s.can_reinforce() and s.reinforce() == 1, "an elite goes where 2 rows are free")
 	check(s.reserve.size() == 1 and s.columns[3].back()["kind"] == "elite", "the other one waits in the reserve")
 
+	# Champions: 2 columns wide, 2 rows tall, at the same rows in both columns
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	s.columns[0] = [s.new_unit("spear", 1)]
+	var ch := s.new_unit("castellan", 0)
+	check(ch["kind"] == "champion" and BattleSide.is_wide(ch) and ch["height"] == 2, "a champion is 2x2")
+	s._drop(ch, 0)
+	check(s.heights().slice(0, 2) == [3, 3] and s.piece_index_at(1, 0) == -1 and s.piece_index_at(1, 1) == 0,
+		"it lines up behind the taller column, leaving the shorter one's front row empty")
+	s.columns[0].append_array([s.new_unit("spear", 0), s.new_unit("spear", 0)])
+	s.columns[1].append(s.new_unit("shield", 0))
+	r = s.resolve()
+	check(r["formations"] == 0, "3 units behind it aren't enough")
+	s.columns[2] = [s.new_unit("archer", 0)]
+	r = s.move(2, 1)
+	var cf: Dictionary = s.columns[0][1]
+	check(r["formations"] == 1 and cf.get("champion", false) and is_same(cf, s.columns[1][0])
+		and cf["width"] == 2 and cf["height"] == 2,
+		"2 units of its colour behind each half: it charges, one 2x2 piece in both columns")
+	check(cf["power"] == GameData.CHAMPIONS["castellan"]["atk"] and cf["rank"] == "standard"
+		and cf["members"].size() == 5, "it fights as the champion (an Archer isn't Footmen: standard)")
+	check(s.heights().slice(0, 3) == [3, 3, 0], "the 4 units joined the banner")
+	s.tick_formations(1)
+	check(cf["turns"] == GameData.CHAMPIONS["castellan"]["charge"] - 1, "it ticks once, not once per column")
+	var cfam := champ("castellan", ["spear", "shield", "shield", "spear"])
+	check(cfam["rank"] == "empowered" and cfam["power"] == 15, "4 of its own family: empowered (10 -> 15)")
+	check(champ("castellan", ["spear", "spear", "spear"]).get("kind", "") == "champion", "3 units: still idle")
+
+	# One pool of power down both columns, nearest piece first (left column first at equal rows)
+	var ca := BattleSide.new("A", {}, [], 10, 10, rng)
+	var cd := BattleSide.new("D", {}, [], 20, 20, rng)
+	var et := ca.new_unit("ettin", 2)
+	ca._drop(et, 3)
+	for k in 2:
+		ca.columns[3].append(ca.new_unit("brute", 2))
+		ca.columns[4].append(ca.new_unit("mystic", 2))
+	ca.resolve()
+	check(ca.columns[3][0]["power"] == 20, "empowered Ettin: 13 x 1.5 = 19.5 rounds to 20")
+	var wall := cd._make_wall(cd.new_unit("spear", 0))
+	var near := cd.new_unit("brute", 0)
+	var far := cd.new_unit("spear", 1)
+	cd.columns[3] = [wall, far]
+	cd.columns[4] = [near]
+	var clog := ca.strike(3, ca.columns[3][0]["id"], cd)
+	check(clog["hits"].map(func(h): return h["id"]) == [wall["id"], near["id"], far["id"]] and clog["kills"] == 3,
+		"it meets the wall, then the Brute beside it, then the unit behind")
+	check(clog["hero_dmg"] == 20 - 2 - 2 - 1 and cd.hp == 5, "what is left hits the hero")
+	check(ca.reserve.size() == 5, "all five return to the reserve")
+
+	# Breaking a champion leaves holes in both its columns: what stood behind stays put until settle
+	ca = BattleSide.new("A", {}, [], 10, 10, rng)
+	cd = BattleSide.new("D", {}, [], 20, 20, rng)
+	ca.columns[1] = [ca.new_unit("spear", 2), ca.new_unit("spear", 2), ca.new_unit("spear", 2)]
+	ca.resolve()
+	ca.columns[1][0]["power"] = GameData.CHAMPIONS["destrier"]["hp"]
+	cd.columns[0] = [cd.new_unit("spear", 1)]
+	cd._drop(cd.new_unit("destrier", 0), 0)
+	cd.columns[1].append(cd.new_unit("spear", 2))
+	clog = ca.strike(1, ca.columns[1][0]["id"], cd)
+	check(clog["kills"] == 1 and clog["hero_dmg"] == 0 and cd.piece_index_at(1, 3) == 1
+		and cd.columns[0][1]["kind"] == "hole", "holes in both columns; the unit behind it stays at row 3")
+	check(cd.close_gaps() and cd.piece_index_at(1, 0) == 0, "they close when the struck side's turn starts")
+
+	# Moving a champion: the half you hold lands on the column you drop it on
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	var mc := s.new_unit("castellan", 1)
+	s._drop(mc, 2)
+	s.columns[3].append(s.new_unit("spear", 0))
+	check(not s.can_pick(2) and not s.can_move(2, 5) and s.columns[3].back()["kind"] == "unit",
+		"a unit behind one half pins it")
+	s.columns[3].pop_back()
+	check(s.can_pick(3) and s.can_move(3, 6) and not s.can_move(3, 3), "free once it is at the back of both")
+	s.move(3, 6)
+	check(is_same(s.columns[5].back(), mc) and is_same(s.columns[6].back(), mc) and mc["col"] == 5
+		and s.columns[2].is_empty() and s.columns[3].is_empty(), "held by its right half and dropped on 6: columns 5-6")
+	for k in 5:
+		s.columns[0].append(s.new_unit("spear", k % 3))
+	check(not s.can_move(5, 0) and s.can_move(5, 1) and s.can_move(5, 6), "it needs 2 free rows in both columns")
+	var sc := s.clone()
+	check(is_same(sc.columns[5].back(), sc.columns[6].back()) and not is_same(sc.columns[5].back(), mc),
+		"a clone shares its own copy of the champion between both columns")
+	s.delete(6, 0)
+	check(s.columns[5].is_empty() and s.columns[6].is_empty() and s.reserve == ["castellan"],
+		"dismissing it clears both columns")
+
+	# Nothing sorts past a champion, so a column never grows
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	s._drop(s.new_unit("ettin", 1), 0)
+	for k in 3:
+		s.columns[0].append(s.new_unit("spear", 0))
+	r = s.resolve()
+	check(r["formations"] == 1 and s.columns[0][0]["kind"] == "champion" and s.heights()[0] == 5,
+		"a formation behind it stays behind it")
+
+	# Reinforce puts a champion as far forward as it fits, so there is room behind it
+	s = BattleSide.new("C", {}, ["destrier"], 10, 10, rng)
+	var hs := [4, 4, 1, 3, 0, 2, 5, 5]
+	for c in BattleSide.COLS:
+		for k in hs[c]:
+			s.columns[c].append(s.new_unit("spear", (c + k) % 3))
+	check(s.reinforce() == 1 and s.columns[4].back()["kind"] == "champion" and s.columns[4].back()["col"] == 4,
+		"columns 4-5 (heights 0 and 2): it stands at row 2, with 2 rows free behind it")
+
 	# Cascades: matches set off by a gap or by pieces sliding give +1 action each
 	s = BattleSide.new("A", {}, [], 10, 10, rng)
 	s.columns[0] = [s.new_unit("spear", 0), s.new_unit("spear", 1), s.new_unit("spear", 0), s.new_unit("spear", 0)]
@@ -167,7 +269,7 @@ func _init() -> void:
 	log = atk.strike(0, atk.columns[0][0]["id"], def)
 	check(log["bonus"] == 1, "the unit behind slides into a row of walls = +1 action")
 
-	# What a strike breaks leaves a gap that only closes when the struck side's turn starts
+	# What a strike breaks leaves a hole that only closes when the struck side's turn starts
 	atk = BattleSide.new("A", {}, [], 10, 10, rng)
 	def = BattleSide.new("D", {}, [], 20, 20, rng)
 	atk.columns[0] = [atk.new_unit("spear", 2), atk.new_unit("spear", 2), atk.new_unit("spear", 2)]
@@ -179,11 +281,11 @@ func _init() -> void:
 	def.resolve()
 	log = atk.strike(0, atk.columns[0][0]["id"], def)
 	check(log["kills"] == 1 and log["hero_dmg"] == 0, "the strike breaks only the front unit")
-	check(def.gaps[0] == 1 and def.piece_index_at(0, 1) == 0, "the unit behind stays put")
+	check(def.columns[0][0]["kind"] == "hole" and def.piece_index_at(0, 1) == 1, "the unit behind stays put")
 	check(def.columns[1][0]["kind"] == "unit", "nothing matches on the struck side yet")
 	r = def.settle()
-	check(def.gaps[0] == 0 and r["walls"] == 3 and r["bonus"] == 1,
-		"at the struck side's turn the gap closes: its match is a cascade, +1 action")
+	check(def.piece_index_at(0, 0) == 0 and r["walls"] == 3 and r["bonus"] == 1,
+		"at the struck side's turn the hole closes: its match is a cascade, +1 action")
 
 	# Reinforce fills without accidental matches
 	s = BattleSide.new("A", {}, ["spear", "spear", "archer", "archer", "brute", "brute"].duplicate() + ["spear"].duplicate(), 10, 10, rng)
@@ -234,7 +336,7 @@ func sim(seed_value: int) -> Array:
 	var earmy: Array = []
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
-	earmy.append_array([e["elite"], e["elite"]])
+	earmy.append_array([e["elite"], e["elite"], e["champion"]])
 	var sides := [BattleSide.new("P", h["mods"], army, 16, 16, rng, h["ability"]),
 		BattleSide.new("E", e["mods"], earmy, 16, 16, rng, e["ability"])]
 	for s in sides:
@@ -244,9 +346,12 @@ func sim(seed_value: int) -> Array:
 		var me: BattleSide = sides[turn]
 		var foe: BattleSide = sides[1 - turn]
 		var ready := me.tick_formations(1)
-		var cascades: int = me.settle()["bonus"] # the gaps the foe left close
+		var cascades: int = me.settle()["bonus"] # the holes the foe left close
 		for rd in ready:
 			cascades += int(me.strike(rd[0], rd[1], foe).get("bonus", 0))
+		if not (board_ok(me) and board_ok(foe)):
+			check(false, "boards stay consistent after strikes (game %d, side-turn %d)" % [seed_value, t])
+			return [turn, t]
 		if foe.hp <= 0:
 			return [turn, t]
 		var actions := me.actions_per_turn() + cascades
@@ -272,8 +377,45 @@ func sim(seed_value: int) -> Array:
 						actions += int(me.strike(rd[0], rd[1], foe).get("bonus", 0))
 				_:
 					ended = true
+			if not (board_ok(me) and board_ok(foe)):
+				check(false, "boards stay consistent (game %d, side-turn %d)" % [seed_value, t])
+				return [turn, t]
 			if foe.hp <= 0:
 				return [turn, t]
 		check(guard < 40, "AI turn terminates")
 		turn = 1 - turn
 	return [0, 999]
+
+
+## A champion of colour 0 at columns 0-1 with these units behind it (2 behind the left half, then the
+## right half); returns the piece at its place afterwards.
+func champ(id: String, units: Array) -> Dictionary:
+	var s := BattleSide.new("F", {}, [], 10, 10, RandomNumberGenerator.new())
+	s._drop(s.new_unit(id, 0), 0)
+	for i in units.size():
+		s.columns[0 if i < 2 else 1].append(s.new_unit(units[i], 0))
+	s.resolve()
+	return s.columns[0][0]
+
+
+## Every piece has a row, wide pieces are one Dictionary at the same rows in both their columns, and no
+## column overflows.
+func board_ok(s: BattleSide) -> bool:
+	var rw := s.rows()
+	for c in BattleSide.COLS:
+		if rw[c].size() != s.columns[c].size():
+			return false
+		for i in s.columns[c].size():
+			var p: Dictionary = s.columns[c][i]
+			if not BattleSide.is_wide(p):
+				continue
+			var o: int = p["col"] + 1 if c == p["col"] else p["col"]
+			if c != p["col"] and c != p["col"] + 1:
+				return false
+			var j := BattleSide._index_of(s.columns[o], p["id"])
+			if j < 0 or not is_same(s.columns[o][j], p) or rw[o][j] != rw[c][i]:
+				return false
+	for h in s.heights():
+		if h > BattleSide.ROWS:
+			return false
+	return true

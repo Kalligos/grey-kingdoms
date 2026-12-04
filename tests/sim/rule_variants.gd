@@ -9,6 +9,9 @@ extends BattleSide
 ##   D: the game's own rule (BattleSide._make_formation): the formation fights as one troop type.
 ## Extras that can be tried on top:
 ##   power_scale:  multiplies every formation's attack before hero bonuses.
+##   champ_hp:     if 0 or more, every champion's toughness while it waits (GameData.CHAMPIONS hp).
+##   champ_family: a champion only charges with 4 units of its own family (the game takes any 4 of its
+##                 colour, and 4 of its family make it empowered).
 ##   rest_turns:   in-battle tiredness. Units of a formation that struck rest this many of their
 ##                 side's turns before they return to the reserve.
 
@@ -16,6 +19,8 @@ var rule := "D"
 var pure_bonus := 0.25
 var power_scale := 1.0
 var rest_turns := 0
+var champ_family := false
+var champ_hp := -1
 var resting: Array = [] ## [unit id, turns left]
 
 
@@ -25,6 +30,8 @@ func clone() -> BattleSide:
 	s.pure_bonus = pure_bonus
 	s.power_scale = power_scale
 	s.rest_turns = rest_turns
+	s.champ_family = champ_family
+	s.champ_hp = champ_hp
 	s.resting = resting.duplicate(true)
 	return s
 
@@ -81,3 +88,17 @@ func tick_formations(amount: int = 1) -> Array:
 			still.append(r)
 	resting = still
 	return super.tick_formations(amount)
+
+
+func _joins_champion(champ: Dictionary, q: Variant) -> bool:
+	if not super._joins_champion(champ, q):
+		return false
+	return not champ_family \
+		or GameData.UNITS[q["unit"]]["family"] == GameData.CHAMPIONS[champ["unit"]]["family"]
+
+
+func new_unit(unit_id: String, color: int) -> Dictionary:
+	var p := super.new_unit(unit_id, color)
+	if champ_hp >= 0 and p["kind"] == "champion":
+		p["hp"] = champ_hp
+	return p

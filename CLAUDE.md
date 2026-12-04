@@ -17,6 +17,9 @@ and README.md for how to run, test and deploy.
 ## Architecture
 - `scripts/game_data.gd`: `GameData`, all static content (units, heroes, abilities, relics, enemies).
 - `scripts/battle/battle_side.gd`: `BattleSide`, the pure battle rules. No nodes; cloneable for the AI.
+  A champion is one Dictionary in two columns ("width" 2, "col" = its left column) at the same rows in
+  both: use `pieces()` to visit each piece once, `rows()`/`heights()` for positions (not a sum of
+  heights), and `clone()` re-links the copies. Destroyed pieces become "hole" pieces until `settle()`.
 - `scripts/battle/battle_ai.gd`: greedy AI over cloned `BattleSide`s.
 - `scripts/battle/battle.gd`: battle view, touch input, animation and turn sequencing only. Keep rules
   out of it. It keeps its own copy of each piece (`vis`, keyed by side and piece id). After every rules
@@ -96,12 +99,16 @@ is installed).
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
   Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
-  the matches this sets off are that side's cascades (`BattleSide.gaps`, `settle()`).
+  the matches this sets off are that side's cascades ("hole" pieces, `BattleSide.knock_out()`, `settle()`).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
   reserve (keeping it locked in the wall made armies vanish into walls and stalled battles).
 - Elites (1x2): two units of the elite's colour right behind it make it charge; they join it and the
   charging elite stays 2 rows tall. Two of its own family make it empowered. The families
   (Footmen, Riders, Old Ways) and the three elites are a first draft the user hasn't confirmed yet.
+- Champions (2x2, first draft, not yet confirmed by the user): 2 units of its colour right behind each
+  half (any 4 of its colour) make it charge down both columns with one pool of power; 4 of its family
+  make it empowered. The sims showed "only 4 of its family" charges about 4x less often (the user
+  expected it to feel bad). Nothing sorts past a champion; reinforce puts it as far forward as it fits.
 - Dismiss = drag a unit onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
@@ -118,8 +125,7 @@ is installed).
 **Next steps (milestones in DESIGN.md section 7):**
 1. M1 battle depth.
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
-     basic audio, elites (1x2) with a first draft of families.
-   - Next: champions (2x2; test "4 of its family" against "any 4 of its colour"), special
-     abilities, 2-ply AI.
+     basic audio, elites (1x2) with a first draft of families, champions (2x2).
+   - Next: special abilities, 2-ply AI, a balance pass.
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.

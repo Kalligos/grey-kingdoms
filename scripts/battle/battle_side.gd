@@ -6,11 +6,18 @@ extends RefCounted
 ## A piece is a Dictionary with a "kind":
 ##   "unit"      idle 1-cell unit
 ##   "elite"     idle elite, 2 cells tall (GameData.ELITES)
+##   "champion"  idle champion, 2 columns wide and 2 rows tall (GameData.CHAMPIONS)
 ##   "formation" charging an attack: 3 same-colour units stacked vertically (3 cells tall, fights as one
-##               troop type: "troop", "rank", see _make_formation), or an elite with the 2 units of its
-##               colour that stood behind it ("elite": true, 2 cells tall, see _make_elite)
+##               troop type: "troop", "rank", see _make_formation), an elite with the 2 units of its
+##               colour that stood behind it ("elite": true, 2 cells tall, see _make_elite), or a
+##               champion with the 4 units behind it ("champion": true, 2x2, see _make_champion)
 ##   "wall"      a unit that was lined up horizontally with 2+ same-colour neighbours
-## Pieces always sort walls -> formations -> idle units and elites, so walls end up in front.
+##   "hole"      where an enemy strike destroyed a piece. The pieces behind stay put until this side's
+##               turn starts (settle), so the matches they then set off are this side's cascades.
+## Wide pieces (champions, idle or charging) have "width": 2 and "col", their left column. The same
+## Dictionary sits in both columns, at the same rows: the shorter column leaves the rows in front of it
+## empty (see rows()). Pieces sort walls -> formations -> idle units, but never past a wide piece or a
+## hole, so walls end up in front and a column never grows when it sorts.
 
 const COLS := 8
 const ROWS := 6
@@ -18,9 +25,6 @@ const METER_MAX := 12
 
 var columns: Array = []
 var reserve: Array = [] ## unit ids not on the board
-## Empty rows at the front of each column. When the enemy destroys a front piece, the pieces behind stay
-## put until this side's own turn starts (settle), so the matches they set off are this side's cascades.
-var gaps: Array = []
 var name := ""
 var mods: Dictionary = {}
 var hp := 0
@@ -42,7 +46,6 @@ func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int
 	reserve = army.duplicate()
 	for c in COLS:
 		columns.append([])
-		gaps.append(0)
 	meter = mini(int(mods.get("start_meter", 0)), METER_MAX)
 
 
@@ -52,10 +55,20 @@ func clone() -> BattleSide:
 	var s: BattleSide = get_script().new(name, mods, [], hp, max_hp, r, ability) # keeps subclasses (rule sims)
 	s.reserve = reserve.duplicate()
 	s.columns = columns.duplicate(true)
-	s.gaps = gaps.duplicate()
+	s._relink()
 	s.meter = meter
 	s._next_id = _next_id
 	return s
+
+
+## A deep copy gives each column its own copy of a wide piece: make both columns share one again.
+func _relink() -> void:
+	for c in COLS - 1:
+		for p in columns[c]:
+			if is_wide(p) and p["col"] == c:
+				var j := _index_of(columns[c + 1], p["id"])
+				if j >= 0:
+					columns[c + 1][j] = p
 
 
 func mod(key: String, default: Variant = 0) -> Variant:
@@ -72,28 +85,93 @@ func reinforce_cost() -> int:
 
 # ---------------------------------------------------------------- queries
 
-## A new idle unit, or an idle elite if unit_id is one of GameData.ELITES.
+## A new idle unit, elite or champion (GameData.ELITES / CHAMPIONS). A champion's "col" is set when it
+## is placed.
 func new_unit(unit_id: String, color: int) -> Dictionary:
 	_next_id += 1
-	var elite := GameData.is_elite(unit_id)
-	return {"id": _next_id, "kind": "elite" if elite else "unit", "unit": unit_id, "color": color,
-		"hp": GameData.unit(unit_id)["hp"], "height": 2 if elite else 1, "members": [unit_id]}
+	var kind := "unit"
+	if GameData.is_elite(unit_id):
+		kind = "elite"
+	elif GameData.is_champion(unit_id):
+		kind = "champion"
+	var p := {"id": _next_id, "kind": kind, "unit": unit_id, "color": color,
+		"hp": GameData.unit(unit_id)["hp"], "height": size_of(unit_id), "members": [unit_id]}
+	if kind == "champion":
+		p["width"] = 2
+		p["col"] = -1
+	return p
 
 
 static func is_idle(p: Variant) -> bool:
-	return p != null and (p["kind"] == "unit" or p["kind"] == "elite")
+	return p != null and (p["kind"] == "unit" or p["kind"] == "elite" or p["kind"] == "champion")
 
 
-## Cells a reserve unit takes on the board.
+static func is_wide(p: Variant) -> bool:
+	return p != null and int(p.get("width", 1)) == 2
+
+
+## Rows a reserve unit takes on the board.
 static func size_of(unit_id: String) -> int:
-	return 2 if GameData.is_elite(unit_id) else 1
+	return 2 if GameData.is_elite(unit_id) or GameData.is_champion(unit_id) else 1
+
+
+## Columns a reserve unit takes on the board.
+static func width_of(unit_id: String) -> int:
+	return 2 if GameData.is_champion(unit_id) else 1
+
+
+## The columns taken by a piece found in column c.
+static func span(c: int, p: Dictionary) -> Array:
+	return [int(p["col"]), int(p["col"]) + 1] if is_wide(p) else [c]
+
+
+## Start row of every piece: rows()[c][i] belongs to columns[c][i]. Pieces pack toward the front; a wide
+## piece waits until both its columns reach it, then takes the lower of their next free rows.
+func rows() -> Array:
+	var out: Array = []
+	var pos: Array = []
+	var idx: Array = []
+	for c in COLS:
+		out.append([])
+		pos.append(0)
+		idx.append(0)
+	var moved := true
+	while moved:
+		moved = false
+		for c in COLS:
+			var col: Array = columns[c]
+			while idx[c] < col.size():
+				var p: Dictionary = col[idx[c]]
+				var h: int = p["height"]
+				if is_wide(p):
+					var o: int = p["col"] + 1 if c == p["col"] else p["col"]
+					if idx[o] >= columns[o].size() or columns[o][idx[o]]["id"] != p["id"]:
+						break # waits until its other column gets this far
+					var r: int = maxi(pos[c], pos[o])
+					out[o].append(r)
+					pos[o] = r + h
+					idx[o] += 1
+					out[c].append(r)
+				else:
+					out[c].append(pos[c])
+				pos[c] = out[c].back() + h
+				idx[c] += 1
+				moved = true
+	return out
+
+
+## Rows taken in each column, counting holes and the empty rows in front of a wide piece.
+func heights() -> Array:
+	var rw := rows()
+	var out: Array = []
+	for c in COLS:
+		var col: Array = columns[c]
+		out.append(0 if col.is_empty() else rw[c][col.size() - 1] + col.back()["height"])
+	return out
 
 
 func column_height(c: int) -> int:
-	var h: int = gaps[c] # a gap counts as taken until it closes
-	for p in columns[c]:
-		h += p["height"]
-	return h
+	return heights()[c]
 
 
 func free_space(c: int) -> int:
@@ -101,18 +179,60 @@ func free_space(c: int) -> int:
 
 
 func has_space() -> bool:
-	for c in COLS:
-		if free_space(c) > 0:
+	for h in heights():
+		if h < ROWS:
 			return true
 	return false
 
 
+## The back piece of column c is idle (a wide piece must be the back piece of both its columns).
 func can_pick(c: int) -> bool:
-	return columns[c].size() > 0 and is_idle(columns[c].back())
+	if columns[c].is_empty() or not is_idle(columns[c].back()):
+		return false
+	var p: Dictionary = columns[c].back()
+	for k in span(c, p):
+		if columns[k].back()["id"] != p["id"]:
+			return false
+	return true
 
 
 func can_move(a: int, b: int) -> bool:
-	return a != b and can_pick(a) and free_space(b) >= columns[a].back()["height"]
+	if a == b or not can_pick(a):
+		return false
+	var p: Dictionary = columns[a].back()
+	if not is_wide(p):
+		return free_space(b) >= p["height"]
+	var to := wide_target(p, a, b)
+	if to == p["col"]:
+		return false
+	var from: int = p["col"]
+	_lift(p)
+	var ok := _wide_room(heights(), to, p["height"])
+	_drop(p, from)
+	return ok
+
+
+## Where a wide piece picked up by its half in column a goes when dropped on column b: that half lands
+## on b (kept on the board). Returns its new left column.
+static func wide_target(p: Dictionary, a: int, b: int) -> int:
+	return clampi(b - (a - int(p["col"])), 0, COLS - 2)
+
+
+static func _wide_room(h: Array, left: int, height: int) -> bool:
+	return maxi(h[left], h[left + 1]) + height <= ROWS
+
+
+## Take a wide piece off the back of both its columns.
+func _lift(p: Dictionary) -> void:
+	columns[p["col"]].pop_back()
+	columns[p["col"] + 1].pop_back()
+
+
+## Put a wide piece at the back of columns left and left + 1.
+func _drop(p: Dictionary, left: int) -> void:
+	p["col"] = left
+	columns[left].append(p)
+	columns[left + 1].append(p)
 
 
 func can_delete(c: int, i: int) -> bool:
@@ -120,35 +240,85 @@ func can_delete(c: int, i: int) -> bool:
 
 
 func can_reinforce() -> bool:
-	var room := 0
-	for c in COLS:
-		room = maxi(room, free_space(c))
+	var h := heights()
 	for uid in reserve:
-		if size_of(uid) <= room:
+		if not _spots(uid, h).is_empty():
 			return true
 	return false
+
+
+## Where a reserve unit fits, given heights(): columns for a 1-wide unit; for a champion, left columns,
+## keeping only the pairs where it stands furthest forward (room behind it for the 4 units it charges
+## with), then the fewest empty rows in front of it.
+func _spots(unit_id: String, h: Array) -> Array:
+	var out: Array = []
+	var need := size_of(unit_id)
+	if width_of(unit_id) == 1:
+		for c in COLS:
+			if ROWS - h[c] >= need:
+				out.append(c)
+		return out
+	var best := ROWS * ROWS
+	for c in COLS - 1:
+		if not _wide_room(h, c, need):
+			continue
+		var score: int = maxi(h[c], h[c + 1]) * ROWS + absi(h[c] - h[c + 1])
+		if score < best:
+			best = score
+			out = []
+		if score == best:
+			out.append(c)
+	return out
 
 
 func can_use_ability() -> bool:
 	return meter >= METER_MAX and ability != ""
 
 
-## Index of the piece covering a given row in a column, or -1.
+## Index of the piece covering a given row in a column, or -1 (empty, or a hole).
 func piece_index_at(c: int, row: int) -> int:
-	var r: int = gaps[c]
+	var rw: Array = rows()[c]
 	for i in columns[c].size():
-		var h: int = columns[c][i]["height"]
-		if row >= r and row < r + h:
+		var p: Dictionary = columns[c][i]
+		if p["kind"] != "hole" and row >= rw[i] and row < rw[i] + p["height"]:
 			return i
-		r += h
 	return -1
+
+
+## Every piece once (a wide piece in its left column), holes left out: [[column, piece], ...].
+func pieces() -> Array:
+	var out: Array = []
+	for c in COLS:
+		for p in columns[c]:
+			if p["kind"] != "hole" and (not is_wide(p) or p["col"] == c):
+				out.append([c, p])
+	return out
+
+
+## The pieces an attack down these columns meets, nearest first: [[column, piece], ...]. A wide piece
+## counts once; at equal rows the left column goes first.
+func in_path(cols: Array) -> Array:
+	var rw := rows()
+	var seen := {}
+	var found: Array = []
+	for c in cols:
+		for i in columns[c].size():
+			var p: Dictionary = columns[c][i]
+			if p["kind"] == "hole" or seen.has(p["id"]):
+				continue
+			seen[p["id"]] = true
+			found.append([c, p, rw[c][i]])
+	found.sort_custom(func(x, y): return x[2] < y[2] or (x[2] == y[2] and x[0] < y[0]))
+	var out: Array = []
+	for e in found:
+		out.append([e[0], e[1]])
+	return out
 
 
 func units_on_board() -> int:
 	var n := 0
-	for col in columns:
-		for p in col:
-			n += p["members"].size()
+	for e in pieces():
+		n += e[1]["members"].size()
 	return n
 
 
@@ -165,20 +335,32 @@ static func damage(p: Dictionary, amount: int) -> void:
 
 # ---------------------------------------------------------------- actions
 
-## Take the back unit of column a and drop it at the back of column b.
+## Take the back unit of column a and drop it at the back of column b (a champion: see wide_target).
 func move(a: int, b: int) -> Dictionary:
-	var p = columns[a].pop_back()
-	columns[b].append(p)
+	var p: Dictionary = columns[a].back()
+	if is_wide(p):
+		var to := wide_target(p, a, b)
+		_lift(p)
+		_drop(p, to)
+	else:
+		columns[a].pop_back()
+		columns[b].append(p)
 	return resolve()
 
 
 ## Dismiss an idle unit (it returns to the reserve). Units behind it slide forward, and every match
 ## that the gap sets off is a cascade worth +1 action.
 func delete(c: int, i: int) -> Dictionary:
-	var p = columns[c][i]
-	columns[c].remove_at(i)
+	var p: Dictionary = columns[c][i]
+	_take(c, p)
 	return_members(p)
 	return _all_cascades(resolve())
+
+
+## Take a piece found in column c off the board (out of both columns if it is wide).
+func _take(c: int, p: Dictionary) -> void:
+	for k in span(c, p):
+		columns[k].remove_at(_index_of(columns[k], p["id"]))
 
 
 static func _all_cascades(r: Dictionary) -> Dictionary:
@@ -187,39 +369,43 @@ static func _all_cascades(r: Dictionary) -> Dictionary:
 	return r
 
 
-## Bring reserve units onto the board, avoiding accidental matches where possible. Elites need a column
-## with 2 free rows; those that don't fit wait in the reserve.
+## Bring reserve units onto the board, avoiding accidental matches where possible. Elites and champions
+## need room for their size; those that don't fit wait in the reserve.
 func reinforce() -> int:
 	var placed := 0
 	var waiting: Array = []
 	while reserve.size() > 0:
 		var uid: String = reserve.pop_at(rng.randi() % reserve.size())
-		var open: Array = []
-		for c in COLS:
-			if free_space(c) >= size_of(uid):
-				open.append(c)
+		var open := _spots(uid, heights())
 		if open.is_empty():
 			if size_of(uid) > 1:
 				waiting.append(uid)
 				continue
 			reserve.append(uid)
 			break
-		var done := false
+		var at := -1
+		var color := 0
 		for attempt in 16:
 			var c: int = open[rng.randi() % open.size()]
-			var color := rng.randi() % 3
-			if not _would_match(c, color, uid):
-				columns[c].append(new_unit(uid, color))
-				done = true
+			var k := rng.randi() % 3
+			if not _would_match(c, k, uid):
+				at = c
+				color = k
 				break
-		if not done:
+		if at < 0:
 			for c in open:
-				for color in 3:
-					if not done and not _would_match(c, color, uid):
-						columns[c].append(new_unit(uid, color))
-						done = true
-		if not done:
-			columns[open[0]].append(new_unit(uid, rng.randi() % 3))
+				for k in 3:
+					if at < 0 and not _would_match(c, k, uid):
+						at = c
+						color = k
+		if at < 0:
+			at = open[0]
+			color = rng.randi() % 3
+		var p := new_unit(uid, color)
+		if is_wide(p):
+			_drop(p, at)
+		else:
+			columns[at].append(p)
 		placed += 1
 	reserve.append_array(waiting)
 	resolve()
@@ -235,19 +421,19 @@ func gain_meter(n: int) -> void:
 	meter = mini(METER_MAX, meter + n)
 
 
-## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike.
-## Ready formations of the same colour strike together as a linked charge: each one's power grows by
-## link_bonus(size), and "link" records the link's size.
+## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike (a
+## champion's col is its left column). Ready formations of the same colour strike together as a linked
+## charge: each one's power grows by link_bonus(size), and "link" records the link's size.
 func tick_formations(amount: int = 1) -> Array:
 	var ready: Array = []
 	var by_color := {}
-	for c in COLS:
-		for p in columns[c]:
-			if p["kind"] == "formation":
-				p["turns"] -= amount
-				if p["turns"] <= 0:
-					ready.append([c, p["id"]])
-					by_color[p["color"]] = by_color.get(p["color"], []) + [p]
+	for e in pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] == "formation":
+			p["turns"] -= amount
+			if p["turns"] <= 0:
+				ready.append([e[0], p["id"]])
+				by_color[p["color"]] = by_color.get(p["color"], []) + [p]
 	for color in by_color:
 		var group: Array = by_color[color]
 		if group.size() < 2:
@@ -268,77 +454,100 @@ func link_bonus(n: int) -> float:
 ## Formations that will strike linked with p (same colour, same timer), not counting p itself.
 func link_partners(p: Dictionary) -> int:
 	var n := 0
-	for col in columns:
-		for q in col:
-			if q["kind"] == "formation" and q["id"] != p["id"] and q["color"] == p["color"] \
-					and q["turns"] == p["turns"]:
-				n += 1
+	for e in pieces():
+		var q: Dictionary = e[1]
+		if q["kind"] == "formation" and q["id"] != p["id"] and q["color"] == p["color"] \
+				and q["turns"] == p["turns"]:
+			n += 1
 	return n
 
 
-## A formation charges straight down its column into the enemy's same column.
-## Each piece it meets soaks up power equal to its toughness; leftovers hit the hero.
-## The pieces it destroys leave a gap that only closes on the enemy's turn (settle); the gap the
-## formation itself leaves closes at once, so matches it sets off are the striker's cascades.
+## A formation charges straight down its column into the enemy's same column (a champion down both of
+## its columns, with one pool of power). Each piece it meets, nearest first, soaks up power equal to its
+## toughness; leftovers hit the hero. The pieces it destroys leave holes that only close on the enemy's
+## turn (settle); the gap the formation itself leaves closes at once, so matches it sets off are the
+## striker's cascades. "hits" logs each piece it met: {id, dmg, kill}.
 func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	var idx := _index_of(columns[c], pid)
 	if idx == -1:
 		return {}
 	var f: Dictionary = columns[c][idx]
-	columns[c].remove_at(idx)
+	var cols := span(c, f)
+	_take(c, f)
 	return_members(f)
 	var power: int = f["power"]
 	var dealt := 0
 	var kills := 0
-	var depth := 0
-	var target_col: Array = enemy.columns[c]
-	while power > 0 and target_col.size() > 0:
-		var t: Dictionary = target_col[0]
+	var hits: Array = []
+	for e in enemy.in_path(cols):
+		if power <= 0:
+			break
+		var t: Dictionary = e[1]
 		var tough := toughness(t)
-		if power >= tough:
-			power -= tough
-			dealt += tough
+		var hit := mini(power, tough)
+		power -= hit
+		dealt += hit
+		hits.append({"id": t["id"], "dmg": hit, "kill": hit >= tough})
+		if hit >= tough:
 			kills += 1
-			depth += t["height"]
-			enemy.remove_front(c)
+			enemy.knock_out(e[0], t)
 		else:
-			damage(t, power)
-			dealt += power
-			power = 0
+			damage(t, hit)
 	var hero_dmg := power
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
 	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
-	return {"col": c, "power": f["power"], "dealt": dealt, "kills": kills, "hero_dmg": hero_dmg,
-		"color": f["color"], "depth": depth, "events": own_r["events"], "bonus": own_r["bonus"]}
+	return {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills, "hits": hits,
+		"hero_dmg": hero_dmg, "color": f["color"], "events": own_r["events"], "bonus": own_r["bonus"]}
 
 
-## The front piece of column c is destroyed. The pieces behind it stay where they are: the gap closes
-## when this side's turn starts (settle).
-func remove_front(c: int) -> void:
-	var t: Dictionary = columns[c].pop_front()
-	gaps[c] += t["height"]
-	return_members(t)
+## A piece found in column c is destroyed. The pieces behind it stay where they are: in each column it
+## took, a hole keeps its rows (and any empty rows in front of a wide piece) until this side's turn
+## starts (settle).
+func knock_out(c: int, p: Dictionary) -> void:
+	var rw := rows()
+	for k in span(c, p):
+		var col: Array = columns[k]
+		var i := _index_of(col, p["id"])
+		var start: int = 0 if i == 0 else rw[k][i - 1] + col[i - 1]["height"]
+		col[i] = {"id": 0, "kind": "hole", "height": rw[k][i] + p["height"] - start, "members": []}
+	return_members(p)
 
 
-## Start of this side's turn, after its timers tick: the gaps the enemy left close and every match that
+## Start of this side's turn, after its timers tick: the holes the enemy left close and every match that
 ## sets off is a cascade worth +1 action. Returns the resolve() result.
 func settle() -> Dictionary:
 	close_gaps()
 	return _all_cascades(resolve())
 
 
-## Closes the gaps without looking for matches (the view animates the two steps apart). Returns whether
+## Closes the holes without looking for matches (the view animates the two steps apart). Returns whether
 ## any piece moved up.
 func close_gaps() -> bool:
-	var moved := false
+	var any := false
+	for col in columns:
+		for p in col:
+			if p["kind"] == "hole":
+				any = true
+	if not any:
+		return false
+	var before := _row_map()
 	for c in COLS:
-		if gaps[c] > 0 and not columns[c].is_empty():
-			moved = true
-		gaps[c] = 0
-	return moved
+		columns[c] = columns[c].filter(func(p): return p["kind"] != "hole")
+	return _row_map() != before
+
+
+## piece id -> start row, for every piece on the board.
+func _row_map() -> Dictionary:
+	var rw := rows()
+	var out := {}
+	for c in COLS:
+		for i in columns[c].size():
+			if columns[c][i]["kind"] != "hole":
+				out[columns[c][i]["id"]] = rw[c][i]
+	return out
 
 
 func use_ability(enemy: BattleSide) -> Dictionary:
@@ -346,14 +555,16 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 	match ability:
 		"rally":
 			return {"actions": 2}
-		"firebrand":
+		"firebrand": # the nearest piece in each column; a champion in front of two columns burns once
+			var burnt := {}
 			for c in COLS:
-				var col: Array = enemy.columns[c]
-				if col.is_empty():
+				var path := enemy.in_path([c])
+				if path.is_empty() or burnt.has(path[0][1]["id"]):
 					continue
-				var t: Dictionary = col[0]
+				var t: Dictionary = path[0][1]
+				burnt[t["id"]] = true
 				if toughness(t) <= GameData.FIREBRAND_DMG:
-					enemy.remove_front(c)
+					enemy.knock_out(c, t)
 				else:
 					damage(t, GameData.FIREBRAND_DMG)
 			return {}
@@ -423,29 +634,43 @@ func _merge_walls(c: int) -> void:
 		col.remove_at(i + 1)
 
 
+## Walls -> formations -> idle units, within each stretch between wide pieces and holes. Those stay put:
+## moving a wide piece in one column would move it in the other too.
 func _sort_column(c: int) -> void:
+	var out: Array = []
 	var walls: Array = []
 	var forms: Array = []
 	var units: Array = []
 	for p in columns[c]:
+		if is_wide(p) or p["kind"] == "hole":
+			out.append_array(walls + forms + units)
+			out.append(p)
+			walls = []
+			forms = []
+			units = []
+			continue
 		match p["kind"]:
 			"wall": walls.append(p)
 			"formation": forms.append(p)
 			_: units.append(p)
-	columns[c] = walls + forms + units
+	columns[c] = out + walls + forms + units
 
 
+## g[c][row] = the piece covering that cell, or null.
 func _grid() -> Array:
+	var rw := rows()
 	var g: Array = []
 	for c in COLS:
 		var col: Array = []
 		col.resize(ROWS)
-		var r: int = gaps[c]
-		for p in columns[c]:
+		for i in columns[c].size():
+			var p: Dictionary = columns[c][i]
+			if p["kind"] == "hole":
+				continue
 			for k in p["height"]:
+				var r: int = rw[c][i] + k
 				if r < ROWS:
 					col[r] = p
-				r += 1
 		g.append(col)
 	return g
 
@@ -463,35 +688,50 @@ func chains(a: Variant, b: Variant) -> bool:
 	return a != null and a["kind"] == "unit" and _is_unit(b, a["color"])
 
 
-## Would dropping unit_id of this colour at the back of column c set off a match? (An elite never does:
-## it needs two units behind it, and elites don't make walls.)
+## Can this unit join a charging champion? Any unit of its colour. (The rule sims override this to try
+## "4 of its family".)
+func _joins_champion(champ: Dictionary, q: Variant) -> bool:
+	return _is_unit(q, champ["color"])
+
+
+## Would dropping unit_id of this colour at the back of column c set off a match? (Elites and champions
+## never do: they need units behind them, and they don't make walls.)
 func _would_match(c: int, color: int, unit_id: String = "") -> bool:
-	if unit_id != "" and GameData.is_elite(unit_id):
+	if unit_id != "" and size_of(unit_id) > 1:
 		return false
-	var col: Array = columns[c]
-	var n := col.size()
-	var front = col[n - 2] if n >= 2 else null
-	if _is_unit(col[n - 1] if n >= 1 else null, color) and (_is_unit(front, color) or _is_elite(front, color)):
-		return true
-	var r := column_height(c)
-	if r >= ROWS:
-		return false
-	var g := _grid()
-	var run := 0
-	var x := c - 1
-	while x >= 0 and _is_unit(g[x][r], color):
-		run += 1
-		x -= 1
-	x = c + 1
-	while x < COLS and _is_unit(g[x][r], color):
-		run += 1
-		x += 1
-	return run >= 2
+	var u := new_unit(unit_id if unit_id != "" else "spear", color)
+	columns[c].append(u)
+	var found := _find_matches()
+	columns[c].pop_back()
+	_next_id -= 1
+	return found["ids"].has(u["id"])
 
 
-func _apply_matches() -> Dictionary:
-	var g := _grid()
+## Every match on the board as it stands, without changing it:
+##   cgroups [champion, its 4 units]: 2 units right behind each half of a champion;
+##   egroups [column, [elite, unit, unit]]: 2 units of its colour right behind an elite;
+##   vgroups [column, [3 units]]: vertical runs (chains());
+##   hgroups [[column, unit], ...]: 3+ same-colour units side by side in a row.
+## Champions claim their units first, then elites and runs, then rows. "ids" holds every claimed id.
+func _find_matches() -> Dictionary:
 	var claimed := {}
+	var cgroups: Array = []
+	for e in pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] != "champion":
+			continue
+		var grp: Array = [p]
+		for k in span(e[0], p):
+			var col: Array = columns[k]
+			var i := _index_of(col, p["id"])
+			for d in [1, 2]:
+				if i + d < col.size() and _joins_champion(p, col[i + d]):
+					grp.append(col[i + d])
+		if grp.size() == 5:
+			cgroups.append(grp)
+			for q in grp:
+				claimed[q["id"]] = true
+
 	var vgroups: Array = []
 	var egroups: Array = []
 	for c in COLS:
@@ -500,7 +740,8 @@ func _apply_matches() -> Dictionary:
 		while i < col.size():
 			var p: Dictionary = col[i]
 			if p["kind"] == "elite": # charges with the two units of its colour right behind it
-				if i + 2 < col.size() and _is_unit(col[i + 1], p["color"]) and _is_unit(col[i + 2], p["color"]):
+				if i + 2 < col.size() and _is_unit(col[i + 1], p["color"]) and _is_unit(col[i + 2], p["color"]) \
+						and not claimed.has(col[i + 1]["id"]) and not claimed.has(col[i + 2]["id"]):
 					var grp: Array = col.slice(i, i + 3)
 					egroups.append([c, grp])
 					for q in grp:
@@ -509,11 +750,11 @@ func _apply_matches() -> Dictionary:
 				else:
 					i += 1
 				continue
-			if p["kind"] != "unit":
+			if p["kind"] != "unit" or claimed.has(p["id"]):
 				i += 1
 				continue
 			var j := i
-			while j < col.size() and chains(p, col[j]):
+			while j < col.size() and chains(p, col[j]) and not claimed.has(col[j]["id"]):
 				j += 1
 			var k := i
 			while j - k >= 3:
@@ -524,6 +765,7 @@ func _apply_matches() -> Dictionary:
 				k += 3
 			i = j
 
+	var g := _grid()
 	var hgroups: Array = []
 	for r in ROWS:
 		var c := 0
@@ -542,38 +784,31 @@ func _apply_matches() -> Dictionary:
 					claimed[g[x][r]["id"]] = true
 				hgroups.append(grp)
 			c = e
+	return {"cgroups": cgroups, "egroups": egroups, "vgroups": vgroups, "hgroups": hgroups, "ids": claimed}
 
+
+func _apply_matches() -> Dictionary:
+	var found := _find_matches()
 	var events: Array = []
 	var form_cols: Array = []
-	for vg in vgroups:
-		var c: int = vg[0]
-		var members: Array = vg[1]
-		var col: Array = columns[c]
-		var idx := _index_of(col, members[0]["id"])
-		var from: Array = []
-		for m in members:
-			col.remove_at(_index_of(col, m["id"]))
-			from.append(m["id"])
-		var f := _make_formation(members)
-		col.insert(idx, f)
-		form_cols.append(c)
-		events.append({"type": "formation", "col": c, "id": f["id"], "from": from})
-	for eg in egroups:
-		var c: int = eg[0]
-		var members: Array = eg[1]
-		var col: Array = columns[c]
-		var idx := _index_of(col, members[0]["id"])
-		var from: Array = []
-		for m in members:
-			col.remove_at(_index_of(col, m["id"]))
-			from.append(m["id"])
-		var f := _make_elite(members)
-		col.insert(idx, f)
-		form_cols.append(c)
-		events.append({"type": "formation", "col": c, "id": f["id"], "from": from, "elite": true})
+	for grp in found["cgroups"]:
+		var f := _make_champion(grp)
+		var from := _merge_into(f["col"], grp, f)
+		form_cols.append(f["col"])
+		events.append({"type": "formation", "col": f["col"], "id": f["id"], "from": from, "champion": true})
+	for vg in found["vgroups"]:
+		var f := _make_formation(vg[1])
+		var from := _merge_into(vg[0], vg[1], f)
+		form_cols.append(vg[0])
+		events.append({"type": "formation", "col": vg[0], "id": f["id"], "from": from})
+	for eg in found["egroups"]:
+		var f := _make_elite(eg[1])
+		var from := _merge_into(eg[0], eg[1], f)
+		form_cols.append(eg[0])
+		events.append({"type": "formation", "col": eg[0], "id": f["id"], "from": from, "elite": true})
 
 	var wall_cols: Array = []
-	for hg in hgroups:
+	for hg in found["hgroups"]:
 		for entry in hg:
 			var col: Array = columns[entry[0]]
 			var w := _make_wall(entry[1])
@@ -581,9 +816,27 @@ func _apply_matches() -> Dictionary:
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
 
-	return {"formations": vgroups.size() + egroups.size(), "walls": wall_cols.size(),
-		"groups": vgroups.size() + egroups.size() + hgroups.size(), "form_cols": form_cols,
-		"wall_cols": wall_cols, "events": events}
+	var forms: int = found["cgroups"].size() + found["vgroups"].size() + found["egroups"].size()
+	return {"formations": forms, "walls": wall_cols.size(), "groups": forms + found["hgroups"].size(),
+		"form_cols": form_cols, "wall_cols": wall_cols, "events": events}
+
+
+## Replace a match's members with the new piece f where the front member stood (in every column f
+## takes). Returns the members' ids.
+func _merge_into(c: int, members: Array, f: Dictionary) -> Array:
+	var from: Array = []
+	for m in members:
+		from.append(m["id"])
+	for k in span(c, f):
+		var col: Array = columns[k]
+		var idx := -1
+		for m in members:
+			var j := _index_of(col, m["id"])
+			if j >= 0:
+				idx = j if idx < 0 else mini(idx, j)
+				col.remove_at(j)
+		col.insert(idx, f)
+	return from
 
 
 ## The formation fights as one troop, the type most of its members share, with that type's ATK as its
@@ -631,6 +884,32 @@ func _make_elite(members: Array) -> Dictionary:
 	var f := _formation(e["color"], atk, int(d["charge"]), meter_bonus, ids, e["unit"], rank)
 	f["height"] = 2
 	f["elite"] = true
+	return f
+
+
+## A charging champion: the champion with the 4 units that stood behind it (members[0] is the champion).
+## It fights as the champion, 2 columns wide and 2 rows tall. Four of its own family make it empowered.
+func _make_champion(members: Array) -> Dictionary:
+	var ch: Dictionary = members[0]
+	var d: Dictionary = GameData.CHAMPIONS[ch["unit"]]
+	var ids: Array = [ch["unit"]]
+	var family := true
+	for m in members.slice(1):
+		ids.append(m["unit"])
+		if GameData.UNITS[m["unit"]]["family"] != d["family"]:
+			family = false
+	var atk := float(d["atk"])
+	var meter_bonus := int(d["meter"])
+	var rank := "standard"
+	if family:
+		rank = "empowered"
+		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
+		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
+	var f := _formation(ch["color"], atk, int(d["charge"]), meter_bonus, ids, ch["unit"], rank)
+	f["height"] = 2
+	f["width"] = 2
+	f["col"] = ch["col"]
+	f["champion"] = true
 	return f
 
 

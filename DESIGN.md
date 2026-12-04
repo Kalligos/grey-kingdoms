@@ -48,7 +48,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Charge times:** mostly 2 or 3 turns, a few 4. Archers strike after 1. Archer 1, Mystic 2,
   Spearman, Shieldbearer, Outrider and Militia 3, Brute 4.
 - **Families** (first draft): Footmen (Spearman, Shieldbearer), Riders (Outrider, Archer) and Old
-  Ways (Brute, Mystic). Each family has an elite; champions will use families too.
+  Ways (Brute, Mystic). Each family has an elite and a champion.
 - **Elites (1×2):** 2 rows tall, with gold studs in the corners. An idle elite charges when two
   units of its colour stand right behind it. They join it, and the charging elite stays 2 rows tall
   under a shorter, pointed banner with gold pole ends. Any two units work; two of its own family make
@@ -62,6 +62,23 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   - Each hero brings 2 of a signature elite (Ilsa Wardens, Vesk Wodewoses, Oro Knights); Leadership
     will set how many later. Campaign enemies field their own: none in early battles, 1 from the
     third layer, 2 in elite fights and 3 for the boss.
+- **Champions (2×2):** 2 columns wide and 2 rows tall, with gold studs on the corners and edges. An
+  idle champion charges when two units of its colour stand right behind each of its halves (4 in
+  all). They join it, and it charges as one 2×2 gonfalon (three tails, an all-gold pole) down both
+  its columns with one pool of power, meeting the nearest enemy piece in either column first. Any
+  four units of its colour work; four of its own family make it empowered (the sims showed that
+  requiring 4 of its family is far too strict, see below).
+  - It stands at the same rows in both its columns: if one column is shorter, the row in front of it
+    in that column stays empty.
+  - Nothing sorts past a champion (a formation formed behind it charges from there), so a column
+    never grows when it sorts.
+  - Drag it by either half: the half you hold lands on the column you drop it on. It needs 2 free
+    rows in both columns. Reinforce puts it as far forward as it fits, so there is room behind it.
+  - **Castellan** (Footmen): ATK 10, charge 3, toughness 5. Crowned great helm, tower shield, sword.
+  - **Destrier** (Riders): ATK 11, charge 3, toughness 4. A barded warhorse and its lancer.
+  - **Ettin** (Old Ways): ATK 13, charge 4, toughness 5. The two-headed giant of English folklore.
+  - Each hero brings 1 (Ilsa a Castellan, Vesk an Ettin, Oro a Destrier). Campaign enemies field one
+    in elite fights and for the boss.
 - **Linked charge:** formations of the same colour that strike on the same turn (same colour, same
   timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
@@ -71,7 +88,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
-- **Sorting:** walls, then formations, then idle units, front to back.
+- **Sorting:** walls, then formations, then idle units, front to back (but never past a champion).
 - **Bonus actions:**
   - *Combo:* every match beyond the first from one move is +1 action.
   - *Cascade:* every match set off by a gap or a slide is +1 action. That covers matches after a
@@ -80,8 +97,9 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     side that was hit hard can start its turn with extra actions.
 - **Strike:** when the timer hits 0, the formation charges down its column. Each enemy piece absorbs
   power equal to its toughness (HP, or the remaining power of an enemy formation). Leftover power
-  hits the hero. Units always return to the reserve, so armies grind down but don't vanish. The
-  pieces it breaks leave a gap that stays open until the struck side's turn (see Cascade).
+  hits the hero (a champion strikes both its columns). Units always return to the reserve, so armies
+  grind down but don't vanish. The pieces it breaks leave a gap that stays open until the struck
+  side's turn (see Cascade).
 - **Meter:** the damage dealt, plus unit and relic bonuses.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
@@ -112,13 +130,24 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   empowered. At the same HP they cut battles from 11.3 to 8.6 rounds; 4 per side changes little more
   (8.8). Toning them down by 1 ATK would have made a Warden weaker than a standard Brute banner, so
   hero HP went from 13 to 16 instead (10.3 rounds).
-- **Current rules** (16 HP per side, 2 elites each): 1.35 formations per side-turn, 13% of turns
-  with none, about 0.28 bonus actions per turn, battles of 10.3 rounds. The player heroes' side wins
-  70% (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
+- **Champions** (1 per side): "any 4 of its colour" against "only 4 of its family".
+  - Any 4 of its colour: about 0.9 champion charges per battle (both sides together). A champion
+    waits about 24 of its side's turns per charge; 13% of charges are empowered.
+  - Only 4 of its family: 0.2 charges per battle and about 113 turns of waiting per charge, so 4
+    times rarer, and most champions never charge. Too strict, as expected.
+  - Where a champion enters matters. Placed at the back, champions charged only 0.4 times a battle,
+    waited about 59 turns, and jammed boards (1–3 stalled battles in 180). Placing them as far
+    forward as they fit, with an AI that keeps the rows behind them for their colour, fixed both.
+  - An idle champion takes 4 cells and holds two columns, so battles got longer: 10.3 to 13.8 rounds
+    with one per side (1.24 formations per side-turn instead of 1.35; 31% of strikes reach the hero
+    instead of 39%). Lower toughness barely helps: at toughness 2, battles take 13.0 rounds, and
+    champions are broken before they fill (0.63 charges per battle). Hero HP 13 brings battles back
+    to 11.5 rounds (an open question, see 8).
+- **Current rules** (16 HP per side, 2 elites and 1 champion each): 1.24 formations per side-turn,
+  18% of turns with none, about 0.30 bonus actions per turn, battles of 13.8 rounds. The player
+  heroes' side wins 69% (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
 
 ### Next battle features (in rough priority order)
-- **Champions (2×2):** need 4 cores. Test whether "4 of its family" is too strict (the user expects it
-  to feel bad) against "any 4 of its colour".
 - **Unit families:** more types per family as units are added (keep them well spread but not too
   spread); elites to recruit; Leadership.
 - **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
@@ -225,7 +254,7 @@ rules, not just numbers; a save system with 3 slots and suspend.
 
 ## 7. Milestones
 1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale, basic audio
-   and elites (done); then champions, unit special abilities, 2-ply AI, balance with the sims.
+   elites and champions (done); then unit special abilities, 2-ply AI, balance with the sims.
 2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.
@@ -243,4 +272,6 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
+- Champions made battles longer (13.8 rounds): lower hero HP to 13 (11.5 rounds), or keep 14–16 and
+  accept longer battles until the balance pass?
 - Dungeon rules (stakes without permadeath of loved characters).
