@@ -41,6 +41,43 @@ func _init() -> void:
 	check(form(["spear", "spear", "archer"], {"power_plus": 1})["power"] == 4, "power_plus adds a flat 1")
 	check(fm["members"] == ["spear", "archer", "brute"], "members keep the real units")
 
+	# Elites: 2 rows tall; they charge with the two units of their colour right behind them
+	s = BattleSide.new("E", {}, [], 10, 10, rng)
+	s.columns[0] = [s.new_unit("knight", 1), s.new_unit("spear", 1)]
+	check(s.columns[0][0]["kind"] == "elite" and s.column_height(0) == 3, "an elite takes 2 rows")
+	s.columns[1] = [s.new_unit("brute", 1)]
+	r = s.move(1, 0)
+	var ef: Dictionary = s.columns[0][0]
+	check(r["formations"] == 1 and ef["kind"] == "formation" and ef.get("elite", false) and ef["height"] == 2,
+		"elite + 2 units of its colour = a charging elite, still 2 rows tall")
+	check(ef["troop"] == "knight" and ef["rank"] == "standard" and ef["power"] == GameData.ELITES["knight"]["atk"]
+		and ef["turns"] == GameData.ELITES["knight"]["charge"], "it fights as the elite")
+	check(ef["members"] == ["knight", "spear", "brute"], "the units that joined it are its members")
+	var ke := form(["knight", "rider", "archer"])
+	check(ke["rank"] == "empowered" and ke["power"] == 9, "backed by its own family (Riders): empowered")
+	check(not form(["knight", "rider"]).has("power") and form(["warden", "spear", "spear", "spear"])["elite"],
+		"one unit isn't enough; the elite takes the first two of a longer run")
+	s = BattleSide.new("E", {}, [], 10, 10, rng)
+	s.columns[0] = [s.new_unit("warden", 0), s.new_unit("spear", 0), s.new_unit("spear", 1)]
+	s.resolve()
+	check(s.columns[0][0]["kind"] == "elite", "a unit of another colour doesn't complete it")
+	check(s.can_delete(0, 0), "elites can be dismissed")
+	s.columns[0].resize(1) # just the Warden
+	for k in 5:
+		s.columns[1].append(s.new_unit("spear", k % 3))
+	check(s.can_pick(0) and not s.can_move(0, 1) and s.can_move(0, 2), "an elite moves only where 2 rows are free")
+	check(not s._would_match(0, 0) and not s._would_match(2, 0, "warden"), "placing an elite never matches")
+	s.columns[0].append(s.new_unit("spear", 0))
+	check(s._would_match(0, 0), "reinforce won't complete an elite by accident")
+	s = BattleSide.new("E", {}, ["knight", "knight"], 10, 10, rng)
+	for c in BattleSide.COLS:
+		for k in 5:
+			s.columns[c].append(s.new_unit("spear", (c + k) % 3))
+	check(not s.can_reinforce(), "no room for an elite: nothing to reinforce")
+	s.columns[3].pop_back()
+	check(s.can_reinforce() and s.reinforce() == 1, "an elite goes where 2 rows are free")
+	check(s.reserve.size() == 1 and s.columns[3].back()["kind"] == "elite", "the other one waits in the reserve")
+
 	# Cascades: matches set off by a gap or by pieces sliding give +1 action each
 	s = BattleSide.new("A", {}, [], 10, 10, rng)
 	s.columns[0] = [s.new_unit("spear", 0), s.new_unit("spear", 1), s.new_unit("spear", 0), s.new_unit("spear", 0)]
@@ -197,8 +234,9 @@ func sim(seed_value: int) -> Array:
 	var earmy: Array = []
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
-	var sides := [BattleSide.new("P", h["mods"], army, 13, 13, rng, h["ability"]),
-		BattleSide.new("E", e["mods"], earmy, 13, 13, rng, e["ability"])]
+	earmy.append_array([e["elite"], e["elite"]])
+	var sides := [BattleSide.new("P", h["mods"], army, 16, 16, rng, h["ability"]),
+		BattleSide.new("E", e["mods"], earmy, 16, 16, rng, e["ability"])]
 	for s in sides:
 		s.reinforce()
 	var turn := 0

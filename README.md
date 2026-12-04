@@ -27,6 +27,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
   gap or a slide (a cascade).
 - Pieces the enemy breaks leave holes. They close when your turn starts, and any match that makes is
   a cascade too.
+- **Elites** stand 2 rows tall. Put 2 units of the elite's colour right behind it and it charges
+  (pointed banner); 2 of its own family make it empowered.
 - Fill your meter by dealing damage, then use your hero's ability.
 
 ## Tests

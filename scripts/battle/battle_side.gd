@@ -5,10 +5,12 @@ extends RefCounted
 ## Each column is a stack of pieces ordered front (index 0, toward the enemy) to back.
 ## A piece is a Dictionary with a "kind":
 ##   "unit"      idle 1-cell unit
-##   "formation" 3 same-colour units stacked vertically, charging an attack (3 cells tall). It fights as
-##               one troop type ("troop", "rank"): see GameData.UNITS and _make_formation.
+##   "elite"     idle elite, 2 cells tall (GameData.ELITES)
+##   "formation" charging an attack: 3 same-colour units stacked vertically (3 cells tall, fights as one
+##               troop type: "troop", "rank", see _make_formation), or an elite with the 2 units of its
+##               colour that stood behind it ("elite": true, 2 cells tall, see _make_elite)
 ##   "wall"      a unit that was lined up horizontally with 2+ same-colour neighbours
-## Pieces always sort walls -> formations -> idle units, so walls end up in front.
+## Pieces always sort walls -> formations -> idle units and elites, so walls end up in front.
 
 const COLS := 8
 const ROWS := 6
@@ -70,10 +72,21 @@ func reinforce_cost() -> int:
 
 # ---------------------------------------------------------------- queries
 
+## A new idle unit, or an idle elite if unit_id is one of GameData.ELITES.
 func new_unit(unit_id: String, color: int) -> Dictionary:
 	_next_id += 1
-	return {"id": _next_id, "kind": "unit", "unit": unit_id, "color": color,
-		"hp": GameData.UNITS[unit_id]["hp"], "height": 1, "members": [unit_id]}
+	var elite := GameData.is_elite(unit_id)
+	return {"id": _next_id, "kind": "elite" if elite else "unit", "unit": unit_id, "color": color,
+		"hp": GameData.unit(unit_id)["hp"], "height": 2 if elite else 1, "members": [unit_id]}
+
+
+static func is_idle(p: Variant) -> bool:
+	return p != null and (p["kind"] == "unit" or p["kind"] == "elite")
+
+
+## Cells a reserve unit takes on the board.
+static func size_of(unit_id: String) -> int:
+	return 2 if GameData.is_elite(unit_id) else 1
 
 
 func column_height(c: int) -> int:
@@ -95,19 +108,25 @@ func has_space() -> bool:
 
 
 func can_pick(c: int) -> bool:
-	return columns[c].size() > 0 and columns[c].back()["kind"] == "unit"
+	return columns[c].size() > 0 and is_idle(columns[c].back())
 
 
 func can_move(a: int, b: int) -> bool:
-	return a != b and can_pick(a) and free_space(b) >= 1
+	return a != b and can_pick(a) and free_space(b) >= columns[a].back()["height"]
 
 
 func can_delete(c: int, i: int) -> bool:
-	return i >= 0 and i < columns[c].size() and columns[c][i]["kind"] == "unit"
+	return i >= 0 and i < columns[c].size() and is_idle(columns[c][i])
 
 
 func can_reinforce() -> bool:
-	return reserve.size() > 0 and has_space()
+	var room := 0
+	for c in COLS:
+		room = maxi(room, free_space(c))
+	for uid in reserve:
+		if size_of(uid) <= room:
+			return true
+	return false
 
 
 func can_use_ability() -> bool:
@@ -168,34 +187,41 @@ static func _all_cascades(r: Dictionary) -> Dictionary:
 	return r
 
 
-## Bring reserve units onto the board, avoiding accidental matches where possible.
+## Bring reserve units onto the board, avoiding accidental matches where possible. Elites need a column
+## with 2 free rows; those that don't fit wait in the reserve.
 func reinforce() -> int:
 	var placed := 0
+	var waiting: Array = []
 	while reserve.size() > 0:
+		var uid: String = reserve.pop_at(rng.randi() % reserve.size())
 		var open: Array = []
 		for c in COLS:
-			if free_space(c) > 0:
+			if free_space(c) >= size_of(uid):
 				open.append(c)
 		if open.is_empty():
+			if size_of(uid) > 1:
+				waiting.append(uid)
+				continue
+			reserve.append(uid)
 			break
-		var uid: String = reserve.pop_at(rng.randi() % reserve.size())
 		var done := false
 		for attempt in 16:
 			var c: int = open[rng.randi() % open.size()]
 			var color := rng.randi() % 3
-			if not _would_match(c, color):
+			if not _would_match(c, color, uid):
 				columns[c].append(new_unit(uid, color))
 				done = true
 				break
 		if not done:
 			for c in open:
 				for color in 3:
-					if not done and not _would_match(c, color):
+					if not done and not _would_match(c, color, uid):
 						columns[c].append(new_unit(uid, color))
 						done = true
 		if not done:
 			columns[open[0]].append(new_unit(uid, rng.randi() % 3))
 		placed += 1
+	reserve.append_array(waiting)
 	resolve()
 	return placed
 
@@ -428,15 +454,24 @@ static func _is_unit(p: Variant, color: int) -> bool:
 	return p != null and p["kind"] == "unit" and p["color"] == color
 
 
+static func _is_elite(p: Variant, color: int) -> bool:
+	return p != null and p["kind"] == "elite" and p["color"] == color
+
+
 ## Do two pieces belong to the same vertical run? (The rule sims override this.)
 func chains(a: Variant, b: Variant) -> bool:
 	return a != null and a["kind"] == "unit" and _is_unit(b, a["color"])
 
 
-func _would_match(c: int, color: int) -> bool:
+## Would dropping unit_id of this colour at the back of column c set off a match? (An elite never does:
+## it needs two units behind it, and elites don't make walls.)
+func _would_match(c: int, color: int, unit_id: String = "") -> bool:
+	if unit_id != "" and GameData.is_elite(unit_id):
+		return false
 	var col: Array = columns[c]
 	var n := col.size()
-	if n >= 2 and _is_unit(col[n - 1], color) and _is_unit(col[n - 2], color):
+	var front = col[n - 2] if n >= 2 else null
+	if _is_unit(col[n - 1] if n >= 1 else null, color) and (_is_unit(front, color) or _is_elite(front, color)):
 		return true
 	var r := column_height(c)
 	if r >= ROWS:
@@ -458,11 +493,22 @@ func _apply_matches() -> Dictionary:
 	var g := _grid()
 	var claimed := {}
 	var vgroups: Array = []
+	var egroups: Array = []
 	for c in COLS:
 		var col: Array = columns[c]
 		var i := 0
 		while i < col.size():
 			var p: Dictionary = col[i]
+			if p["kind"] == "elite": # charges with the two units of its colour right behind it
+				if i + 2 < col.size() and _is_unit(col[i + 1], p["color"]) and _is_unit(col[i + 2], p["color"]):
+					var grp: Array = col.slice(i, i + 3)
+					egroups.append([c, grp])
+					for q in grp:
+						claimed[q["id"]] = true
+					i += 3
+				else:
+					i += 1
+				continue
 			if p["kind"] != "unit":
 				i += 1
 				continue
@@ -512,6 +558,19 @@ func _apply_matches() -> Dictionary:
 		col.insert(idx, f)
 		form_cols.append(c)
 		events.append({"type": "formation", "col": c, "id": f["id"], "from": from})
+	for eg in egroups:
+		var c: int = eg[0]
+		var members: Array = eg[1]
+		var col: Array = columns[c]
+		var idx := _index_of(col, members[0]["id"])
+		var from: Array = []
+		for m in members:
+			col.remove_at(_index_of(col, m["id"]))
+			from.append(m["id"])
+		var f := _make_elite(members)
+		col.insert(idx, f)
+		form_cols.append(c)
+		events.append({"type": "formation", "col": c, "id": f["id"], "from": from, "elite": true})
 
 	var wall_cols: Array = []
 	for hg in hgroups:
@@ -522,9 +581,9 @@ func _apply_matches() -> Dictionary:
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
 
-	return {"formations": vgroups.size(), "walls": wall_cols.size(),
-		"groups": vgroups.size() + hgroups.size(), "form_cols": form_cols, "wall_cols": wall_cols,
-		"events": events}
+	return {"formations": vgroups.size() + egroups.size(), "walls": wall_cols.size(),
+		"groups": vgroups.size() + egroups.size() + hgroups.size(), "form_cols": form_cols,
+		"wall_cols": wall_cols, "events": events}
 
 
 ## The formation fights as one troop, the type most of its members share, with that type's ATK as its
@@ -554,6 +613,25 @@ func _make_formation(members: Array) -> Dictionary:
 		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
 		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
 	return _formation(color, atk, int(d["charge"]), meter_bonus, ids, troop, rank)
+
+
+## A charging elite: the elite with the two units that stood behind it (members[0] is the elite). It
+## fights as the elite, 2 rows tall. Both units of the elite's own family make it empowered.
+func _make_elite(members: Array) -> Dictionary:
+	var e: Dictionary = members[0]
+	var d: Dictionary = GameData.ELITES[e["unit"]]
+	var ids: Array = [e["unit"], members[1]["unit"], members[2]["unit"]]
+	var atk := float(d["atk"])
+	var meter_bonus := int(d["meter"])
+	var rank := "standard"
+	if GameData.UNITS[ids[1]]["family"] == d["family"] and GameData.UNITS[ids[2]]["family"] == d["family"]:
+		rank = "empowered"
+		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
+		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
+	var f := _formation(e["color"], atk, int(d["charge"]), meter_bonus, ids, e["unit"], rank)
+	f["height"] = 2
+	f["elite"] = true
+	return f
 
 
 func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,

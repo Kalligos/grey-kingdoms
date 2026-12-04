@@ -33,7 +33,7 @@ func _hero_select() -> void:
 	for id in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[id]
 		var ab: Dictionary = GameData.ABILITIES[h["ability"]]
-		var army := ", ".join(h["army"].keys().map(func(u): return GameData.UNITS[u]["name"]))
+		var army := ", ".join(h["army"].keys().map(func(u): return GameData.unit(u)["name"]))
 		opts.append(["%s %s" % [h["name"], h["title"]],
 			"HP %d. Passive: %s Ability - %s: %s Army: %s." % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"], army],
 			func(): _start_run(id)])

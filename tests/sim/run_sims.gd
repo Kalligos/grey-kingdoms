@@ -6,7 +6,8 @@ extends SceneTree
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
-## [key, label, rule, extra mods for both sides, variant fields]
+## [key, label, rule, extra mods for both sides, variant fields, army options]
+## Army options: "elites" = how many of its signature elite each side brings (default: as in GameData).
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -16,9 +17,11 @@ const CONFIGS := [
 	["P75", "D  power x0.75", "D", {}, {"power_scale": 0.75}],
 	["NOLINK", "D  no link bonus", "D", {"link_bonus": -0.25}, {}], # cancels GameData.LINK_BONUS
 	["REST", "D  troops that struck rest 2 turns", "D", {}, {"rest_turns": 2}],
+	["NOELITE", "D  no elites", "D", {}, {}, {"elites": 0}],
+	["ELITE4", "D  4 elites a side", "D", {}, {}, {"elites": 4}],
 ]
 const CAP := 300
-const HP := 13
+const HP := 16
 
 var Side: GDScript
 var hp := HP
@@ -37,7 +40,8 @@ func _init() -> void:
 		var t0 := Time.get_ticks_msec()
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
-			"linked": 0, "settle": 0, "fuse_colour": 0, "fuse_troop": 0, "repeat": 0, "last": ["", ""],
+			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "fuse_colour": 0, "fuse_troop": 0,
+			"repeat": 0, "last": ["", ""],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in n:
 			_battle(g, cfg, st)
@@ -49,15 +53,21 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	seed(seed_value)
+	var opts: Dictionary = cfg[5] if cfg.size() > 5 else {}
 	var h: Dictionary = GameData.HEROES.values()[seed_value % 3]
 	var army: Array = []
 	for uid in h["army"]:
-		for i in h["army"][uid]:
+		var n: int = h["army"][uid]
+		if GameData.is_elite(uid):
+			n = opts.get("elites", n)
+		for i in n:
 			army.append(uid)
 	var e: Dictionary = GameData.ENEMY_HEROES[(seed_value / 3) % 3]
 	var earmy: Array = []
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
+	for i in opts.get("elites", 2):
+		earmy.append(e["elite"])
 	var hmods: Dictionary = h["mods"].duplicate()
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e["mods"].duplicate()
@@ -165,7 +175,7 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 			for i in col.size():
 				var p: Dictionary = col[i]
 				var key := "%s%d" % [p["kind"], p["id"]]
-				if p["kind"] == "unit" or seen[s].has(key):
+				if BattleSide.is_idle(p) or seen[s].has(key):
 					continue
 				seen[s][key] = true
 				if p["kind"] == "wall":
@@ -173,6 +183,10 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 					continue
 				made[s] += 1
 				st["forms"] += 1
+				if p.get("elite", false):
+					st["elites"] += 1
+					if p["rank"] == "empowered":
+						st["elite_emp"] += 1
 				st["power"] += p["power"]
 				_inc(st["charge"], p["turns"])
 				_inc(st["rank"], p["rank"])
@@ -222,6 +236,8 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("  strikes that were linked %d%%   new formation behind a same-colour one %d%% (same troop %d%%)   same troop as the side's previous formation %d%%" % [
 		roundi(100.0 * st["linked"] / maxf(1, st["strikes"])), roundi(100.0 * st["fuse_colour"] / maxf(1, f)),
 		roundi(100.0 * st["fuse_troop"] / maxf(1, f)), roundi(100.0 * st["repeat"] / maxf(1, f))])
+	print("  elite charges per side-turn %.2f (empowered %d%%)" % [st["elites"] / turns,
+		roundi(100.0 * st["elite_emp"] / maxf(1, st["elites"]))])
 	print("  charge turns: %s" % _pct(st["charge"], f))
 	print("  ranks: %s" % _pct(st["rank"], f))
 	print("  troops: %s" % _pct(st["troop"], f))

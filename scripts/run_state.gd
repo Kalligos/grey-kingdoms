@@ -155,18 +155,21 @@ func enemy_for(type: String, layer: int) -> Dictionary:
 	else:
 		e = GameData.ENEMY_HEROES[rng.randi() % GameData.ENEMY_HEROES.size()].duplicate(true)
 	var size := 12 + layer
-	var hp_ := 4 + int(layer * 0.7) # in step with hero HP (see GameData.HEROES)
+	var hp_ := 5 + int(layer * 0.85) # in step with hero HP (see GameData.HEROES)
 	match type:
 		"elite":
 			size = 16 + layer
-			hp_ = 7 + int(layer * 0.7)
+			hp_ = 9 + int(layer * 0.85)
 			e["name"] += " (Elite)"
 		"boss":
 			size = 26
-			hp_ = 15
+			hp_ = 18
 	var army_: Array = []
 	for i in size:
 		army_.append(e["pool"][rng.randi() % e["pool"].size()])
+	var elites: int = {"elite": 2, "boss": 3}.get(type, 1 if layer >= 2 else 0) # Leadership, later
+	for i in elites:
+		army_.append(e["elite"])
 	e["army"] = army_
 	e["hp"] = hp_
 	return e

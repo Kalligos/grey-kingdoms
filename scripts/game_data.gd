@@ -12,23 +12,53 @@ const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 ##   all different -> neutral: MILITIA
 ## atk IS the formation's power and charge its timer: what the stats say is what the banner shows.
 ## meter: hero meter its formation gives when it strikes. hp: toughness while idle.
-## wall: extra HP when this unit becomes a wall.
+## wall: extra HP when this unit becomes a wall. family: see FAMILIES.
 ## Charge times: mostly 2 or 3 turns, a few 4; Archers strike after 1.
 ## Numbers start small (2026-12-04, the user's call) so that upgrades can grow them later.
 const UNITS := {
 	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
-		"desc": "Reliable line infantry."},
+		"family": "foot", "desc": "Reliable line infantry."},
 	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
-		"desc": "Fragile, but strikes after a single turn."},
+		"family": "riders", "desc": "Fragile, but strikes after a single turn."},
 	"brute": {"name": "Brute", "glyph": "B", "atk": 5, "hp": 2, "charge": 4, "wall": 0, "meter": 0,
-		"desc": "Slow to rouse, devastating when it lands."},
+		"family": "wild", "desc": "Slow to rouse, devastating when it lands."},
 	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 2, "hp": 2, "charge": 3, "wall": 2, "meter": 0,
-		"desc": "Builds much sturdier walls."},
+		"family": "foot", "desc": "Builds much sturdier walls."},
 	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
-		"desc": "Strong all-rounder."},
+		"family": "riders", "desc": "Strong all-rounder."},
 	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 6,
-		"desc": "Its formations feed your hero's ability meter."},
+		"family": "wild", "desc": "Its formations feed your hero's ability meter."},
 }
+
+## Families group troop types that fight well together (first draft, 2026-12-04). Every family has
+## an elite; champions will use families too.
+const FAMILIES := {
+	"foot": {"name": "Footmen", "desc": "Line infantry: Spearmen and Shieldbearers."},
+	"riders": {"name": "Riders", "desc": "Light, quick troops: Outriders and Archers."},
+	"wild": {"name": "Old Ways", "desc": "Wild folk of the hills: Brutes and Mystics."},
+}
+
+## Elites are 1 column wide and 2 rows tall. An idle elite charges when two units of its colour stand
+## right behind it: they join it, and the charging elite stays 2 rows tall. Any two units work; two of
+## its own family make it empowered (+EMPOWERED_BONUS), like 3 of a type in a formation.
+## atk, charge, meter and hp mean the same as in UNITS. Never become walls.
+const ELITES := {
+	"warden": {"name": "Warden", "atk": 5, "hp": 3, "charge": 3, "meter": 0, "family": "foot",
+		"desc": "Armoured halberdier. Hard to break while it waits."},
+	"knight": {"name": "Knight", "atk": 6, "hp": 2, "charge": 3, "meter": 0, "family": "riders",
+		"desc": "A lance at full tilt."},
+	"wodewose": {"name": "Wodewose", "atk": 7, "hp": 3, "charge": 4, "meter": 0, "family": "wild",
+		"desc": "The wild man of the woods. Slow, and crushing."},
+}
+
+
+## A unit's or an elite's stats.
+static func unit(id: String) -> Dictionary:
+	return UNITS[id] if UNITS.has(id) else ELITES[id]
+
+
+static func is_elite(id: String) -> bool:
+	return ELITES.has(id)
 
 ## What three different troops fight as. Never recruited, so not in UNITS.
 const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
@@ -56,28 +86,33 @@ const ABILITIES := {
 ## wall_hp, power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
 ## free_reinforce, meter_gain, heal_after
-## Hero HP is tuned with the sims (13 per side in run_sims) so battles last about 11 rounds.
+## Hero HP is tuned with the sims (16 per side in run_sims) so battles last about 10-11 rounds.
+## Each hero brings 2 of a signature elite (Leadership will set how many, see DESIGN.md).
 const HEROES := {
-	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 13,
-		"army": {"spear": 9, "shield": 6, "archer": 6},
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 16,
+		"army": {"spear": 9, "shield": 6, "archer": 6, "warden": 2},
 		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
-	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 11,
-		"army": {"brute": 6, "spear": 9, "archer": 6},
+	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 14,
+		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2},
 		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
-	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 12,
-		"army": {"archer": 9, "mystic": 6, "rider": 6},
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 15,
+		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},
 }
 
+## elite: the elite they field (see RunState.enemy_for for how many).
 const ENEMY_HEROES := [
-	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "ability": "firebrand"},
-	{"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "pool": ["shield", "mystic", "spear"], "ability": "bulwark"},
-	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "ability": "rally"},
+	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "elite": "wodewose",
+		"ability": "firebrand"},
+	{"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "pool": ["shield", "mystic", "spear"], "elite": "warden",
+		"ability": "bulwark"},
+	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "elite": "knight",
+		"ability": "rally"},
 ]
 
 const BOSS := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
-	"pool": ["brute", "shield", "rider", "spear"], "ability": "tide"}
+	"pool": ["brute", "shield", "rider", "spear"], "elite": "knight", "ability": "tide"}
 
 const RELICS := {
 	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},

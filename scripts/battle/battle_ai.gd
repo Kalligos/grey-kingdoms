@@ -60,15 +60,21 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 
 
 ## Rough "how close am I to new matches" heuristic: stacked neighbours that chain (more if they share a
-## type, since that builds a standard or empowered formation), and same-colour row neighbours.
+## type, since that builds a standard or empowered formation), a unit of an elite's colour right behind
+## it (more if it is of the elite's family), and same-colour row neighbours.
 static func _potential(s: BattleSide) -> float:
 	var v := 0.0
 	for c in BattleSide.COLS:
 		var col: Array = s.columns[c]
 		for i in range(1, col.size()):
-			if s.chains(col[i - 1], col[i]):
+			var a: Dictionary = col[i - 1]
+			if s.chains(a, col[i]):
 				v += 1.0
-				if col[i - 1]["unit"] == col[i]["unit"]:
+				if a["unit"] == col[i]["unit"]:
+					v += 0.5
+			elif a["kind"] == "elite" and BattleSide._is_unit(col[i], a["color"]):
+				v += 1.5
+				if GameData.UNITS[col[i]["unit"]]["family"] == GameData.ELITES[a["unit"]]["family"]:
 					v += 0.5
 	var g := s._grid()
 	for r in BattleSide.ROWS:

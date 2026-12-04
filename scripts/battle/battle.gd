@@ -675,7 +675,10 @@ func _play_changes(hint: Dictionary = {}) -> void:
 			v["alpha"] = 0.0
 		born.append(v)
 	for v in born:
-		Sound.play("form" if v["p"]["kind"] == "formation" else "wall")
+		if v["p"]["kind"] == "formation":
+			Sound.play("form", 0.8 if v["p"].get("elite", false) else 1.0)
+		else:
+			Sound.play("wall")
 	if not members.is_empty():
 		var flash_fn := func(k: float) -> void:
 			for m in members:
@@ -775,7 +778,7 @@ func _hop(v: Dictionary, to_col: int) -> void:
 		var o: Dictionary = vis[k]
 		if o["side"] == v["side"] and o["col"] == to_col and o["id"] != v["id"]:
 			row += o["p"]["height"]
-	var to := _slot(v["side"], to_col, row, 1)
+	var to := _slot(v["side"], to_col, row, v["p"]["height"])
 	var from := Vector2(v["x"], v["y"])
 	v["col"] = to_col
 	v["over"] = true
@@ -815,7 +818,8 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 	await _anim(T["windup"], wind_fn, "out_quad")
 	f["flash"] = 0.0
 
-	var hero_y := 18.0 if up else 174.0 ## banner position where it meets the hero panel
+	var fh: float = f["p"]["height"] * CELL ## the banner's length (3 cells, or 2 for an elite)
+	var hero_y := 18.0 if up else PANEL_Y[PLAYER] + 1.0 - fh ## where it meets the hero panel
 	var speed := absf(float(f["y"]) - hero_y) / float(T["travel"])
 	var left: int = f["p"]["power"]
 	var first := true
@@ -825,7 +829,7 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 		if not vis.has(tk):
 			continue
 		var t: Dictionary = vis[tk]
-		var stop: float = t["y"] + t["p"]["height"] * CELL if up else t["y"] - 48.0
+		var stop: float = t["y"] + t["p"]["height"] * CELL if up else t["y"] - fh
 		await _glide(f, stop, speed, first)
 		first = false
 		var tough := BattleSide.toughness(t["p"])
@@ -851,7 +855,8 @@ func _play_strike(who: int, fkey: int, in_way: Array, res: Dictionary) -> void:
 		_number(f["x"] + 7.5, 22.0 if up else 210.0, "-%d" % left, true)
 		_shake(T["shake"], 2.0)
 		Sound.play("hero")
-		_burst_at(f["x"], hero_y - 6.0 if up else hero_y + 38.0, 12.0, 12, PixelArt.TEAM[f["p"]["color"]])
+		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12,
+			PixelArt.TEAM[f["p"]["color"]])
 		_drain(1 - who)
 		f["flash"] = 0.8
 		await _wait(T["hitstop"] * 2)
@@ -1010,7 +1015,7 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 		y -= roundf(sel_lift)
 	var fl: float = v["flash"]
 	match p["kind"]:
-		"unit":
+		"unit", "elite":
 			_draw_unit(p, x, y, a, fl)
 		"wall":
 			_draw_wall(p, x, y, a, fl)
@@ -1020,13 +1025,15 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 		_frame(x - 1, y - 1, 17, p["height"] * CELL + 1, PixelArt.SELECT)
 
 
+## An idle unit or elite (elites are 2 cells tall).
 func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
+	var h: float = p["height"] * CELL - 1
 	_tex(PixelArt.unit_tex(p["unit"], p["color"]), x, y, Color(1, 1, 1, a))
-	if p["hp"] < GameData.UNITS[p["unit"]]["hp"]: # wounded: show what is left
-		_rect(x, y + 8, 5, 7, _a(INK, a))
-		_text(str(p["hp"]), x + 1, y + 9, PixelArt.PAPER, {"alpha": a})
+	if p["hp"] < GameData.unit(p["unit"])["hp"]: # wounded: show what is left
+		_rect(x, y + h - 7, 5, 7, _a(INK, a))
+		_text(str(p["hp"]), x + 1, y + h - 6, PixelArt.PAPER, {"alpha": a})
 	if fl > 0.0:
-		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
+		_rect(x, y, 15, h, Color(1, 1, 1, fl * a))
 
 
 func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
@@ -1054,29 +1061,36 @@ func _has_link(v: Dictionary) -> bool:
 
 ## A formation is a banner: timer and power on the cloth, the charge of its troop below.
 ## Empowered formations (3 of a type) have a gold trim. Linked ones show a gold chain by the timer.
+## An elite's banner is 2 cells tall, ends in a point and has gold pole ends.
 func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float,
 		linked: bool) -> void:
-	var rows := roundi(unfurl * 46.0)
+	var elite: bool = p.get("elite", false)
+	var cloth := PixelArt.ELITE_ROWS - 1 if elite else PixelArt.BANNER_ROWS - 1
+	var ty := 3 if elite else 5 ## rows of the timer, the power and the emblem
+	var py := 9 if elite else 15
+	var ey := 16 if elite else 26
+	var rows := roundi(unfurl * cloth)
 	var src := Rect2(0, 0, 17, rows + 1)
 	var dst := Rect2((x - 1) * PX, y * PX, 17 * PX, (rows + 1) * PX)
 	var trim: bool = p.get("rank", "") == "empowered"
-	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim), dst, src, Color(1, 1, 1, a))
-	if rows < 41:
+	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim, elite), dst, src, Color(1, 1, 1, a))
+	if rows < cloth - 5:
 		_rect(x, y + rows, 15, 1, _a(INK, a)) # the hem while it unrolls
-	if rows >= 9:
+	if rows >= ty + 4:
 		if linked:
-			_tex(PixelArt.chain_tex(), x + 3, y + 5, _a(PixelArt.GOLD, a))
+			_tex(PixelArt.chain_tex(), x + 3, y + ty, _a(PixelArt.GOLD, a))
 		else:
-			_tex(PixelArt.hourglass_tex(), x + 3, y + 5, _a(PixelArt.PAPER, a))
-		_text(str(maxi(0, p["turns"])), x + 9, y + 5, PixelArt.PAPER, {"alpha": a})
-	if rows >= 22:
+			_tex(PixelArt.hourglass_tex(), x + 3, y + ty, _a(PixelArt.PAPER, a))
+		_text(str(maxi(0, p["turns"])), x + 9, y + ty, PixelArt.PAPER, {"alpha": a})
+	if rows >= py + 7:
 		var s := str(p["power"])
-		_text(s, x + floorf((15 - PixelArt.text_width(s, true)) / 2.0), y + 15, PixelArt.PAPER,
+		_text(s, x + floorf((15 - PixelArt.text_width(s, true)) / 2.0), y + py, PixelArt.PAPER,
 			{"big": true, "outline": PixelArt.dark(p["color"]), "alpha": a})
-	if rows >= 39:
-		_tex(PixelArt.emblem_tex(p["troop"]), x + 2, y + 26, Color(1, 1, 1, a))
+	if rows >= ey + 13:
+		_tex(PixelArt.emblem_tex(p["troop"]), x + 2, y + ey, Color(1, 1, 1, a))
 	if fl > 0.0:
-		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true), dst, src, Color(1, 1, 1, fl * a))
+		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true, false, elite), dst, src,
+			Color(1, 1, 1, fl * a))
 
 
 func _draw_panel(side: int) -> void:

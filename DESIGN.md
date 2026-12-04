@@ -47,6 +47,21 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   (see Troop progression). Small numbers round: +25% on a 3 is +1, so flat bonuses (+1) read best.
 - **Charge times:** mostly 2 or 3 turns, a few 4. Archers strike after 1. Archer 1, Mystic 2,
   Spearman, Shieldbearer, Outrider and Militia 3, Brute 4.
+- **Families** (first draft): Footmen (Spearman, Shieldbearer), Riders (Outrider, Archer) and Old
+  Ways (Brute, Mystic). Each family has an elite; champions will use families too.
+- **Elites (1×2):** 2 rows tall, with gold studs in the corners. An idle elite charges when two
+  units of its colour stand right behind it. They join it, and the charging elite stays 2 rows tall
+  under a shorter, pointed banner with gold pole ends. Any two units work; two of its own family make
+  it empowered (+50%, gold trim), the same idea as rule D. Elites move (to a column with 2 free
+  rows), can be dismissed and link like any banner, but never become walls. Reinforce only places
+  them where 2 rows are free and never completes one by accident.
+  - **Warden** (Footmen): ATK 5, charge 3, toughness 3 while it waits. An armoured halberdier.
+  - **Knight** (Riders): ATK 6, charge 3, toughness 2.
+  - **Wodewose** (Old Ways): ATK 7, charge 4, toughness 3. The wild man of the woods, a stock
+    figure of medieval woodcuts.
+  - Each hero brings 2 of a signature elite (Ilsa Wardens, Vesk Wodewoses, Oro Knights); Leadership
+    will set how many later. Campaign enemies field their own: none in early battles, 1 from the
+    third layer, 2 in elite fights and 3 for the boss.
 - **Linked charge:** formations of the same colour that strike on the same turn (same colour, same
   timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
@@ -70,9 +85,9 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Meter:** the damage dealt, plus unit and relic bonuses.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
-- **Scale:** small numbers that upgrades will grow (2026-12-04): heroes have 11–13 HP (campaign
-  enemies 4+, elites 7+, the boss 15). Battles take about 11 rounds in the sims, close to the 10–12
-  rounds before rule D.
+- **Scale:** small numbers that upgrades will grow (2026-12-04): heroes have 14–16 HP (campaign
+  enemies 5+, elite fights 9+, the boss 18). Battles take about 10 rounds in the sims, close to the
+  10–12 rounds before rule D.
 
 ### What the sims say (tests/sim/run_sims.gd, 180 AI-vs-AI battles per option)
 - **Damage scale:** cutting power alone made battles 40–50% longer (14–15 rounds); HP has to shrink
@@ -93,17 +108,19 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   1,000 turns. AI boards are sparse (walls in front, banners behind, few loose units), so a column
   moving up rarely lines up three loose units. The rule mostly keeps the struck board still and
   readable during the enemy's turn.
-- **Current rules** (small numbers, 13 HP per side): 1.34 formations per side-turn, 14% of turns with
-  none, about 0.26 bonus actions per turn, battles of 11.3 rounds. The player heroes' side wins 69%
-  (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
+- **Elites** (2 per side) hit hard: they are about 20% of all charges, and 44% of those are
+  empowered. At the same HP they cut battles from 11.3 to 8.6 rounds; 4 per side changes little more
+  (8.8). Toning them down by 1 ATK would have made a Warden weaker than a standard Brute banner, so
+  hero HP went from 13 to 16 instead (10.3 rounds).
+- **Current rules** (16 HP per side, 2 elites each): 1.35 formations per side-turn, 13% of turns
+  with none, about 0.28 bonus actions per turn, battles of 10.3 rounds. The player heroes' side wins
+  70% (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
 
 ### Next battle features (in rough priority order)
-- **Elites (1×2):** an elite charges when 2 units of its colour sit behind it. Any type works, and its
-  own family makes it empowered (e.g. a Knight backed by Outriders), the same idea as rule D.
-  Leadership limits how many you bring, and each hero has a signature elite.
 - **Champions (2×2):** need 4 cores. Test whether "4 of its family" is too strict (the user expects it
   to feel bad) against "any 4 of its colour".
-- **Unit families:** group types so families are well spread but not too spread (to be designed with elites).
+- **Unit families:** more types per family as units are added (keep them well spread but not too
+  spread); elites to recruit; Leadership.
 - **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
   many of them. Ideas: pierce (ignores walls), splash (hits neighbouring columns), regen, ranged
   (strikes the back row first), shields that counter.
@@ -207,8 +224,8 @@ Rules are kept separate from the view on purpose. The AI, tests and balancing si
 rules, not just numbers; a save system with 3 slots and suspend.
 
 ## 7. Milestones
-1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale and basic
-   audio (done); then elites, champions, unit special abilities, 2-ply AI, balance with the sims.
+1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale, basic audio
+   and elites (done); then champions, unit special abilities, 2-ply AI, balance with the sims.
 2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.
@@ -225,5 +242,5 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - Equipment slots: unlock by level, or all open with affinity points?
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
-- Unit families for elites and champions.
+- Unit families: is the first draft (Footmen, Riders, Old Ways) right?
 - Dungeon rules (stakes without permadeath of loved characters).

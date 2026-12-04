@@ -56,7 +56,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(30, 78), "HP %d / %d     Army %d / %d" % [RunState.hp, RunState.max_hp, RunState.army_size(), RunState.ARMY_CAP], HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	var army_text := ""
 	for uid in RunState.army:
-		army_text += "%s x%d   " % [GameData.UNITS[uid]["name"], RunState.army[uid]]
+		army_text += "%s x%d   " % [GameData.unit(uid)["name"], RunState.army[uid]]
 	draw_string(font, Vector2(30, 106), army_text, HORIZONTAL_ALIGNMENT_LEFT, 660, 16, Color(1, 1, 1, 0.7))
 	var relic_names: Array = RunState.relics.map(func(r): return GameData.RELICS[r]["name"])
 	draw_string(font, Vector2(30, 132), "Relics: " + (", ".join(relic_names) if relic_names.size() > 0 else "none"), HORIZONTAL_ALIGNMENT_LEFT, 660, 16, Color(0.8, 0.7, 1, 0.8))

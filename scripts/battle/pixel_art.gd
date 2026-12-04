@@ -132,6 +132,100 @@ const FIG := {
 		".owwwgwwwod..",
 		".ooooooooood..",
 	],
+	# Elites: 13x29, drawn at +1,+1 on a 15x31 tile (2 cells).
+	"warden": [ # armoured halberdier: great helm, crossed tabard, mail
+		"...........m.",
+		"...........m.",
+		"........ommd.",
+		".......ommmdo",
+		".......ommmd.",
+		"........oomd.",
+		"....ooo....d.",
+		"...ommmo...d.",
+		"..ommmmmo..d.",
+		"..ooooooo..d.",
+		"..ommmmmo..d.",
+		"...ommmo...d.",
+		".ooooooooo.d.",
+		"ommowwwommod.",
+		"ommwwgwwmmsd.",
+		".oowgggwoo.d.",
+		"..owwgwwo..d.",
+		"..owwgwwo..d.",
+		"..owwwwwo..d.",
+		"..ogggggo..d.",
+		"..ommmmmo..d.",
+		"..omomomo..d.",
+		"..ommmmmo..d.",
+		"...om.mo...d.",
+		"...om.mo...d.",
+		"...om.mo...d.",
+		"...om.mo...d.",
+		"..oom.moo..d.",
+		"..ooo.ooo..d.",
+	],
+	"knight": [ # plumed helm, kite shield, lance with pennon
+		".m...........",
+		".dooo........",
+		".dwwwo.g.....",
+		".dwwo.ggg....",
+		".doo...g.....",
+		".d....ooo....",
+		".d...ommmo...",
+		".d...ommmo...",
+		".d...ooooo...",
+		".d...ommmo...",
+		".d....ooo....",
+		".d.oooooooooo",
+		".d.owwwoggggo",
+		".dswwwwogwwgo",
+		".d.owwwogwwgo",
+		".d.owwwogmmgo",
+		".d.owwwogwwgo",
+		".d.ogggogwwgo",
+		".d.owwwogwwgo",
+		".d.owwwogwwgo",
+		".d.owwwwoggo.",
+		".d..owwwwoo..",
+		".d..ommmmo...",
+		".d...om.mo...",
+		".d...om.mo...",
+		".d...om.mo...",
+		".d...om.mo...",
+		".d..oom.moo..",
+		".d..ooo.ooo..",
+	],
+	"wodewose": [ # the shaggy wild man of the woods: leaf wreath, club, girdle of leaves
+		".ooo.........",
+		"odddo........",
+		"odddo..g.g...",
+		"odddo.ggggg..",
+		".odo.owwwwwo.",
+		".odo.osdsdso.",
+		".odo.ossssso.",
+		".odo.owsssow.",
+		".odo..owwwo..",
+		".odo.owwwwwo.",
+		".odswwwwowwwo",
+		".odowwowwwwwo",
+		"..d.owwwwowso",
+		"....owowwwwo.",
+		"....owwwwowo.",
+		"....owwowwwo.",
+		"....owwwwwwo.",
+		"....oggggggo.",
+		"....owwowwwo.",
+		"....owwwwowo.",
+		".....owwwwo..",
+		".....ow..wo..",
+		".....ow..wo..",
+		".....ow..wo..",
+		".....ow..wo..",
+		".....ow..wo..",
+		".....ow..wo..",
+		"....oss..sso.",
+		"....ooo..ooo.",
+	],
 }
 
 ## Banner charges, 9x10, fill only: an ink outline is added when baked. w paper, g gold, o ink.
@@ -150,6 +244,12 @@ const EMBLEM := {
 		"..ggggg..", "..gg.gg..", ".gg...gg.", ".g.....g.", "........."],
 	"militia": ["w...w...w", "w...w...w", "w...w...w", "w...w...w", ".w..w..w.",
 		"..wwwww..", "....g....", "....g....", "....g....", "....g...."],
+	"warden": [".....w...", "..wwwg...", ".wwwwgw..", ".wwwwg...", "..wwwg...",
+		".....g...", ".....g...", ".....g...", ".....g...", ".....g..."],
+	"knight": ["....g....", "...ggg...", "..wwwww..", ".wwwwwww.", ".wwwwwww.",
+		".ooooooo.", ".wwwowww.", ".wwwowww.", ".wwwwwww.", "..wwwww.."],
+	"wodewose": ["...w.w...", "..wwwww..", ".wwowoww.", "..wwwww..", ".wwowoww.",
+		"..wwwww..", "...ggg...", "....g....", "....g....", "...ggg..."],
 }
 
 const HOURGLASS := ["wwwww", ".w.w.", "..w..", ".w.w.", "wwwww"]
@@ -159,6 +259,9 @@ const CHAIN := ["www..", "w.w..", "wwwww", "..w.w", "..www"]
 const TAIL := ["xxxxxxx.xxxxxxx", "xxxxxx...xxxxxx", ".xxxxx...xxxxx.", ".xxxx.....xxxx.",
 	"..xxx.....xxx..", "..xx.......xx.."]
 const BANNER_ROWS := 47 ## row 0 is the pole, 1-46 the cloth
+## Elite banners are 2 cells tall and end in a point instead of a swallowtail.
+const POINT := [".xxxxxxxxxxxxx.", "...xxxxxxxxx...", ".....xxxxx....."]
+const ELITE_ROWS := 31 ## row 0 is the pole, 1-30 the cloth
 
 # ---------------------------------------------------------------- fonts (original 3x5 and 5x7)
 const F3 := {
@@ -278,7 +381,8 @@ static func _outside(unit: String) -> PackedByteArray:
 	return seen
 
 
-## 15x15 unit tile: ink edge, team wash, hatched background, figure in the light wash.
+## Unit tile, 15x15 (15x31 for an elite): ink edge, team wash, hatched background, figure in the
+## light wash. Elite tiles have gold studs in their corners.
 static func unit_tex(unit: String, color: int) -> Texture2D:
 	var key := "u%s%d" % [unit, color]
 	if _cache.has(key):
@@ -287,15 +391,20 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 	var wash := light(color)
 	var shade := dark(color)
 	var out := _outside(unit)
-	var img := Image.create(15, 15, false, Image.FORMAT_RGBA8)
-	for j in 15:
-		for i in 15:
-			var edge := i == 0 or j == 0 or i == 14 or j == 14
-			var bg := edge or out[(j - 1) * 13 + (i - 1)] == 1
-			var hatch := not edge and bg and i + j > 15 and (i - j + 30) % 3 == 0
-			img.set_pixel(i, j, INK if edge else (shade if hatch else team))
 	var rows: Array = FIG[unit]
-	for j in 13:
+	var th: int = rows.size() + 2
+	var elite := th > 15
+	var img := Image.create(15, th, false, Image.FORMAT_RGBA8)
+	for j in th:
+		for i in 15:
+			var edge := i == 0 or j == 0 or i == 14 or j == th - 1
+			var bg := edge or out[(j - 1) * 13 + (i - 1)] == 1
+			var hatch := not edge and bg and i + j * 15 / th > 15 and (i - j + 60) % 3 == 0
+			var c := INK if edge else (shade if hatch else team)
+			if elite and (i == 1 or i == 13) and (j == 1 or j == th - 2):
+				c = GOLD
+			img.set_pixel(i, j, c)
+	for j in th - 2:
 		for i in 13:
 			var ch: String = rows[j][i]
 			if ch != ".":
@@ -327,43 +436,50 @@ static func wall_tex(merged: bool = false) -> Texture2D:
 	return tex
 
 
-static func in_banner(i: int, j: int) -> bool:
-	if j < 1 or j > 46 or i < 0 or i > 14:
+static func in_banner(i: int, j: int, elite: bool = false) -> bool:
+	var last := ELITE_ROWS - 1 if elite else BANNER_ROWS - 1
+	if j < 1 or j > last or i < 0 or i > 14:
 		return false
-	if j <= 40:
+	var shape: Array = POINT if elite else TAIL
+	var first_cut := last - shape.size() + 1
+	if j < first_cut:
 		return true
-	return TAIL[j - 41][i] == "x"
+	return shape[j - first_cut][i] == "x"
 
 
 ## Ink outline of the banner cloth.
-static func _banner_edge(i: int, j: int) -> bool:
-	return in_banner(i, j) and not (in_banner(i - 1, j) and in_banner(i + 1, j) and in_banner(i, j - 1)
-		and in_banner(i, j + 1))
+static func _banner_edge(i: int, j: int, elite: bool = false) -> bool:
+	return in_banner(i, j, elite) and not (in_banner(i - 1, j, elite) and in_banner(i + 1, j, elite)
+		and in_banner(i, j - 1, elite) and in_banner(i, j + 1, elite))
 
 
-## 17x47 banner: the pole on row 0 (one pixel wider each side), the cloth below, offset by 1.
+## 17x47 banner (17x31 for an elite, with a point and gold pole ends): the pole on row 0 (one pixel
+## wider each side), the cloth below, offset by 1.
 ## silhouette = true gives a white version of the same shape, for hit flashes.
 ## trim = true adds a gold line inside the outline (empowered formations).
-static func banner_tex(color: int, silhouette: bool = false, trim: bool = false) -> Texture2D:
-	var key := "b%d%s%s" % [color, "S" if silhouette else "", "T" if trim else ""]
+static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
+		elite: bool = false) -> Texture2D:
+	var key := "b%d%s%s%s" % [color, "S" if silhouette else "", "T" if trim else "", "E" if elite else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var team: Color = TEAM[color]
 	var shade := dark(color)
-	var img := Image.create(17, BANNER_ROWS, false, Image.FORMAT_RGBA8)
+	var h := ELITE_ROWS if elite else BANNER_ROWS
+	var img := Image.create(17, h, false, Image.FORMAT_RGBA8)
 	for i in 17:
-		img.set_pixel(i, 0, Color.WHITE if silhouette else INK)
-	for j in range(1, BANNER_ROWS):
+		var pole := GOLD if elite and (i < 2 or i > 14) else INK
+		img.set_pixel(i, 0, Color.WHITE if silhouette else pole)
+	for j in range(1, h):
 		for i in 15:
-			if not in_banner(i, j):
+			if not in_banner(i, j, elite):
 				continue
 			var c := team
 			if silhouette:
 				c = Color.WHITE
-			elif _banner_edge(i, j):
+			elif _banner_edge(i, j, elite):
 				c = INK
-			elif trim and (_banner_edge(i - 1, j) or _banner_edge(i + 1, j) or _banner_edge(i, j - 1)
-					or _banner_edge(i, j + 1)):
+			elif trim and (_banner_edge(i - 1, j, elite) or _banner_edge(i + 1, j, elite)
+					or _banner_edge(i, j - 1, elite) or _banner_edge(i, j + 1, elite)):
 				c = GOLD
 			elif i + (j % 15) > 18 and (i - j + 60) % 3 == 0:
 				c = shade

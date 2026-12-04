@@ -90,7 +90,7 @@ is installed).
 
   **A unit's ATK stat is its formation's power, with no hidden multiplier** (the user found a "x3"
   confusing). **Numbers start small and grow with troop upgrades** (user, 2026-12-04): a Spearman hits
-  for 3, a Brute for 5, heroes have 11–13 HP. Prefer flat +1 bonuses; small percentages round away.
+  for 3, a Brute for 5, heroes have 14–16 HP. Prefer flat +1 bonuses; small percentages round away.
   The user wants unit types to matter enough that players rotate troops when a type is used up.
 - Charge times are mostly 2–3, a few 4; Archers 1 (user's rule).
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
@@ -99,6 +99,9 @@ is installed).
   the matches this sets off are that side's cascades (`BattleSide.gaps`, `settle()`).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
   reserve (keeping it locked in the wall made armies vanish into walls and stalled battles).
+- Elites (1x2): two units of the elite's colour right behind it make it charge; they join it and the
+  charging elite stays 2 rows tall. Two of its own family make it empowered. The families
+  (Footmen, Riders, Old Ways) and the three elites are a first draft the user hasn't confirmed yet.
 - Dismiss = drag a unit onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
@@ -115,8 +118,8 @@ is installed).
 **Next steps (milestones in DESIGN.md section 7):**
 1. M1 battle depth.
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
-     basic audio.
-   - Next: elites (1x2), then champions (2x2; test "4 of its family" against "any 4 of its colour"),
-     unit families, special abilities, 2-ply AI.
+     basic audio, elites (1x2) with a first draft of families.
+   - Next: champions (2x2; test "4 of its family" against "any 4 of its colour"), special
+     abilities, 2-ply AI.
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.
