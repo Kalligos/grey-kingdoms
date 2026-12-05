@@ -163,6 +163,12 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   charges like CoH, a half-power start): the quick fight (everything level 1) needs about 30 HP per
   side for 10.5 rounds (28 HP: 9.8 rounds; 16 HP: 7.1 rounds with 1.3 strikes a battle taking half a
   hero). The player heroes' side wins 60–66%.
+- **The AI that plans two actions ahead** (2026-12-05) against the old greedy one, 90 battles in each
+  seating: it wins about 75% of its battles (the player heroes' side wins 67% with equal AIs). It
+  defends, so battles between two of them run longer: 14.1 rounds at 30 HP instead of 10.1 (26 HP:
+  12.3; 24 HP: 11.8). Elite strikes take 5.4 HP from a hero instead of 8.6 and champion strikes 27.6
+  instead of 38; 12% of elites and 7% of champions are broken before they strike (6% and 0% before).
+  Hero HP for the quick fight is up to the balance pass: a human may defend less than the AI.
 
 ### Levels (draft, 2026-12-04)
 Reference: Clash of Heroes (`COH Faq.txt`, the user's copy of a DS walkthrough, for level-1 stats;
@@ -217,8 +223,8 @@ The user's screenshots of hero screens in CoH (2026-12-05):
     hero, so champions would need trimming too).
   - Bonking early happens rarely for the AI: 5–11% of elites and 3–7% of champions are broken before
     they strike. The greedy AI only aims for it when a new banner happens to line up; walls sort in
-    front of charging banners and protect them. A player who plans for it will do better; the 2-ply
-    AI should too.
+    front of charging banners and protect them. A player who plans for it will do better. (These
+    checkpoint sims used the greedy AI; the AI that plans ahead breaks about twice as many.)
 
 ### Next battle features (in rough priority order)
 - **Unit families:** more types per family as units are added (keep them well spread but not too
@@ -226,9 +232,12 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 - **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
   many of them. Ideas: pierce (ignores walls), splash (hits neighbouring columns), regen, ranged
   (strikes the back row first), shields that counter, elites that guard what stands behind them.
-- **Better AI:** 2-ply search and defensive awareness (walls in front of incoming attacks are already
-  weighted). Against a charging champion it should build walls in its path, put elites or champions
-  in front of it, and snipe its power with fast units.
+- **Better AI:** the AI now plans two actions ahead and forecasts the coming strikes (see What the sims
+  say). Still to do: abilities timed with the forecast, and plans that look at what the enemy can build
+  on its next turn. Against a charging champion it should build walls in its path, put elites or
+  champions in front of it, and snipe its power with fast units; it does some of this now.
+- **Difficulty:** the old greedy AI could be "easy", and planning from 8 first actions instead of 4
+  "hard" (about 3 points stronger, 30% slower).
 - **Spiked walls** that damage attackers.
 
 ## 2. Heroes
@@ -311,7 +320,7 @@ scripts/
   run_state.gd          autoload: run persistence + map generation + enemy generation
   main.gd               screen flow / state machine
   battle/battle_side.gd pure rules for one side (cloneable, testable)
-  battle/battle_ai.gd   greedy AI using cloned simulations
+  battle/battle_ai.gd   AI: plans two actions ahead on cloned boards, forecasts the coming strikes
   battle/battle.gd      battle view, input, animation, turn sequencing
   battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
   audio/synth.gd        sound effects and music synthesized in code
@@ -319,9 +328,10 @@ scripts/
   screens/menu_screen.gd generic choice screen (menus, rewards, events)
   screens/map_screen.gd node map view
 tests/
-  test_rules.gd         unit tests + 30 AI-vs-AI battles
+  test_rules.gd         unit tests + 16 AI-vs-AI battles
   smoke_flow.gd         drives a whole run through the real screens
   sim/run_sims.gd       AI-vs-AI balance sims per rule variant (sim/rule_variants.gd)
+  sim/greedy_ai.gd      the old one-action AI, a baseline for the sims
 ```
 Rules are kept separate from the view on purpose. The AI, tests and balancing sims all reuse
 `BattleSide` with no scene running. Auto-resolved missions will too.
@@ -333,7 +343,7 @@ rules, not just numbers; a save system with 3 slots and suspend.
 
 ## 7. Milestones
 1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale, basic audio
-   elites and champions (done); then unit special abilities, 2-ply AI, balance with the sims.
+   elites and champions, the two-action AI (done); then unit special abilities, balance with the sims.
 2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.

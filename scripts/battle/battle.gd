@@ -10,6 +10,9 @@ extends Node2D
 ## Touch controls:
 ##   Tap an idle unit to select it. If it is the back unit of its column, tap (or drag to)
 ##   another column to move it there. With a unit selected, the left button becomes "Dismiss".
+##   While dragged, a copy floats above the thumb (where it drops goes by the copy), and a dotted square
+##   shows where it will land. Dropped on the enemy's side, it is dismissed.
+##   The enemy shows each move first: the piece lifts in a frame and where it will land lights up.
 ##   Tapping while something animates finishes it at once; on your turn the tap then still counts.
 
 signal finished(won: bool, hp_left: int)
@@ -35,9 +38,12 @@ const NONE := Vector2i(-1, -1)
 const INK := PixelArt.INK
 
 ## Animation timings in ms ("Balanced"). anim_speed scales them all.
+## "aim": how long the enemy shows its next action (the piece and where it goes) before doing it.
 const T := {"select": 80, "move": 150, "land": 70, "flash": 140, "unfurl": 200, "slide": 140,
-	"think": 350, "banner": 600, "tick": 110, "windup": 100, "travel": 230, "hitstop": 60,
+	"think": 250, "aim": 320, "banner": 600, "tick": 110, "windup": 100, "travel": 230, "hitstop": 60,
 	"shake": 160, "number": 700, "drain": 360, "dissolve": 150}
+## Art pixels between the touch point and the bottom of a dragged piece, so the thumb doesn't hide it.
+const HOLD_GAP := 12
 
 ## 1 = Balanced, 2 = twice as fast. A settings slider will set this later.
 var anim_speed := 1.0
@@ -54,6 +60,8 @@ var dragging := false
 var pressing_selected := false
 var pressed_btn := -1
 var pointer := Vector2(-1, -1) ## last touch position, art pixels
+var press_pos := Vector2(-1, -1) ## where the current touch went down
+var aim := {} ## the enemy's next action while it is shown: {key, col, to (column, or -1 = dismiss), k}
 var banner := "" ## short message shown in the status line
 var banner_t := 0.0
 
@@ -236,14 +244,17 @@ func _run_ai() -> void:
 		if over or turn != ENEMY:
 			return
 		var me: BattleSide = sides[ENEMY]
-		var act := BattleAI.choose(me, sides[PLAYER])
+		var act := BattleAI.choose(me, sides[PLAYER], actions)
 		match act["type"]:
 			"move":
 				var pid: int = me.columns[act["a"]].back()["id"]
+				await _aim(act["a"], me.columns[act["a"]].size() - 1, act["b"])
 				await _after_action(me.move(act["a"], act["b"]), 1, {"move": [act["a"], act["b"], pid]})
 			"delete":
+				await _aim(act["c"], act["i"], -1)
 				await _after_action(me.delete(act["c"], act["i"]))
 			"reinforce":
+				_flash("Enemy reinforcements")
 				me.reinforce()
 				await _after_action({}, me.reinforce_cost())
 			"ability":
@@ -251,6 +262,17 @@ func _run_ai() -> void:
 			_:
 				_end_turn()
 				return
+
+
+## Shows the enemy's next action before it happens: the piece lifts in a frame, and where it will land
+## lights up (or it is marked DISMISS).
+func _aim(c: int, i: int, to: int) -> void:
+	var p: Dictionary = sides[ENEMY].columns[c][i]
+	aim = {"key": _key(ENEMY, p["id"]), "col": c, "to": to, "k": 0.0}
+	Sound.play("tap", 0.85)
+	await _anim(T["select"], func(k: float) -> void: aim["k"] = k, "out_quad")
+	await _wait(T["aim"])
+	aim = {}
 
 
 func _use_ability(who: int) -> void:
@@ -322,6 +344,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _touch(pressed: bool, pos: Vector2) -> void:
 	if pressed:
+		press_pos = pos
 		pressed_btn = _button_at(pos)
 		if pressed_btn < 0:
 			_on_press(_player_cell(pos))
@@ -407,29 +430,61 @@ func _on_press(cell: Vector2i) -> void:
 
 
 ## Dropping a dragged unit: on another of your columns it moves there (back units only); on the enemy's
-## side it is dismissed.
+## side it is dismissed. Where it drops goes by where the piece floats (above the thumb), not the thumb.
 func _on_release(cell: Vector2i, pos: Vector2) -> void:
 	var me: BattleSide = sides[PLAYER]
-	if dragging and selected != NONE and _over_enemy(pos):
+	var live := _drag_live()
+	var held := _held_point() if live else pos
+	var drop := _drop_col(held) if live else cell.x
+	if live and _over_enemy(held):
 		if me.can_delete(selected.x, selected.y):
 			var r := me.delete(selected.x, selected.y)
 			Sound.play("break", 1.3)
 			_after_action(r)
-	elif pressing_selected and _on_selected(cell):
+	elif pressing_selected and not live and _on_selected(cell):
 		_clear_selection() # a tap on the selected piece (either half of a champion) lets it go
-	elif dragging and selected != NONE and cell.x >= 0 and cell.x != selected.x:
+	elif dragging and selected != NONE and drop >= 0 and drop != selected.x:
 		if me.columns[selected.x][selected.y]["kind"] == "wall":
 			_flash("Walls can't move, only be dismissed")
 		elif not _sel_is_back():
 			_flash("Only the back unit can move")
-		elif me.can_move(selected.x, cell.x):
-			_move(selected.x, cell.x)
+		elif me.can_move(selected.x, drop):
+			_move(selected.x, drop)
 		else:
 			_flash("No room in that column")
-	elif pressing_selected and cell.x == selected.x:
+	elif pressing_selected and drop == selected.x:
 		_clear_selection()
 	dragging = false
 	pressing_selected = false
+
+
+## A selected piece is being dragged, not just tapped: a copy of it floats above the thumb.
+func _drag_live() -> bool:
+	return _my_turn() and dragging and selected != NONE and pointer.x >= 0.0 \
+		and vis.has(_selected_key()) and pointer.distance_to(press_pos) > 3.0
+
+
+## Where the dragged copy floats: above the touch point, in the column under the thumb (a champion keeps
+## the half you hold under it). Art pixels.
+func _held_rect() -> Rect2:
+	var p: Dictionary = vis[_selected_key()]["p"]
+	var half: int = selected.x - int(p.get("col", selected.x))
+	var h: float = p["height"] * CELL - 1
+	return Rect2(roundf(pointer.x - 7.0 - half * CELL), roundf(pointer.y - HOLD_GAP - h), _pw(p), h)
+
+
+## The point the dragged piece is held at: the middle of the half under the thumb.
+func _held_point() -> Vector2:
+	var r := _held_rect()
+	return Vector2(pointer.x, r.position.y + r.size.y / 2.0)
+
+
+## Your column a piece held at this point would drop on, or -1 (over the enemy's side, or off the board).
+func _drop_col(pt: Vector2) -> int:
+	var c := floori((pt.x - BX) / CELL)
+	if c < 0 or c >= BattleSide.COLS or pt.y < EF or pt.y > PF + BOARD_H + CELL:
+		return -1
+	return c
 
 
 ## Is this board cell part of the selected piece?
@@ -967,13 +1022,20 @@ func _draw() -> void:
 	_draw_board(ENEMY)
 	_draw_board(PLAYER)
 	var me: BattleSide = sides[PLAYER]
+	var live := _drag_live()
+	var held := _held_point() if live else Vector2(-1, -1)
 	if _my_turn() and _sel_is_back():
 		for c in BattleSide.COLS:
 			if me.can_move(selected.x, c):
 				_rect(BX + c * CELL, PF, 15, BOARD_H, _a(PixelArt.SELECT, 0.12))
-	if _my_turn() and dragging and selected != NONE and pointer.x >= 0.0 \
-			and _player_cell(pointer).x != selected.x: # the enemy's side is the dismiss drop zone
-		_rect(BX, EF - BOARD_H, BOARD_W, BOARD_H, _a(PixelArt.RUBRIC, 0.18 if _over_enemy(pointer) else 0.07))
+	if live: # the enemy's side is the dismiss drop zone; on a column it can move to, where it will land
+		_rect(BX, EF - BOARD_H, BOARD_W, BOARD_H, _a(PixelArt.RUBRIC, 0.18 if _over_enemy(held) else 0.07))
+		var drop := _drop_col(held)
+		if drop >= 0 and drop != selected.x and _sel_is_back() and me.can_move(selected.x, drop):
+			_draw_drop(PLAYER, selected.x, drop)
+	if not aim.is_empty() and aim["to"] >= 0:
+		_rect(BX + aim["to"] * CELL, EF - BOARD_H, 15, BOARD_H, _a(PixelArt.SELECT, 0.12 * aim["k"]))
+		_draw_drop(ENEMY, aim["col"], aim["to"], aim["k"])
 	var sk := _selected_key()
 	for v in loose:
 		if v["under"]:
@@ -992,18 +1054,22 @@ func _draw() -> void:
 	for v in loose:
 		if not v["under"]:
 			_draw_view(v, sk)
-	if dragging and pointer.x >= 0.0 and vis.has(sk):
-		if _player_cell(pointer).x != selected.x:
-			var held: int = selected.x - int(vis[sk]["p"].get("col", selected.x)) # a champion's half
-			var gx := roundf(pointer.x - 7.0 - held * CELL)
-			var gy := roundf(pointer.y - 7.0)
-			if vis[sk]["p"]["kind"] == "wall":
-				_draw_wall(vis[sk]["p"], gx, gy, 0.6, 0.0)
-			else:
-				_draw_unit(vis[sk]["p"], gx, gy, 0.6, 0.0)
-			if _over_enemy(pointer):
-				_text("DISMISS", roundf(pointer.x - PixelArt.text_width("DISMISS") / 2.0), gy - 7.0,
-					PixelArt.PAPER, {"outline": PixelArt.RUBRIC})
+	if live: # the held copy floats above the thumb
+		var r := _held_rect()
+		var hp: Dictionary = vis[sk]["p"]
+		if hp["kind"] == "wall":
+			_draw_wall(hp, r.position.x, r.position.y, 0.9, 0.0)
+		else:
+			_draw_unit(hp, r.position.x, r.position.y, 0.9, 0.0)
+		_frame(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, PixelArt.SELECT)
+		if _over_enemy(held):
+			_text("DISMISS", roundf(r.get_center().x - PixelArt.text_width("DISMISS") / 2.0),
+				r.position.y - 7.0, PixelArt.PAPER, {"outline": PixelArt.RUBRIC})
+	if not aim.is_empty() and aim["to"] < 0 and vis.has(aim["key"]):
+		var v: Dictionary = vis[aim["key"]]
+		_text("DISMISS", roundf(v["x"] + _pw(v["p"]) / 2.0 - PixelArt.text_width("DISMISS") / 2.0),
+			roundf(v["y"] + v["p"]["height"] * CELL / 2.0 - 3.0), PixelArt.PAPER,
+			{"outline": PixelArt.RUBRIC, "alpha": aim["k"]})
 	for q in parts:
 		_rect(roundf(q["x"]), roundf(q["y"]), 1, 1, _a(q["c"], minf(1.0, q["life"] / q["max"] * 2.0)))
 	for n in nums:
@@ -1044,6 +1110,11 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 	var is_sel := sel_key >= 0 and _key(v["side"], v["id"]) == sel_key
 	if is_sel:
 		y -= roundf(sel_lift)
+		if _drag_live():
+			a *= 0.4 # it waits dimmed while a copy of it is held
+	var aimed: bool = not aim.is_empty() and _key(v["side"], v["id"]) == aim["key"]
+	if aimed:
+		y -= roundf(2.0 * aim["k"])
 	var fl: float = v["flash"]
 	match p["kind"]:
 		"unit", "elite", "champion":
@@ -1052,8 +1123,37 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 			_draw_wall(p, x, y, a, fl)
 		_:
 			_draw_banner(p, x, y, a, fl, v["unfurl"], _has_link(v))
-	if is_sel:
-		_frame(x - 1, y - 1, _pw(p) + 2, p["height"] * CELL + 1, PixelArt.SELECT)
+	if is_sel or aimed:
+		_frame(x - 1, y - 1, _pw(p) + 2, p["height"] * CELL + 1,
+			_a(PixelArt.SELECT, aim["k"] if aimed else 1.0))
+
+
+## Where a piece moved from column a to column b lands, at the back of b: a dotted square with a faint
+## copy of it.
+func _draw_drop(side: int, a: int, b: int, alpha: float = 1.0) -> void:
+	var s: BattleSide = sides[side]
+	var p: Dictionary = s.columns[a].back()
+	var col := b
+	var row: int = s.heights()[b]
+	if BattleSide.is_wide(p): # where both its columns end once it is lifted
+		var lifted := s.clone()
+		lifted._lift(lifted.columns[a].back())
+		col = BattleSide.wide_target(p, a, b)
+		var h := lifted.heights()
+		row = maxi(h[col], h[col + 1])
+	var at := _slot(side, col, row, p["height"])
+	_draw_unit(p, at.x, at.y, 0.35 * alpha, 0.0)
+	_dotted(at.x - 1, at.y - 1, _pw(p) + 2, p["height"] * CELL + 1, _a(PixelArt.SELECT, alpha))
+
+
+## A frame of every other pixel.
+func _dotted(x: float, y: float, w: int, h: int, c: Color) -> void:
+	for i in range(0, w, 2):
+		_rect(x + i, y, 1, 1, c)
+		_rect(x + i, y + h - 1, 1, 1, c)
+	for j in range(2, h - 1, 2):
+		_rect(x, y + j, 1, 1, c)
+		_rect(x + w - 1, y + j, 1, 1, c)
 
 
 ## An idle unit, elite (2 cells tall) or champion (2x2).

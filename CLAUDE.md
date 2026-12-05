@@ -20,7 +20,11 @@ and README.md for how to run, test and deploy.
   A champion is one Dictionary in two columns ("width" 2, "col" = its left column) at the same rows in
   both: use `pieces()` to visit each piece once, `rows()`/`heights()` for positions (not a sum of
   heights), and `clone()` re-links the copies. Destroyed pieces become "hole" pieces until `settle()`.
-- `scripts/battle/battle_ai.gd`: greedy AI over cloned `BattleSide`s.
+- `scripts/battle/battle_ai.gd`: `BattleAI` plans two actions ahead over cloned `BattleSide`s and
+  scores each plan by what it builds plus a forecast of the coming strikes (`BattleAI.forecast`: both
+  sides' charging banners strike in turn order, with no further actions). The forecast is what makes it
+  block big charges and break elites and champions early. `tests/sim/greedy_ai.gd` keeps the old
+  one-action AI as a baseline for the sims.
 - `scripts/battle/battle.gd`: battle view, touch input, animation and turn sequencing only. Keep rules
   out of it. It keeps its own copy of each piece (`vis`, keyed by side and piece id). After every rules
   change it animates that copy toward the rules state, then snaps to it (`_play_changes`, `_sync`).
@@ -40,7 +44,9 @@ godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
 godot --headless --path . -s tests/smoke_flow.gd    # plays a full run through the UI
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
+godot --headless --path . -s tests/sim/run_sims.gd -- 90 VS,SV 30 weight=2   # BattleAI vs the greedy AI
 ```
+The sims are single-threaded: run several Godot processes at once for sweeps (the machine has many cores).
 Run both tests after changing rules or screens. Run the sims for balance changes; the game's rule is
 "D". `tests/sim/rule_variants.gd` subclasses `BattleSide` (overriding `chains`/`_make_formation`) for
 the old rules A-C.
@@ -142,7 +148,8 @@ is installed).
 **Next steps (milestones in DESIGN.md section 7):**
 1. M1 battle depth.
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
-     basic audio, elites (1x2) with a first draft of families, champions (2x2).
-   - Next: special abilities, 2-ply AI, a balance pass.
+     basic audio, elites (1x2) with a first draft of families, champions (2x2), the AI that plans two
+     actions ahead with a strike forecast.
+   - Next: special abilities, a balance pass.
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.

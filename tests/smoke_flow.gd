@@ -33,7 +33,7 @@ func _process(_d: float) -> bool:
 			cur.set_meta("counted", true); battles += 1
 		if cur.turn == 0 and not cur.busy and not cur.over:
 			var me = cur.sides[0]
-			var a: Dictionary = BattleAI.choose(me, cur.sides[1])
+			var a: Dictionary = BattleAI.choose(me, cur.sides[1], cur.actions)
 			match a["type"]:
 				"move": cur._after_action(me.move(a["a"], a["b"]))
 				"delete": cur._after_action(me.delete(a["c"], a["i"]))

@@ -3,13 +3,15 @@ extends SceneTree
 ## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points (or the
 ## third argument).
 ##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
+##     [AI settings, e.g. discount=0.97,weight=1.5]
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
 ## [key, label, rule, extra mods for both sides, variant fields, army options]
 ## Army options: "elites" / "champions" = how many of its signature elite / champion each side brings;
 ## "hero_level" (wall strength), "core_level" / "elite_level" / "champ_level" (troop stats), all 1 if missing
-## (default: as in GameData, 2 and 1).
+## (default: as in GameData, 2 and 1); "ai": which AI each side uses, "plan" (BattleAI, the game's) or
+## "greedy" (greedy_ai.gd, the one-action AI it replaced), [player heroes' side, enemy side].
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -25,6 +27,10 @@ const CONFIGS := [
 	["CHFAM", "D  champions charge only with 4 of their family", "D", {}, {"champ_family": true}],
 	["CHAMP2", "D  2 champions a side", "D", {}, {}, {"champions": 2}],
 	["CHHP2", "D  champions have toughness 2 while they wait", "D", {}, {"champ_hp": 2}],
+	# AI against AI: the player heroes' side wins about 2/3 with equal AIs, so play both seatings.
+	["VS", "D  two-action AI (player heroes' side) vs the greedy one", "D", {}, {}, {"ai": ["plan", "greedy"]}],
+	["SV", "D  greedy AI (player heroes' side) vs the two-action one", "D", {}, {}, {"ai": ["greedy", "plan"]}],
+	["GG", "D  greedy AI on both sides", "D", {}, {}, {"ai": ["greedy", "greedy"]}],
 	# Level checkpoints (campaign draft: elites join when cores are level 2-3, champions at 3-4). Pass
 	# the hero HP to test as the third argument.
 	["L1", "hero level 1: cores 1, no elites or champions", "D", {}, {},
@@ -46,16 +52,27 @@ const CAP := 300
 const HP := 30
 
 var Side: GDScript
+var Greedy: GDScript
 var hp := HP
 
 
 func _init() -> void:
 	Side = load(get_script().resource_path.get_base_dir() + "/rule_variants.gd")
+	Greedy = load(get_script().resource_path.get_base_dir() + "/greedy_ai.gd")
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 else 9
 	var only: String = args[1] if args.size() > 1 else ""
 	hp = int(args[2]) if args.size() > 2 else HP
-	print("%d battles per rule, %d HP per side" % [n, hp])
+	if args.size() > 3: # BattleAI settings, e.g. discount=0.97,weight=1.5,beam=6,lethal=60
+		for kv in args[3].split(","):
+			var p := kv.split("=")
+			match p[0]:
+				"beam": BattleAI.beam = int(p[1])
+				"weight": BattleAI.forecast_weight = float(p[1])
+				"discount": BattleAI.discount = float(p[1])
+				"lethal": BattleAI.lethal = float(p[1])
+	print("%d battles per rule, %d HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f" % [
+		n, hp, BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount, BattleAI.lethal])
 	for cfg in CONFIGS:
 		if only != "" and not only.split(",").has(cfg[0]):
 			continue
@@ -78,6 +95,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	rng.seed = seed_value
 	seed(seed_value)
 	var opts: Dictionary = cfg[5] if cfg.size() > 5 else {}
+	var ais: Array = opts.get("ai", ["plan", "plan"])
 	var h: Dictionary = GameData.HEROES.values()[seed_value % 3]
 	var army: Array = []
 	for uid in h["army"]:
@@ -139,7 +157,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		var ended := false
 		while actions > 0 and not ended and guard < 40:
 			guard += 1
-			var a: Dictionary = BattleAI.choose(me, foe)
+			var a: Dictionary = Greedy.choose(me, foe) if ais[turn] == "greedy" else BattleAI.choose(me, foe, actions)
 			match a["type"]:
 				"move":
 					actions -= 1

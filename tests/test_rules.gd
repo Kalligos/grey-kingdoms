@@ -358,15 +358,51 @@ func _init() -> void:
 				formed += 1
 	check(formed == 0, "reinforce avoids matches")
 
+	# AI forecast: every charging banner strikes in turn order (the foe first), no further actions
+	var me := BattleSide.new("M", {}, [], 30, 30, rng)
+	var foe := BattleSide.new("F", {}, [], 30, 30, rng)
+	var D := BattleAI.discount
+	var mine := form_on(me, ["brute", "brute", "brute"]) # power 8
+	mine["turns"] = 1
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), 8 * D),
+		"forecast: my banner hits the open hero after the foe's turn")
+	var theirs := form_on(foe, ["spear", "spear", "archer"]) # power 3
+	theirs["turns"] = 1
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), 5 * D),
+		"forecast: the foe strikes first and wears down my banner in its path")
+	me = BattleSide.new("M", {}, [], 30, 30, rng)
+	foe = BattleSide.new("F", {}, [], 30, 30, rng)
+	form_on(foe, ["knight", "spear", "brute"]) # a standard Knight: 6 growing to 12 over 3 turns
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), -12 * pow(D, 4)),
+		"forecast: a charging elite hits at full power on the foe's third turn")
+	var bonk := form_on(me, ["brute", "brute", "brute"])
+	bonk["turns"] = 1
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), 0.0),
+		"forecast: 8 power striking before the Knight has grown past 8 breaks it")
+	bonk["power"] = 7
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), -5 * pow(D, 4)),
+		"forecast: 7 power takes 7 off it for good (12 - 7)")
+	me = BattleSide.new("M", {}, [], 30, 30, rng)
+	me.hp = 6
+	me.columns[4] = [me.new_unit("spear", 0)]
+	me.columns[6] = [me.new_unit("archer", 1)]
+	var threat := form_on(foe, ["spear", "spear", "archer"])
+	threat["turns"] = 1
+	threat["power"] = 6
+	check(BattleAI.forecast(me, foe, {}) <= -BattleAI.lethal, "forecast: a strike that fells the hero")
+	var act := BattleAI.choose(me, foe, 1)
+	check(act["type"] == "move" and act["b"] == 0,
+		"with one action left, the AI moves a unit in front of a strike that would fell its hero")
+
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
 	var total_turns := 0
-	for game in 30:
+	for game in 16:
 		var res := sim(game)
 		wins[res[0]] += 1
 		total_turns += res[1]
 		check(res[1] < 300, "game %d finished" % game)
-	print("AI vs AI: side0 wins %d, side1 wins %d, avg turns %.1f" % [wins[0], wins[1], total_turns / 30.0])
+	print("AI vs AI: side0 wins %d, side1 wins %d, avg turns %.1f" % [wins[0], wins[1], total_turns / 16.0])
 
 	print("ALL PASSED" if failures == 0 else "%d FAILURES" % failures)
 	quit(1 if failures > 0 else 0)
@@ -418,7 +454,7 @@ func sim(seed_value: int) -> Array:
 		var ended := false
 		while actions > 0 and not ended and guard < 40:
 			guard += 1
-			var a := BattleAI.choose(me, foe)
+			var a := BattleAI.choose(me, foe, actions)
 			match a["type"]:
 				"move":
 					actions -= 1

@@ -13,8 +13,11 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 
 ## How to play
 - **Tap** one of your units to select it.
-- If it's the back unit of its column, **tap another column** (or **drag** it there) to move it.
+- If it's the back unit of its column, **tap another column** (or **drag** it there) to move it. While
+  you drag, the unit floats just above your thumb and a dotted square shows where it will land.
 - **Drag** any unit or wall onto the enemy's side to **dismiss** it (or select it and press **Dismiss**).
+- On its turn the enemy shows each move first: the piece it picks lifts in a frame, and where it will
+  land lights up.
 - Your remaining actions are the gold pips under **End turn**.
 - **3 same colour vertically** → a charging attack. It strikes when its timer (T) reaches 0.
   It fights as the type most of its units share: 3 of a type are empowered (gold trim), 2 of a type
@@ -38,7 +41,7 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 ## Tests
 ```
 godot --headless --path . --import
-godot --headless --path . -s tests/test_rules.gd   # rules + 30 AI-vs-AI battles
+godot --headless --path . -s tests/test_rules.gd   # rules + 16 AI-vs-AI battles
 godot --headless --path . -s tests/smoke_flow.gd   # plays a whole run through the UI
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D 13   # balance sims (battles per rule, rules, hero HP)
 ```
