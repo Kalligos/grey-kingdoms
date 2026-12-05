@@ -415,7 +415,8 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 ## 4. Side content
 - **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.
   Its map never joins two places of the same kind by a road, and no path has more than 2 battles in
-  a row (the user asked for fewer repeats, 2026-12-05).- **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
+  a row (the user asked for fewer repeats, 2026-12-05).
+- **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
   home. No permadeath for loved characters (to be discussed).
 
 ## 5. Saves, platform, legal
