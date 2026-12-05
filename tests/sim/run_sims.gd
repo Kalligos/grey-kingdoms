@@ -13,7 +13,8 @@ extends SceneTree
 ## "hero_level" (wall strength), "core_level" / "elite_level" / "champ_level" (troop stats), all 1 if missing
 ## (default: as in GameData, 2 and 1); "ai": which AI each side uses, "plan" (BattleAI, the game's) or
 ## "greedy" (greedy_ai.gd, the one-action AI it replaced), [player heroes' side, enemy side]; "hero_mods":
-## {hero id: mods} replaces that hero's passive.
+## {hero id: mods} replaces that hero's passive; "hero_army" ({hero id: army}) and "hero_ability" ({hero id:
+## ability}) replace its army and ability.
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -54,7 +55,7 @@ const CONFIGS := [
 		{"hero_level": 5, "core_level": 3, "elite_level": 2, "champ_level": 1}],
 	["L10E", "hero level 10, elites at 2/3 ATK", "D", {}, {"elite_scale": 0.67},
 		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4}],
-	# Ilsa's passive (now walls +1). Run with hero=ilsa; at level 1, walls +50% builds the same walls as +1.
+	# Ilsa's passive (walls +1 until 2026-12-05). Run with hero=ilsa; at level 1, walls +50% built the same walls.
 	["IL0", "Ilsa: no passive", "D", {}, {}, {"hero_mods": {"ilsa": {}}}],
 	["IL100", "Ilsa: walls +100%", "D", {}, {}, {"hero_mods": {"ilsa": {"wall_share": 1.0}}}],
 	["ILM3", "Ilsa: walls +50%, merge up to triple", "D", {}, {},
@@ -72,6 +73,28 @@ const CONFIGS := [
 	["L10ILM3", "hero level 10, Ilsa: walls +50%, merge up to triple", "D", {}, {},
 		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
 		"hero_mods": {"ilsa": {"wall_share": 0.5, "wall_merge": 1}}}],
+	# Walls that hit back (wall_thorns) and a weaker Vesk (2026-12-05). Run with hero=ilsa / hero=vesk.
+	["ILT50", "Ilsa: walls hit back for 50% of what they take", "D", {}, {},
+		{"hero_mods": {"ilsa": {"wall_thorns": 0.5}}}],
+	["ILT100", "Ilsa: walls hit back for 100% of what they take", "D", {}, {},
+		{"hero_mods": {"ilsa": {"wall_thorns": 1.0}}}],
+	["ILT50W50", "Ilsa: walls +50% that hit back for 50%", "D", {}, {},
+		{"hero_mods": {"ilsa": {"wall_share": 0.5, "wall_thorns": 0.5}}}],
+	["VESK15", "Vesk: +15% power", "D", {}, {},
+		{"hero_mods": {"vesk": {"power_bonus": 0.15}}}],
+	["L10ILT50", "hero level 10, Ilsa: walls hit back for 50%", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
+		"hero_mods": {"ilsa": {"wall_thorns": 0.5}}}],
+	["L10ILT100", "hero level 10, Ilsa: walls hit back for 100%", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
+		"hero_mods": {"ilsa": {"wall_thorns": 1.0}}}],
+	# Oro (2026-12-05): what each part of his kit is worth. Run with hero=oro.
+	["OR0", "Oro: no passive", "D", {}, {}, {"hero_mods": {"oro": {}}}],
+	["ORMET", "Oro: +1 meter per strike only", "D", {}, {}, {"hero_mods": {"oro": {"meter_gain": 1}}}],
+	["ORFREE", "Oro: free reinforce only", "D", {}, {}, {"hero_mods": {"oro": {"free_reinforce": 1}}}],
+	["ORARCH6", "Oro: 6 Archers and 9 Mystics (instead of 9 and 6)", "D", {}, {},
+		{"hero_army": {"oro": {"archer": 6, "mystic": 9, "rider": 6, "knight": 2, "destrier": 1}}}],
+	["ORRALLY", "Oro: Rally instead of Turning Tide", "D", {}, {}, {"hero_ability": {"oro": "rally"}}],
 ]
 const CAP := 300
 const HP := 30
@@ -129,9 +152,11 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	var ais: Array = opts.get("ai", ["plan", "plan"])
 	var hkey: String = GameData.HEROES.keys()[seed_value % 3]
 	var h: Dictionary = GameData.HEROES[hkey]
+	var harmy: Dictionary = (opts.get("hero_army", {}) as Dictionary).get(hkey, h["army"])
+	var hability: String = (opts.get("hero_ability", {}) as Dictionary).get(hkey, h["ability"])
 	var army: Array = []
-	for uid in h["army"]:
-		var n: int = h["army"][uid]
+	for uid in harmy:
+		var n: int = harmy[uid]
 		if GameData.is_champion(uid):
 			n = opts.get("champions", n)
 		if GameData.is_elite(uid):
@@ -150,7 +175,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e["mods"].duplicate()
 	emods.merge(cfg[3])
-	var sides := [Side.new("P", hmods, army, hp, hp, rng, h["ability"]),
+	var sides := [Side.new("P", hmods, army, hp, hp, rng, hability),
 		Side.new("E", emods, earmy, hp, hp, rng, e["ability"])]
 	for s in sides:
 		s.rule = cfg[2]
@@ -179,10 +204,12 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		st["combos"] += cascades
 		st["settle"] += cascades
 		for rd in ready:
+			if foe.hp <= 0 or me.hp <= 0:
+				break
 			cascades += _strike(me, foe, rd, st)
 		_scan(sides, seen, st, made)
-		if foe.hp <= 0:
-			_finish(st, turn, t, sides, h["name"])
+		if foe.hp <= 0 or me.hp <= 0: # a striker can fall to walls that hit back
+			_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h["name"])
 			return
 		var actions: int = me.actions_per_turn() + cascades
 		var guard := 0
@@ -208,12 +235,14 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					var res: Dictionary = me.use_ability(foe)
 					actions += int(res.get("actions", 0))
 					for rd in res.get("ready", []):
+						if foe.hp <= 0 or me.hp <= 0:
+							break
 						actions += _strike(me, foe, rd, st)
 				_:
 					ended = true
 			_scan(sides, seen, st, made)
-			if foe.hp <= 0:
-				_finish(st, turn, t, sides, h["name"])
+			if foe.hp <= 0 or me.hp <= 0:
+				_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h["name"])
 				return
 		if made[turn] == 0:
 			st["dead"] += 1

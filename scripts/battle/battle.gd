@@ -225,7 +225,7 @@ func _do_strikes(who: int, ready: Array) -> int:
 	var foe: BattleSide = sides[1 - who]
 	var bonus := 0
 	for rd in ready:
-		if foe.hp <= 0:
+		if foe.hp <= 0 or sides[who].hp <= 0: # walls that hit back can fell the striker
 			break
 		var res: Dictionary = sides[who].strike(rd[0], rd[1], foe)
 		if res.is_empty():
@@ -1017,6 +1017,12 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		await _wait(T["hitstop"] * 2)
 	for sd in res.get("sides", []):
 		await _play_side(who, sd, f["p"]["color"])
+	if int(res.get("thorns", 0)) > 0: # the walls it struck hit back at its hero (Ilsa's passive)
+		_flash("The walls strike back!")
+		_number(f["x"] + fw / 2.0, 210.0 if up else 22.0, "-%d" % int(res["thorns"]), true)
+		Sound.play("hit", 0.8)
+		_shake(T["shake"] * 0.5, 1.0)
+		await _wait(T["hitstop"] * 2)
 	_drain(who)
 	var fl0: float = f["flash"]
 	var fade_fn := func(k: float) -> void:

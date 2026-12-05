@@ -122,6 +122,9 @@ is installed).
 - Elites and champions start charging at 50% of their power and grow evenly to full by the time they
   strike, so bonking them early pays (user, 2026-12-04; `BattleSide._start_ramp`, `ramp_at`). Their
   power is also their toughness while charging, as for every banner.
+- Any idle piece that is hit is destroyed (an idle champion too): its toughness is only what it takes
+  from the attacking banner (user, 2026-12-05; `BattleSide._charge`, `is_idle`). Walls and charging
+  banners only lose what a weaker hit deals.
 - Clash of Heroes is the balance reference. Its listed attack is the damage the formation does (no x3,
   user). Elites unlock there when cores are about level 2–3 and champions at 3–4, and champions always
   hit very hard (user). Level-1 stats of every CoH unit are in the user's `COH Faq.txt` (untracked; never
@@ -145,10 +148,12 @@ is installed).
 - Champions (2x2, first draft, not yet confirmed by the user): 2 units of its colour right behind each
   half (any 4 of its colour) make it charge down both columns with one pool of power; 4 of its family
   make it empowered. The sims showed "only 4 of its family" charges about 4x less often (the user
-  expected it to feel bad). Walls sort in front of a champion when both its columns have room (user,
-  2026-12-05; `BattleSide._sort_board`), and walls merge wherever two stand together; charging banners
-  stay behind an idle champion (a 3-row gap otherwise; ask the user). Reinforce puts it as far forward
-  as it fits.
+  expected it to feel bad). Sorting is walls > charging banners > idle pieces, champions included (user,
+  2026-12-05): walls sort in front of a champion, and charging banners in front of an idle one, when both
+  its columns have room (`BattleSide._sort_board`, `_pass_wide`; the other column keeps empty rows in
+  front of it). Walls merge wherever two stand together. Reinforce puts it as far forward as it fits.
+- Hero passives (user, 2026-12-05, after the sims): Ilsa's walls hit the striking hero back for 50% of
+  the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%.
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,

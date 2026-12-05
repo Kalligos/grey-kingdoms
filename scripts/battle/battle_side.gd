@@ -527,16 +527,34 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
+	# The enemy hero's "wall_thorns" (Ilsa's passive): its walls strike back at this hero for that share
+	# of the damage they took, unless this strike felled that hero.
+	var thorns := 0
+	var tshare := float(enemy.mod("wall_thorns", 0.0))
+	if tshare > 0.0 and enemy.hp > 0:
+		var soaked := 0
+		for h in main["hits"]:
+			if h["wall"]:
+				soaked += int(h["dmg"])
+		for sd in sides:
+			for h in sd["hits"]:
+				if h["wall"]:
+					soaked += int(h["dmg"])
+		thorns = int(soaked * tshare)
+		hp = maxi(0, hp - thorns)
 	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
 	return {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
-		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg,
+		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg, "thorns": thorns,
 		"color": f["color"], "skill": skill, "events": own_r["events"], "bonus": own_r["bonus"]}
 
 
 ## One charge down these columns of the enemy's board: each piece it meets, nearest first, takes damage
-## at hit_rate per point of power, so breaking it costs its toughness / rate (rounded up) and a weaker
-## hit deals power x rate (rounded down). Returns {left (power that reaches the hero), dealt, kills, hits}.
+## at hit_rate per point of power, so breaking it costs its toughness / rate (rounded up). An idle piece
+## (unit, elite or champion) that is hit always falls, even by a weaker hit: its toughness is only what
+## it takes off the charge (the user's rule, 2026-12-05). A wall or a charging banner only loses what a
+## weaker hit deals, power x rate (rounded down). "wall": the piece was a wall (for "wall_thorns").
+## Returns {left (power that reaches the hero), dealt, kills, hits}.
 func _charge(cols: Array, power: int, skill: String, enemy: BattleSide) -> Dictionary:
 	var dealt := 0
 	var kills := 0
@@ -552,15 +570,22 @@ func _charge(cols: Array, power: int, skill: String, enemy: BattleSide) -> Dicti
 		first = false
 		var tough := toughness(t)
 		var cost := ceili(tough / rate)
+		var wall: bool = t["kind"] == "wall"
 		if power >= cost:
 			power -= cost
 			dealt += tough
 			kills += 1
-			hits.append({"id": t["id"], "dmg": tough, "cost": cost, "kill": true})
+			hits.append({"id": t["id"], "dmg": tough, "cost": cost, "kill": true, "wall": wall})
 			enemy.knock_out(e[0], t)
+		elif is_idle(t):
+			dealt += mini(tough, floori(power * rate))
+			kills += 1
+			hits.append({"id": t["id"], "dmg": tough, "cost": power, "kill": true, "wall": false})
+			enemy.knock_out(e[0], t)
+			power = 0
 		else:
 			var dmg := floori(power * rate)
-			hits.append({"id": t["id"], "dmg": dmg, "cost": power, "kill": false})
+			hits.append({"id": t["id"], "dmg": dmg, "cost": power, "kill": false, "wall": wall})
 			if dmg > 0:
 				damage(t, dmg)
 				dealt += dmg
@@ -812,35 +837,39 @@ func _merge_walls(c: int) -> void:
 		col.remove_at(i + 1)
 
 
-## Sorts every column (_sort_column), then lets walls pass champions: the walls right behind a champion,
-## in either of its columns, move in front of it if the board still fits (the user's rule, 2026-12-05).
-## A champion stands at the same rows in both its columns, so the column with more walls sets where it
-## stands and the other keeps empty rows in front of it; if that would push a column past ROWS, it all
-## stays put (and the walls behind it merge there). Charging banners don't pass an idle champion.
+## Sorts every column (_sort_column), then lets pieces pass champions in the same order, walls ->
+## charging banners -> idle pieces (the user's rule, 2026-12-05): the walls right behind a champion, and
+## the charging banners too if it is idle, move in front of it in either of its columns if the board
+## still fits. A champion stands at the same rows in both its columns, so the column with more in front
+## sets where it stands and the other keeps empty rows in front of it; if that would push a column past
+## ROWS, it all stays put (and walls behind it merge there).
 func _sort_board() -> void:
 	for c in COLS:
 		_sort_column(c)
 	for guard in 8: # each pass moves one champion; there are rarely more than two
 		var moved := false
 		for e in pieces():
-			if is_wide(e[1]) and _walls_pass(e[1]):
+			if is_wide(e[1]) and _pass_wide(e[1]):
 				moved = true
 				break
 		if not moved:
 			return
 
 
-## Moves the walls right behind wide piece w in front of it, in both its columns, if the board still
-## fits. Returns whether anything moved.
-func _walls_pass(w: Dictionary) -> bool:
+## Moves the pieces that rank before wide piece w and stand right behind it (walls; charging banners
+## too if w is idle) in front of it, in both its columns, if the board still fits. Returns whether
+## anything moved.
+func _pass_wide(w: Dictionary) -> bool:
 	var saved: Array = []
 	var any := false
+	var idle := is_idle(w)
 	for k in [int(w["col"]), int(w["col"]) + 1]:
 		var col: Array = columns[k]
 		saved.append(col.duplicate())
 		var i := _index_of(col, w["id"])
 		var j := i + 1
-		while j < col.size() and col[j]["kind"] == "wall":
+		while j < col.size() and not is_wide(col[j]) and (col[j]["kind"] == "wall"
+				or (idle and col[j]["kind"] == "formation")):
 			j += 1
 		if j == i + 1:
 			continue

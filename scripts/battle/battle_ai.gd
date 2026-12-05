@@ -113,9 +113,9 @@ static func _built(r: Dictionary, s: BattleSide) -> float:
 ## pieces in its path as they stand by then (charging elites and champions grow, see
 ## BattleSide.ramp_at). Returns the damage to the foe's hero minus the damage to ours, each side-turn
 ## further ahead discounted, plus or minus "lethal" if a hero falls. Skills count (BattleSide.hit_rate,
-## Pursuit), except Two heads' side strikes and Regrowth. Gaps closing and the matches they set
-## off are left out. ctx caches what only depends on the foe's board, which is the same for every plan
-## (pass a new Dictionary for each foe board).
+## Pursuit), except Two heads' side strikes and Regrowth; so do walls that hit back (wall_thorns). Gaps
+## closing and the matches they set off are left out. ctx caches what only depends on the foe's board,
+## which is the same for every plan (pass a new Dictionary for each foe board).
 static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
 	var sides := [foe, me] # the foe strikes first
 	if not ctx.has("foe_charging"):
@@ -154,6 +154,7 @@ static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
 			var j := 1 - k
 			var skill: String = p.get("skill", "")
 			var first := true
+			var soaked := 0 # damage walls took, for walls that hit back ("wall_thorns")
 			for e in _path(sides[j], c[0], paths[j]):
 				if power <= 0:
 					break
@@ -171,17 +172,30 @@ static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
 				if power >= cost:
 					power -= cost
 					gone[j][q["id"]] = true
+					if q["kind"] == "wall":
+						soaked += tough
+				elif BattleSide.is_idle(q): # an idle piece that is hit always falls
+					gone[j][q["id"]] = true
+					power = 0
 				else:
 					hurt[j][q["id"]] = int(hurt[j].get(q["id"], 0)) + floori(power * rate)
+					if q["kind"] == "wall":
+						soaked += floori(power * rate)
 					power = 0
 			if power > 0 and skill == "pursuit":
 				power += int(power * GameData.PURSUIT)
+			var sign := 1.0 if k == 1 else -1.0
 			if power > 0:
 				hp[j] -= power # a strike that fells the hero still counts in full, so soaking part of it pays
-				var sign := 1.0 if k == 1 else -1.0
 				value += sign * w * power
 				if hp[j] <= 0:
 					return value + sign * lethal
+			var thorns := int(soaked * float(sides[j].mod("wall_thorns", 0.0)))
+			if thorns > 0: # the struck walls hit back at the striker's hero
+				hp[k] -= thorns
+				value -= sign * w * thorns
+				if hp[k] <= 0:
+					return value - sign * lethal
 		w *= discount
 	return value
 

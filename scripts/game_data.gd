@@ -192,7 +192,8 @@ const ABILITIES := {
 
 ## Mods are summed from hero + relics. Known keys:
 ## wall_hp, wall_share (fraction added to wall strength), wall_merge (walls merge up to 2 + this x a
-## single wall), power_bonus (fraction), power_plus (flat, added to every formation),
+## single wall), wall_thorns (walls hit the striking hero for this share of the damage they
+## take), power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
 ## free_reinforce, meter_gain, heal_after
 ## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)
@@ -202,10 +203,11 @@ const ABILITIES := {
 const HEROES := {
 	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 32,
 		"army": {"man_at_arms": 6, "shield": 9, "archer": 6, "warden": 2, "castellan": 1},
-		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
+		"mods": {"wall_thorns": 0.5}, "passive_desc": "Walls hit back for half the damage they take.",
+		"ability": "rally"},
 	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 28,
 		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2, "ettin": 1},
-		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
+		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firebrand"},
 	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 30,
 		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2, "destrier": 1},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",

@@ -75,11 +75,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   requiring 4 of its family is far too strict, see below).
   - It stands at the same rows in both its columns: if one column is shorter, the row in front of it
     in that column stays empty.
-  - Walls sort in front of it (the user, 2026-12-05) when both its columns have room: it moves back
-    to stand behind the walls of the column with more of them, and the other column keeps empty rows
-    in front of it. With no room, the walls stay behind it (and still merge there). Charging banners
-    stay behind an idle champion, since one is 3 rows tall and would leave a 3-row gap in its other
-    column (open: see 8).
+  - Sorting is walls, then charging banners, then idle pieces, champions included (the user,
+    2026-12-05). So walls sort in front of it, and charging banners in front of it while it is idle,
+    when both its columns have room: it moves back to stand behind the column with more in front of
+    it, and the other column keeps empty rows in front of it (3 for a charging banner). With no room,
+    they stay behind it (and walls still merge there).
   - Drag it by either half: the half you hold lands on the column you drop it on. It needs 2 free
     rows in both columns. Reinforce puts it as far forward as it fits, so there is room behind it.
   - **Castellan** (Footmen): ATK 50, charge 5, toughness 12. Crowned great helm, tower shield, sword.
@@ -140,8 +140,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
-- **Sorting:** walls, then formations, then idle units, front to back. A champion lets only walls past
-  (see Champions).
+- **Sorting:** walls, then charging banners, then idle pieces, front to back. A champion moves back
+  for them only when both its columns have room (see Champions).
 - **Bonus actions:**
   - *Combo:* every match beyond the first from one move is +1 action.
   - *Cascade:* every match set off by a gap or a slide is +1 action. That covers matches after a
@@ -150,8 +150,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     side that was hit hard can start its turn with extra actions.
 - **Strike:** when the timer hits 0, the formation charges down its column. Each enemy piece absorbs
   power equal to its toughness (HP, or the remaining power of an enemy formation). Leftover power
-  hits the hero (a champion strikes both its columns). Skills change what a piece costs (see Unit
-  skills): x2 against a piece of toughness 5 costs 3 power. Units always return to the reserve, so armies
+  hits the hero (a champion strikes both its columns). An idle piece that is hit always falls,
+  whatever its toughness (user, 2026-12-05): its toughness only takes that much power from the
+  charge, so Archers (2) fell an idle Castellan (12) and their charge stops there. A wall or a
+  charging banner that is stronger than what is left only loses that much. Skills change what a
+  piece costs (see Unit skills): x2 against a piece of toughness 5 costs 3 power. Units always return to the reserve, so armies
   grind down but don't vanish. The pieces it breaks leave a gap that stays open until the struck
   side's turn (see Cascade).
 - **Meter:** the damage dealt, plus unit and relic bonuses.
@@ -198,6 +201,19 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   Walls are a weak lever: the best wall passive is worth about 6 points and makes her battles longer
   (16-17 rounds, against 12.6 for all heroes), while +25% power is worth 23 points and shortens them.
   So Vesk's passive is what makes him strong, and Ilsa's walls-only kit is what holds her back.
+- **Idle pieces always fall; walls that hit back; Vesk at +15%** (2026-12-05; 270 battles per
+  variant for one hero, about ±5 points; 351 for all three heroes).
+  - With the idle rule, battles take about 13.4 rounds (12.5–14.3 between seed sets; 12.6 before)
+    and the player-hero side wins 69%. Per hero: Ilsa 59% (level 10: 61%), Vesk 69%, Oro about 80%.
+  - Walls that hit the striking hero back for a share of the damage they soak (`wall_thorns`, now
+    Ilsa's passive at 50%): 50% lifts Ilsa to 68% (level 10: 75%), 100% to 75% (83%).
+    Walls +50% on top of 50% thorns adds nothing (68%). Thorns also shorten her long battles: 18.3
+    rounds become 16.0 at 50% and 14.0 at 100% (level 10: 23.6 become 16.5 and 13.1). So 50% thorns
+    puts her level with Vesk.
+  - Vesk at +15% power instead of +25%: 53% instead of 69%, so 10% power is worth about 16 points.
+    About +20% would bring him to Ilsa's 60%.
+  - The user chose walls that hit back for 50% for Ilsa and +20% for Vesk. In these runs a striker
+    felled by walls hitting back played on (fixed since), so the thorns numbers are a little low.
 - **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
@@ -337,8 +353,8 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 
 | Hero | Army | Passive | Ability | Doctrine idea |
 |---|---|---|---|---|
-| Marshal Ilsa | Man-at-arms/Shield/Archer | Walls +1 HP | Rally: +2 actions | Walls counter-attack for 1 |
-| Vesk the Burned | Brute/Spear/Archer | +25% power | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
+| Marshal Ilsa | Man-at-arms/Shield/Archer | Walls hit back for 50% of what they take (walls +1 HP until 2026-12-05) | Rally: +2 actions | Walls that hit back harder |
+| Vesk the Burned | Brute/Spear/Archer | +20% power (+25% until 2026-12-05) | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
 | Oro Stillwater | Archer/Mystic/Rider | Free reinforce, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
@@ -432,13 +448,13 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
 - Unit skills: is the first draft right (including the Man-at-arms and its Poleaxe)? Is the Brute too
-  strong? Hero abilities, passives and relics still use flat numbers (Firebrand 2, Bulwark +2, Walls
-  +1, Whetstone +1): M3 should make them follow the "works at every level" rule too.
+  strong? Hero abilities and relics still use flat numbers (Firebrand 2, Bulwark +2, Whetstone +1,
+  the Pale Abbess's walls +1): M3 should make them follow the "works at every level" rule too.
 - Fusion: double the front banner (now) or add the new banner's power?
-- Champions: should charging banners also sort in front of an idle champion (leaving empty rows in
-  its other column), as walls do now?
-- Pixel density: stay at 13 px figures (5x), or redraw at 17 px (4x) or 25 px (3x)? (Examples
-  rendered 2026-12-05.)
+- Pixel density: stay at 13 px figures (5x), or redraw at 17 px (4x) or 25 px (3x)? The user likes
+  at least 17 px and wants more units drawn at 17 and 25 px (2026-12-05; 37 px was also rendered).
+- Oro wins about 80% against the campaign enemies, more than Ilsa and Vesk (about 60–70%): sims of
+  his kit are next.
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).

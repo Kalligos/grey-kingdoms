@@ -22,11 +22,14 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 - **3 same colour vertically** → a charging attack. It strikes when its timer (T) reaches 0.
   It fights as the type most of its units share: 3 of a type are empowered (gold trim), 2 of a type
   fight as that type, and 3 different types fight as militia.
+- A charge loses power for every enemy piece in its path, as much as the piece's toughness; what is
+  left hits the hero. Any idle piece it reaches falls, even a strong one (it just stops the charge).
 - Banners of the same colour with the same timer strike together as a **linked charge** (gold chain
   icon) and hit harder.
 - **3+ same colour horizontally** → walls.
-- Walls right behind walls merge into a stronger wall (up to double). Walls also move in front of a
-  champion when both its columns have room.
+- Walls right behind walls merge into a stronger wall (up to double).
+- Each column sorts walls first, then charging banners, then idle pieces. A champion moves back for
+  them only when both its columns have room.
 - Build a new banner right behind a charging banner of the same colour and they **fuse**: the front
   banner keeps its timer and doubles its power (a gold band). An elite fuses into an elite, and a
   champion into a champion standing in the same two columns.

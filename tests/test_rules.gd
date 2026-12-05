@@ -167,14 +167,24 @@ func _init() -> void:
 	check(s.columns[5].is_empty() and s.columns[6].is_empty() and s.reserve == ["castellan"],
 		"dismissing it clears both columns")
 
-	# Only walls sort past a champion, and only if both its columns have room
+	# Walls, then charging banners, then idle pieces: both sort past an idle champion if both its
+	# columns have room
 	s = BattleSide.new("C", {}, [], 10, 10, rng)
 	s._drop(s.new_unit("ettin", 1), 0)
 	for k in 3:
 		s.columns[0].append(s.new_unit("spear", 0))
 	r = s.resolve()
-	check(r["formations"] == 1 and s.columns[0][0]["kind"] == "champion" and s.heights()[0] == 5,
-		"a formation behind it stays behind it")
+	check(r["formations"] == 1 and s.columns[0][0]["kind"] == "formation" and s.columns[0][1]["kind"] == "champion"
+		and s.rows()[0][1] == 3 and s.rows()[1][0] == 3 and s.heights()[1] == 5,
+		"a charging banner behind it moves in front of it (empty rows in front of it in its other column)")
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	s._drop(s.new_unit("ettin", 1), 0)
+	for k in 3:
+		s.columns[0].append(s.new_unit("spear", 0))
+	s.columns[1].append_array([s.new_unit("spear", 2), s.new_unit("spear", 0)])
+	r = s.resolve()
+	check(r["formations"] == 1 and s.columns[0][0]["kind"] == "champion" and s.columns[0][1]["kind"] == "formation",
+		"no room behind it in its other column: the charging banner stays behind it")
 	s = BattleSide.new("C", {}, [], 10, 10, rng)
 	s._drop(s.new_unit("ettin", 1), 0)
 	s.columns[0].append_array([s._make_wall(s.new_unit("spear", 0)), s._make_wall(s.new_unit("spear", 0))])
@@ -448,6 +458,29 @@ func _init() -> void:
 	check(sr["sides"].size() == 2 and sr["hero_main"] == 40 and sr["hero_dmg"] == 40 + 8 + 10
 		and kd.columns[1][0]["kind"] == "hole", "Two heads: 10 down each side column (a wall soaks 2)")
 
+	# An idle piece that is hit always falls; its toughness is only what it takes off the charge
+	ka = BattleSide.new("K", {}, [], 30, 30, rng)
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd._drop(kd.new_unit("castellan", 1), 0)
+	kd.columns[0].append(kd.new_unit("spear", 2))
+	bn = form_on(ka, ["archer", "archer", "spear"]) # power 2
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["kills"] == 1 and sr["hits"].size() == 1 and kd.columns[0][0]["kind"] == "hole"
+		and kd.columns[1][0]["kind"] == "hole" and kd.columns[0][1]["kind"] == "unit" and sr["hero_dmg"] == 0,
+		"Archers (2) fell an idle Castellan (12) and stop there")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd.columns[0] = [kd._make_wall(kd.new_unit("spear", 1))]
+	kd.columns[0][0]["hp"] = 4
+	bn = form_on(ka, ["spear", "spear", "archer"]) # power 3
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["kills"] == 0 and kd.columns[0][0]["hp"] == 1, "a wall only loses what a weaker hit deals (4 - 3)")
+	kd = BattleSide.new("D", {"wall_thorns": 0.5}, [], 30, 30, rng)
+	kd.columns[0] = [kd._make_wall(kd.new_unit("spear", 1))] # 2
+	bn = form_on(ka, ["spear", "spear", "archer"]) # power 3
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["thorns"] == 1 and ka.hp == 29 and sr["hero_dmg"] == 1,
+		"wall_thorns 50%: the wall took 2, so the striking hero takes 1")
+
 	# Fusion: a new core banner right behind a charging core banner of its colour fuses into it
 	s = BattleSide.new("F", {}, [], 30, 30, rng)
 	var front := form_on(s, ["spear", "spear", "spear"]) # empowered: 5, 3 turns
@@ -586,12 +619,14 @@ func sim(seed_value: int) -> Array:
 		var ready := me.tick_formations(1)
 		var cascades: int = me.settle()["bonus"] # the holes the foe left close
 		for rd in ready:
+			if foe.hp <= 0 or me.hp <= 0:
+				break
 			cascades += int(me.strike(rd[0], rd[1], foe).get("bonus", 0))
 		if not (board_ok(me) and board_ok(foe)):
 			check(false, "boards stay consistent after strikes (game %d, side-turn %d)" % [seed_value, t])
 			return [turn, t]
-		if foe.hp <= 0:
-			return [turn, t]
+		if foe.hp <= 0 or me.hp <= 0: # a striker can fall to walls that hit back
+			return [turn if foe.hp <= 0 else 1 - turn, t]
 		var actions := me.actions_per_turn() + cascades
 		var guard := 0
 		var ended := false
@@ -612,14 +647,16 @@ func sim(seed_value: int) -> Array:
 					var res := me.use_ability(foe)
 					actions += int(res.get("actions", 0))
 					for rd in res.get("ready", []):
+						if foe.hp <= 0 or me.hp <= 0:
+							break
 						actions += int(me.strike(rd[0], rd[1], foe).get("bonus", 0))
 				_:
 					ended = true
 			if not (board_ok(me) and board_ok(foe)):
 				check(false, "boards stay consistent (game %d, side-turn %d)" % [seed_value, t])
 				return [turn, t]
-			if foe.hp <= 0:
-				return [turn, t]
+			if foe.hp <= 0 or me.hp <= 0:
+				return [turn if foe.hp <= 0 else 1 - turn, t]
 		check(guard < 40, "AI turn terminates")
 		turn = 1 - turn
 	return [0, 999]
