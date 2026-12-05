@@ -1327,7 +1327,8 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim, shape), dst, src, Color(1, 1, 1, a))
 	if rows < cloth - 5:
 		_rect(x, y + rows, cw, 1, _a(INK, a)) # the hem while it unrolls
-	for k in mini(int(p.get("fused", 0)), 2): # a gold band across the top for each fusion
+	# A gold band across the top for each fusion (one on elites and champions: their timer sits higher).
+	for k in mini(int(p.get("fused", 0)), 2 if shape == "" else 1):
 		if rows >= 2 + 2 * k:
 			_rect(x + 1, y + 1 + 2 * k, cw - 2, 1, _a(PixelArt.GOLD, a))
 	if rows >= ty + 4:

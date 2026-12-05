@@ -688,8 +688,8 @@ func resolve() -> Dictionary:
 	var first := 0
 	var fresh: Array = []
 	for safety in 20:
+		_sort_board()
 		for c in COLS:
-			_sort_column(c)
 			_merge_walls(c)
 		for fz in _fuse(fresh): # the rows it frees close at once, so what that sets off is a cascade
 			result["fusions"] += 1
@@ -717,46 +717,72 @@ func resolve() -> Dictionary:
 	return result
 
 
-## Fusion (the user's rule, 2026-12-05): a new core banner that stands right behind a charging core banner
-## of its colour fuses into it. The front banner keeps its timer, troop and skill, and gains
-## _fuse_gain(); the new banner's units join it (they return to the reserve when it strikes) and its rows
-## free up. fresh: ids of the banners made in the last wave. Returns [[front, new banner, gain], ...].
+## Fusion (the user's rule, 2026-12-05): a new banner that stands right behind a charging banner of its
+## colour and size fuses into it (a core banner into a core banner, an elite into an elite, a champion
+## into a champion in both its columns). The front banner keeps its timer, troop and skill and gains
+## power (_fuse_into); the new banner's units join it (they return to the reserve when it strikes) and
+## its rows free up. fresh: ids of the banners made in the last wave. Returns [[front, new banner,
+## power gained now], ...].
 func _fuse(fresh: Array) -> Array:
 	var out: Array = []
 	if fresh.is_empty():
 		return out
-	for c in COLS:
-		var col: Array = columns[c]
-		var i := 1
-		while i < col.size():
-			var a: Dictionary = col[i - 1]
-			var b: Dictionary = col[i]
-			if not (fresh.has(b["id"]) and _can_fuse(a, b)):
-				i += 1
-				continue
-			var gain := _fuse_gain(a, b)
-			a["power"] += gain
-			a["max_power"] += gain
-			a["meter"] += int(b["meter"])
-			a["members"] = a["members"] + b["members"]
-			a["fused"] = int(a.get("fused", 0)) + 1
-			col.remove_at(i)
-			fusions += 1
-			out.append([a, b, gain])
+	var again := true
+	while again:
+		again = false
+		for c in COLS:
+			var col: Array = columns[c]
+			for i in range(1, col.size()):
+				var a: Dictionary = col[i - 1]
+				var b: Dictionary = col[i]
+				if not fresh.has(b["id"]) or not _can_fuse(a, b):
+					continue
+				if is_wide(b): # right behind it in its other column too; found once, from its left column
+					var o: Array = columns[int(b["col"]) + 1]
+					if c != int(b["col"]) or _index_of(o, b["id"]) != _index_of(o, a["id"]) + 1:
+						continue
+				out.append([a, b, _fuse_into(a, b)])
+				for k in span(c, b):
+					columns[k].remove_at(_index_of(columns[k], b["id"]))
+				fusions += 1
+				again = true
+				break
+			if again:
+				break
 	return out
 
 
-## Core banners only (not elites or champions), of the same colour. (The rule sims override this.)
+## Charging banners of the same colour and size: core into core, elite into elite, champion into a
+## champion in the same two columns. (The rule sims override this.)
 func _can_fuse(a: Dictionary, b: Dictionary) -> bool:
-	for p in [a, b]:
-		if p["kind"] != "formation" or p.has("full") or is_wide(p):
-			return false
-	return a["color"] == b["color"]
+	if a["kind"] != "formation" or b["kind"] != "formation" or a["color"] != b["color"]:
+		return false
+	if a.get("elite", false) != b.get("elite", false) or a.get("champion", false) != b.get("champion", false):
+		return false
+	return not is_wide(a) or int(a["col"]) == int(b["col"])
 
 
-## What fusing adds to the front banner: its own power once more, so it fights as twice its troop. (Adding
-## the new banner's power would let a Brute banner strike with an Archer's timer.) The rule sims also try
-## that ("add").
+## Front banner a takes in b: it gains _fuse_gain() power, b's units and b's meter. A growing elite or
+## champion gains it on the power it grows to (and half on where it started), so it still grows evenly,
+## to twice as much. Returns the power it gained now.
+func _fuse_into(a: Dictionary, b: Dictionary) -> int:
+	var gain := _fuse_gain(a, b)
+	if a.has("full"):
+		var was := ramp_at(a, a["turns"])
+		a["full"] += gain
+		a["start"] += maxi(1, int(round(gain * GameData.BIG_START)))
+		gain = ramp_at(a, a["turns"]) - was
+	a["power"] += gain
+	a["max_power"] += gain
+	a["meter"] += int(b["meter"])
+	a["members"] = a["members"] + b["members"]
+	a["fused"] = int(a.get("fused", 0)) + 1
+	return gain
+
+
+## What fusing adds to the front banner: its own power once more (an elite's or champion's full power), so
+## it fights as twice its troop. (Adding the new banner's power would let a Brute banner strike with an
+## Archer's timer.) The rule sims also try that ("add").
 func _fuse_gain(a: Dictionary, _b: Dictionary) -> int:
 	return int(a["base"])
 
@@ -764,14 +790,17 @@ func _fuse_gain(a: Dictionary, _b: Dictionary) -> int:
 ## A wall right behind another wall merges into it, up to double a single wall's strength. Its stones
 ## go to the front wall and its soldier returns to the reserve, so merging frees a cell and a unit
 ## (walls that kept every unit became sinks: whole armies ended up stuck in them). A wall already at
-## double strength doesn't merge further.
+## double strength doesn't merge further. A hero's "wall_merge" mod raises the cap (1: triple).
 func _merge_walls(c: int) -> void:
 	var col: Array = columns[c]
 	var i := 0
-	while i + 1 < col.size() and col[i]["kind"] == "wall" and col[i + 1]["kind"] == "wall":
+	while i + 1 < col.size():
 		var a: Dictionary = col[i]
 		var b: Dictionary = col[i + 1]
-		var cap := 2 * maxi(int(a["base"]), int(b["base"]))
+		if a["kind"] != "wall" or b["kind"] != "wall": # walls also merge behind a champion that stayed put
+			i += 1
+			continue
+		var cap := (2 + int(mod("wall_merge"))) * maxi(int(a["base"]), int(b["base"]))
 		if a["hp"] >= cap:
 			i += 1
 			continue
@@ -783,8 +812,64 @@ func _merge_walls(c: int) -> void:
 		col.remove_at(i + 1)
 
 
-## Walls -> formations -> idle units, within each stretch between wide pieces and holes. Those stay put:
-## moving a wide piece in one column would move it in the other too.
+## Sorts every column (_sort_column), then lets walls pass champions: the walls right behind a champion,
+## in either of its columns, move in front of it if the board still fits (the user's rule, 2026-12-05).
+## A champion stands at the same rows in both its columns, so the column with more walls sets where it
+## stands and the other keeps empty rows in front of it; if that would push a column past ROWS, it all
+## stays put (and the walls behind it merge there). Charging banners don't pass an idle champion.
+func _sort_board() -> void:
+	for c in COLS:
+		_sort_column(c)
+	for guard in 8: # each pass moves one champion; there are rarely more than two
+		var moved := false
+		for e in pieces():
+			if is_wide(e[1]) and _walls_pass(e[1]):
+				moved = true
+				break
+		if not moved:
+			return
+
+
+## Moves the walls right behind wide piece w in front of it, in both its columns, if the board still
+## fits. Returns whether anything moved.
+func _walls_pass(w: Dictionary) -> bool:
+	var saved: Array = []
+	var any := false
+	for k in [int(w["col"]), int(w["col"]) + 1]:
+		var col: Array = columns[k]
+		saved.append(col.duplicate())
+		var i := _index_of(col, w["id"])
+		var j := i + 1
+		while j < col.size() and col[j]["kind"] == "wall":
+			j += 1
+		if j == i + 1:
+			continue
+		columns[k] = col.slice(0, i) + col.slice(i + 1, j) + [w] + col.slice(j)
+		_sort_column(k) # the walls join the stretch in front of it
+		any = true
+	if not any:
+		return false
+	if _fits():
+		return true
+	columns[int(w["col"])] = saved[0]
+	columns[int(w["col"]) + 1] = saved[1]
+	return false
+
+
+## Every piece has a row (wide pieces agree in both columns) and no column runs past ROWS.
+func _fits() -> bool:
+	var rw := rows()
+	for c in COLS:
+		var col: Array = columns[c]
+		if rw[c].size() != col.size():
+			return false
+		if not col.is_empty() and int(rw[c].back()) + int(col.back()["height"]) > ROWS:
+			return false
+	return true
+
+
+## Walls -> formations -> idle units, within each stretch between wide pieces and holes (see _sort_board
+## for walls passing a champion).
 func _sort_column(c: int) -> void:
 	var out: Array = []
 	var walls: Array = []
@@ -977,9 +1062,9 @@ func _apply_matches() -> Dictionary:
 					e[1]["max_hp"] += add
 
 	var forms: int = found["cgroups"].size() + found["vgroups"].size() + found["egroups"].size()
-	var fresh: Array = [] # new core banners, which fuse if they stand right behind one of their colour
+	var fresh: Array = [] # new banners, which fuse if they stand right behind one of their colour and size
 	for e in events:
-		if e["type"] == "formation" and not e.get("elite", false) and not e.get("champion", false):
+		if e["type"] == "formation":
 			fresh.append(e["id"])
 	return {"formations": forms, "walls": wall_cols.size(), "groups": forms + found["hgroups"].size(),
 		"form_cols": form_cols, "wall_cols": wall_cols, "events": events, "fresh": fresh}
@@ -1101,9 +1186,10 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 
 
 ## A wall's strength grows with the hero's level (GameData.wall_hp), plus the hero's bonus; a unit with
-## Shield wall makes it a share stronger (UNITS.wall, rounded down).
+## Shield wall (UNITS.wall) and the hero's "wall_share" make it a share stronger (added, rounded down).
 func _make_wall(u: Dictionary) -> Dictionary:
-	var hp_ := int((GameData.wall_hp(level) + int(mod("wall_hp"))) * (1.0 + float(GameData.UNITS[u["unit"]]["wall"])))
+	var share := float(GameData.UNITS[u["unit"]]["wall"]) + float(mod("wall_share", 0.0))
+	var hp_ := int((GameData.wall_hp(level) + int(mod("wall_hp"))) * (1.0 + share))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
 		"members": [u["unit"]]}

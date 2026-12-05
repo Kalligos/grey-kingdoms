@@ -89,9 +89,10 @@ is installed).
 - Linking = same colour + same timer: they strike on the same turn. A pair gets +25% each, and each
   further banner a little more (+10%). The user defined this; fusion (stacking in one column) is not
   the link.
-- Fusion (user, 2026-12-05: rare but satisfying): a new core banner right behind a charging core banner
-  of the same colour fuses into it; the front keeps its timer. Elites and champions don't fuse. Power:
-  the front gains its own starting power again (doubles). The user worried that adding the new banner's
+- Fusion (user, 2026-12-05: rare but satisfying): a new banner right behind a charging banner of the same
+  colour and size fuses into it (core into core, elite into elite, champion into champion in the same
+  columns; user, 2026-12-05); the front keeps its timer. Power: the front gains its own power again
+  (doubles; a growing elite or champion doubles what it grows to). The user worried that adding the new banner's
   power makes a Brute fused into Archers too strong; "add" is a sim variant (FADD), and the final choice
   is the user's (`BattleSide._fuse`, `_fuse_gain`). Fusion is too rare between AIs (once in 5 battles) for
   the sims to tell the two apart.
@@ -144,7 +145,10 @@ is installed).
 - Champions (2x2, first draft, not yet confirmed by the user): 2 units of its colour right behind each
   half (any 4 of its colour) make it charge down both columns with one pool of power; 4 of its family
   make it empowered. The sims showed "only 4 of its family" charges about 4x less often (the user
-  expected it to feel bad). Nothing sorts past a champion; reinforce puts it as far forward as it fits.
+  expected it to feel bad). Walls sort in front of a champion when both its columns have room (user,
+  2026-12-05; `BattleSide._sort_board`), and walls merge wherever two stand together; charging banners
+  stay behind an idle champion (a 3-row gap otherwise; ask the user). Reinforce puts it as far forward
+  as it fits.
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,

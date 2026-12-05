@@ -167,7 +167,7 @@ func _init() -> void:
 	check(s.columns[5].is_empty() and s.columns[6].is_empty() and s.reserve == ["castellan"],
 		"dismissing it clears both columns")
 
-	# Nothing sorts past a champion, so a column never grows
+	# Only walls sort past a champion, and only if both its columns have room
 	s = BattleSide.new("C", {}, [], 10, 10, rng)
 	s._drop(s.new_unit("ettin", 1), 0)
 	for k in 3:
@@ -175,6 +175,23 @@ func _init() -> void:
 	r = s.resolve()
 	check(r["formations"] == 1 and s.columns[0][0]["kind"] == "champion" and s.heights()[0] == 5,
 		"a formation behind it stays behind it")
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	s._drop(s.new_unit("ettin", 1), 0)
+	s.columns[0].append_array([s._make_wall(s.new_unit("spear", 0)), s._make_wall(s.new_unit("spear", 0))])
+	s.columns[1].append(s._make_wall(s.new_unit("spear", 0)))
+	s.resolve()
+	check(s.columns[0][0]["kind"] == "wall" and s.columns[0][0]["hp"] == 4 and s.columns[1][0]["kind"] == "wall"
+		and s.columns[0][1]["kind"] == "champion" and s.rows()[0][1] == 1 and s.rows()[1][1] == 1,
+		"walls behind it move in front of it (and merge there)")
+	s = BattleSide.new("C", {}, [], 10, 10, rng)
+	s._drop(s.new_unit("ettin", 1), 0)
+	s.columns[0].append_array([s._make_wall(s.new_unit("spear", 0)), s._make_wall(s.new_unit("spear", 0)),
+		s.new_unit("spear", 0), s.new_unit("spear", 2)])
+	for k in 4:
+		s.columns[1].append(s.new_unit("spear", 1 + k % 2))
+	s.resolve()
+	check(s.columns[0][0]["kind"] == "champion" and s.columns[0][1]["kind"] == "wall" and s.columns[0][1]["hp"] == 4
+		and s.heights()[1] == 6, "no room in its other column: the walls stay behind it, and merge there")
 
 	# Reinforce puts a champion as far forward as it fits, so there is room behind it
 	s = BattleSide.new("C", {}, ["destrier"], 10, 10, rng)
@@ -453,7 +470,29 @@ func _init() -> void:
 	form_on(s, ["warden", "archer", "archer"])
 	s.columns[0].append_array([s.new_unit("archer", 0), s.new_unit("archer", 0)])
 	s.columns[1] = [s.new_unit("brute", 0)]
-	check(s.move(1, 0)["fusions"] == 0, "elites don't fuse")
+	check(s.move(1, 0)["fusions"] == 0, "a core banner doesn't fuse into an elite")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	front = form_on(s, ["warden", "archer", "archer"]) # standard Warden: 7 growing to 13 over 4 turns
+	s.columns[0].append_array([s.new_unit("warden", 0), s.new_unit("archer", 0)])
+	s.columns[1] = [s.new_unit("archer", 0)]
+	r = s.move(1, 0)
+	check(r["fusions"] == 1 and s.columns[0].size() == 1 and front["full"] == 26 and front["power"] == 14
+		and front["turns"] == 4, "an elite fuses into an elite: 7 growing to 13 becomes 14 growing to 26")
+	s.tick_formations(2)
+	check(front["power"] == 20, "and it keeps growing evenly (halfway: 20)")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	s._drop(s.new_unit("castellan", 0), 0)
+	for k in [0, 0, 1, 1]:
+		s.columns[k].append(s.new_unit("archer", 0))
+	s.resolve()
+	front = s.columns[0][0] # standard Castellan: 25 growing to 50
+	s._drop(s.new_unit("castellan", 0), 0)
+	for k in [0, 0, 1]:
+		s.columns[k].append(s.new_unit("archer", 0))
+	s.columns[2] = [s.new_unit("archer", 0)]
+	r = s.move(2, 1)
+	check(r["fusions"] == 1 and s.columns[0].size() == 1 and s.columns[1].size() == 1 and front["full"] == 100
+		and front["power"] == 50, "a champion fuses into a champion in the same columns: 25 -> 50, growing to 100")
 	s = BattleSide.new("F", {}, [], 30, 30, rng)
 	for k in 5:
 		s.columns[0].append(s.new_unit("spear", 0))

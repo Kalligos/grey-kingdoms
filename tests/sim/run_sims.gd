@@ -3,7 +3,8 @@ extends SceneTree
 ## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points (or the
 ## third argument).
 ##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
-##     [AI settings, e.g. discount=0.97,weight=1.5; from=90 starts at seed 90 (keep it a multiple of 9)]
+##     [AI settings, e.g. discount=0.97,weight=1.5; from=90 starts at seed 90 (keep it a multiple of 9);
+##     hero=ilsa plays only the seeds where the player heroes' side is that hero (a third of them)]
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
@@ -11,7 +12,8 @@ extends SceneTree
 ## Army options: "elites" / "champions" = how many of its signature elite / champion each side brings;
 ## "hero_level" (wall strength), "core_level" / "elite_level" / "champ_level" (troop stats), all 1 if missing
 ## (default: as in GameData, 2 and 1); "ai": which AI each side uses, "plan" (BattleAI, the game's) or
-## "greedy" (greedy_ai.gd, the one-action AI it replaced), [player heroes' side, enemy side].
+## "greedy" (greedy_ai.gd, the one-action AI it replaced), [player heroes' side, enemy side]; "hero_mods":
+## {hero id: mods} replaces that hero's passive.
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -52,6 +54,24 @@ const CONFIGS := [
 		{"hero_level": 5, "core_level": 3, "elite_level": 2, "champ_level": 1}],
 	["L10E", "hero level 10, elites at 2/3 ATK", "D", {}, {"elite_scale": 0.67},
 		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4}],
+	# Ilsa's passive (now walls +1). Run with hero=ilsa; at level 1, walls +50% builds the same walls as +1.
+	["IL0", "Ilsa: no passive", "D", {}, {}, {"hero_mods": {"ilsa": {}}}],
+	["IL100", "Ilsa: walls +100%", "D", {}, {}, {"hero_mods": {"ilsa": {"wall_share": 1.0}}}],
+	["ILM3", "Ilsa: walls +50%, merge up to triple", "D", {}, {},
+		{"hero_mods": {"ilsa": {"wall_share": 0.5, "wall_merge": 1}}}],
+	["ILPWR", "Ilsa: +25% power instead (Vesk's passive)", "D", {}, {},
+		{"hero_mods": {"ilsa": {"power_bonus": 0.25}}}],
+	["L10IL0", "hero level 10, Ilsa: no passive", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4, "hero_mods": {"ilsa": {}}}],
+	["L10IL50", "hero level 10, Ilsa: walls +50%", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
+		"hero_mods": {"ilsa": {"wall_share": 0.5}}}],
+	["L10IL100", "hero level 10, Ilsa: walls +100%", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
+		"hero_mods": {"ilsa": {"wall_share": 1.0}}}],
+	["L10ILM3", "hero level 10, Ilsa: walls +50%, merge up to triple", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4,
+		"hero_mods": {"ilsa": {"wall_share": 0.5, "wall_merge": 1}}}],
 ]
 const CAP := 300
 const HP := 30
@@ -69,6 +89,7 @@ func _init() -> void:
 	var only: String = args[1] if args.size() > 1 else ""
 	hp = int(args[2]) if args.size() > 2 else HP
 	var first := 0
+	var only_hero := -1 # hero=ilsa: only the battles where the player heroes' side is that hero
 	if args.size() > 3: # BattleAI settings, e.g. discount=0.97,weight=1.5,beam=6,lethal=60
 		for kv in args[3].split(","):
 			var p := kv.split("=")
@@ -78,6 +99,7 @@ func _init() -> void:
 				"discount": BattleAI.discount = float(p[1])
 				"lethal": BattleAI.lethal = float(p[1])
 				"from": first = int(p[1])
+				"hero": only_hero = GameData.HEROES.keys().find(p[1])
 	print("%d battles per rule, %d HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f" % [
 		n, hp, BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount, BattleAI.lethal])
 	for cfg in CONFIGS:
@@ -92,6 +114,8 @@ func _init() -> void:
 			"repeat": 0, "last": ["", ""], "fusions": 0, "hero_w": {}, "hero_n": {},
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in range(first, first + n):
+			if only_hero >= 0 and g % 3 != only_hero:
+				continue
 			_battle(g, cfg, st)
 		_report(cfg[1], st, Time.get_ticks_msec() - t0)
 	quit()
@@ -103,7 +127,8 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	seed(seed_value)
 	var opts: Dictionary = cfg[5] if cfg.size() > 5 else {}
 	var ais: Array = opts.get("ai", ["plan", "plan"])
-	var h: Dictionary = GameData.HEROES.values()[seed_value % 3]
+	var hkey: String = GameData.HEROES.keys()[seed_value % 3]
+	var h: Dictionary = GameData.HEROES[hkey]
 	var army: Array = []
 	for uid in h["army"]:
 		var n: int = h["army"][uid]
@@ -121,7 +146,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		earmy.append(e["champion"])
 	for i in opts.get("elites", 2):
 		earmy.append(e["elite"])
-	var hmods: Dictionary = h["mods"].duplicate()
+	var hmods: Dictionary = (opts.get("hero_mods", {}) as Dictionary).get(hkey, h["mods"]).duplicate()
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e["mods"].duplicate()
 	emods.merge(cfg[3])

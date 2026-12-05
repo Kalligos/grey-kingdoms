@@ -25,9 +25,11 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 - Banners of the same colour with the same timer strike together as a **linked charge** (gold chain
   icon) and hit harder.
 - **3+ same colour horizontally** → walls.
-- Walls right behind walls merge into a stronger wall (up to double).
+- Walls right behind walls merge into a stronger wall (up to double). Walls also move in front of a
+  champion when both its columns have room.
 - Build a new banner right behind a charging banner of the same colour and they **fuse**: the front
-  banner keeps its timer and doubles its power (a gold band). Elites and champions don't fuse.
+  banner keeps its timer and doubles its power (a gold band). An elite fuses into an elite, and a
+  champion into a champion standing in the same two columns.
 - Every troop has a **skill** (Spearmen hit charging banners twice as hard, Archers fly over walls,
   and so on). Tap any piece, yours or the enemy's, to read it in the strip between the boards.
 - More than one match from a single action gives bonus actions, and so does every match set off by a

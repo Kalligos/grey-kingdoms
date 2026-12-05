@@ -191,7 +191,8 @@ const ABILITIES := {
 }
 
 ## Mods are summed from hero + relics. Known keys:
-## wall_hp, power_bonus (fraction), power_plus (flat, added to every formation),
+## wall_hp, wall_share (fraction added to wall strength), wall_merge (walls merge up to 2 + this x a
+## single wall), power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
 ## free_reinforce, meter_gain, heal_after
 ## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)

@@ -75,8 +75,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   requiring 4 of its family is far too strict, see below).
   - It stands at the same rows in both its columns: if one column is shorter, the row in front of it
     in that column stays empty.
-  - Nothing sorts past a champion (a formation formed behind it charges from there), so a column
-    never grows when it sorts.
+  - Walls sort in front of it (the user, 2026-12-05) when both its columns have room: it moves back
+    to stand behind the walls of the column with more of them, and the other column keeps empty rows
+    in front of it. With no room, the walls stay behind it (and still merge there). Charging banners
+    stay behind an idle champion, since one is 3 rows tall and would leave a 3-row gap in its other
+    column (open: see 8).
   - Drag it by either half: the half you hold lands on the column you drop it on. It needs 2 free
     rows in both columns. Reinforce puts it as far forward as it fits, so there is room behind it.
   - **Castellan** (Footmen): ATK 50, charge 5, toughness 12. Crowned great helm, tower shield, sword.
@@ -94,11 +97,13 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
   plan links.
 - **Fusion** (the user's rule, 2026-12-05: "it doesn't happen much, but it's really satisfying when it
-  does"): a new core banner that forms right behind a charging core banner of its colour fuses into
+  does"): a new banner that forms right behind a charging banner of its colour and size fuses into
   it. The front banner keeps its timer, troop and skill and gains its own starting power once more, so
   it fights as two banners of its troop (a gold band on the banner for each fusion). The new banner's
   units join it and return to the reserve when it strikes; its rows free up, which can set off
-  cascades. Elites and champions don't fuse. Still open: double the front banner (now) or add the new
+  cascades. An elite fuses into an elite and a champion into a champion in the same two columns (the
+  user, 2026-12-05); a growing one doubles what it grows to (a Warden growing 7 to 13 becomes 14
+  growing to 26). Still open: double the front banner (now) or add the new
   banner's power. Adding lets a Brute banner (5) fused into Archers strike for 7 after one turn,
   which the user feared is too strong; the sims compare both (see What the sims say).
 - **Unit skills** (first draft, 2026-12-05). Every troop has one; a banner fights with its troop's
@@ -135,7 +140,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
-- **Sorting:** walls, then formations, then idle units, front to back (but never past a champion).
+- **Sorting:** walls, then formations, then idle units, front to back. A champion lets only walls past
+  (see Champions).
 - **Bonus actions:**
   - *Combo:* every match beyond the first from one move is +1 action.
   - *Cascade:* every match set off by a gap or a slide is +1 action. That covers matches after a
@@ -186,6 +192,12 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   Rally) is the likelier cause, for M3. A Brute with ATK 4 changed nothing for Vesk (69%): his edge
   comes from his +25% passive more than from Brutes, which are only 6% of the AI's formations. The
   sims can't judge how strong a troop feels in a player's hands.
+- **Ilsa's passive** (270 of her battles per variant, 2026-12-05; level 10 at 48 HP). Level 1: now
+  (walls +1) 53%, no passive 52%, walls +100% 59%, walls +50% that merge up to triple 56%, and Vesk's
+  +25% power instead 76%. Level 10: now 64%, none 60%, walls +50% 68%, +100% 69%, +50% and triple 66%.
+  Walls are a weak lever: the best wall passive is worth about 6 points and makes her battles longer
+  (16-17 rounds, against 12.6 for all heroes), while +25% power is worth 23 points and shortens them.
+  So Vesk's passive is what makes him strong, and Ilsa's walls-only kit is what holds her back.
 - **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
@@ -423,6 +435,10 @@ rules, not just numbers; a save system with 3 slots and suspend.
   strong? Hero abilities, passives and relics still use flat numbers (Firebrand 2, Bulwark +2, Walls
   +1, Whetstone +1): M3 should make them follow the "works at every level" rule too.
 - Fusion: double the front banner (now) or add the new banner's power?
+- Champions: should charging banners also sort in front of an idle champion (leaving empty rows in
+  its other column), as walls do now?
+- Pixel density: stay at 13 px figures (5x), or redraw at 17 px (4x) or 25 px (3x)? (Examples
+  rendered 2026-12-05.)
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).
