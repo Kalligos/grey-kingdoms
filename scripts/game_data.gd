@@ -42,12 +42,17 @@ const FAMILIES := {
 ## right behind it: they join it, and the charging elite stays 2 rows tall. Any two units work; two of
 ## its own family make it empowered (+EMPOWERED_BONUS), like 3 of a type in a formation.
 ## atk, charge, meter and hp mean the same as in UNITS. Never become walls.
+## Elites and champions start charging at BIG_START of their power and grow to all of it by the time
+## they strike (the user's rule, 2026-12-04: bonk them early). Charge times follow Clash of Heroes:
+## elites mostly 4, a few 2-3; champions 4-6.
+## Draft numbers (2026-12-04), scaled from Clash of Heroes at about 0.8x: an elite hits about 3x a
+## core formation of the level it joins at (cores at level 2-3), a champion about 9x (cores at 3-4).
 const ELITES := {
-	"warden": {"name": "Warden", "atk": 5, "hp": 3, "charge": 3, "meter": 0, "family": "foot",
+	"warden": {"name": "Warden", "atk": 13, "hp": 4, "charge": 4, "meter": 0, "family": "foot",
 		"desc": "Armoured halberdier. Hard to break while it waits."},
-	"knight": {"name": "Knight", "atk": 6, "hp": 2, "charge": 3, "meter": 0, "family": "riders",
+	"knight": {"name": "Knight", "atk": 12, "hp": 3, "charge": 3, "meter": 0, "family": "riders",
 		"desc": "A lance at full tilt."},
-	"wodewose": {"name": "Wodewose", "atk": 7, "hp": 3, "charge": 4, "meter": 0, "family": "wild",
+	"wodewose": {"name": "Wodewose", "atk": 16, "hp": 3, "charge": 4, "meter": 0, "family": "wild",
 		"desc": "The wild man of the woods. Slow, and crushing."},
 }
 
@@ -58,12 +63,26 @@ const ELITES := {
 ## Any four units work; four of its own family make it empowered. Never become walls.
 ## The rule sims also try "only 4 of its family" (CHFAM in run_sims.gd).
 const CHAMPIONS := {
-	"castellan": {"name": "Castellan", "atk": 10, "hp": 5, "charge": 3, "meter": 0, "family": "foot",
+	"castellan": {"name": "Castellan", "atk": 50, "hp": 12, "charge": 5, "meter": 0, "family": "foot",
 		"desc": "A commander in full plate behind a tower shield: a keep on two legs."},
-	"destrier": {"name": "Destrier", "atk": 11, "hp": 4, "charge": 3, "meter": 0, "family": "riders",
+	"destrier": {"name": "Destrier", "atk": 45, "hp": 9, "charge": 4, "meter": 0, "family": "riders",
 		"desc": "A barded warhorse and its rider. Nothing stands in front of it for long."},
-	"ettin": {"name": "Ettin", "atk": 13, "hp": 5, "charge": 4, "meter": 0, "family": "wild",
+	"ettin": {"name": "Ettin", "atk": 60, "hp": 11, "charge": 6, "meter": 0, "family": "wild",
 		"desc": "A two-headed giant of the hills. Slow to agree with itself, terrible when it does."},
+}
+
+## A charging elite or champion starts at this share of its power and grows evenly each turn.
+const BIG_START := 0.5
+
+## Levels. Heroes go to MAX_LEVEL, troops to MAX_UNIT_LEVEL (as in Clash of Heroes). A troop gains
+## GROWTH[tier] per level above 1 (flat steps, like Clash of Heroes: every core there gains about +5
+## attack from level 1 to 5 whatever its base). Draft numbers (2026-12-04) for the sims.
+const MAX_LEVEL := 10
+const MAX_UNIT_LEVEL := 5
+const GROWTH := {
+	"unit": {"atk": 1.0, "hp": 0.25},
+	"elite": {"atk": 2.0, "hp": 0.5},
+	"champion": {"atk": 7.0, "hp": 2.0},
 }
 
 
@@ -81,6 +100,26 @@ static func is_elite(id: String) -> bool:
 static func is_champion(id: String) -> bool:
 	return CHAMPIONS.has(id)
 
+
+static func tier(id: String) -> String:
+	return "elite" if is_elite(id) else ("champion" if is_champion(id) else "unit")
+
+
+## A troop's atk or hp at a level (1 = the base stats above). Growth rounds down, so a +0.25 a level
+## stat gains its first point at level 5.
+static func stat(id: String, key: String, level: int = 1) -> float:
+	var v := float(unit(id)[key])
+	if level > 1:
+		v += floorf(float(GROWTH[tier(id)][key]) * (level - 1))
+	return v
+
+
+## A wall's strength before unit (UNITS.wall) and hero (wall_hp) bonuses: WALL_HP at hero level 1,
+## WALL_HP_MAX at MAX_LEVEL (the user's numbers, 2026-12-04), evenly in between, rounded down.
+static func wall_hp(level: int = 1) -> int:
+	var l := clampi(level, 1, MAX_LEVEL)
+	return WALL_HP + (WALL_HP_MAX - WALL_HP) * (l - 1) / (MAX_LEVEL - 1)
+
 ## What three different troops fight as. Never recruited, so not in UNITS.
 const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
 	"desc": "Three different troops fight as a plain levy."}
@@ -90,8 +129,9 @@ const EMPOWERED_BONUS := 0.5
 ## each; every further banner in the link adds LINK_STEP more (3 linked: +35% each, 4: +45%).
 const LINK_BONUS := 0.25
 const LINK_STEP := 0.1
-## A wall's HP before unit (UNITS.wall) and hero (wall_hp) bonuses.
+## A wall's HP at hero level 1 and at MAX_LEVEL, before unit (UNITS.wall) and hero (wall_hp) bonuses.
 const WALL_HP := 2
+const WALL_HP_MAX := 7
 ## Firebrand's damage to each enemy front piece, and Bulwark's HP for each wall.
 const FIREBRAND_DMG := 2
 const BULWARK_HP := 2
@@ -107,17 +147,18 @@ const ABILITIES := {
 ## wall_hp, power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
 ## free_reinforce, meter_gain, heal_after
-## Hero HP is tuned with the sims (16 per side in run_sims): battles last about 10 rounds without
-## champions, 13.8 with them (DESIGN.md, open questions: lower HP to 13?).
+## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)
+## needs about 30 per side for battles of about 10.5 rounds (2026-12-04, after elites and champions
+## got their Clash of Heroes numbers; it was 14-16 before). See DESIGN.md, Levels, for the curve.
 ## Each hero brings 2 of a signature elite and 1 champion (Leadership will set how many, see DESIGN.md).
 const HEROES := {
-	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 16,
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 32,
 		"army": {"spear": 9, "shield": 6, "archer": 6, "warden": 2, "castellan": 1},
 		"mods": {"wall_hp": 1}, "passive_desc": "Walls gain +1 HP.", "ability": "rally"},
-	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 14,
+	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 28,
 		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2, "ettin": 1},
 		"mods": {"power_bonus": 0.25}, "passive_desc": "Formations hit 25% harder.", "ability": "firebrand"},
-	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 15,
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 30,
 		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2, "destrier": 1},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},

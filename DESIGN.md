@@ -27,7 +27,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Actions (3 per turn)**, shown as gold pips under End Turn:
   - *Move*: take the **back** unit of a column and drop it at the back of another column
     (tap it, then tap the column, or drag it).
-  - *Dismiss*: drag any idle unit onto the enemy's side (or select it and press Dismiss, until that
+  - *Dismiss*: drag any idle unit or wall onto the enemy's side (or select it and press Dismiss, until that
     button becomes the potions/powers tray). It goes back to the reserve. Units behind it slide
     forward, which can set off matches.
   - *Reinforce*: refill the board from the reserve. Placement avoids accidental matches.
@@ -55,9 +55,13 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   it empowered (+50%, gold trim), the same idea as rule D. Elites move (to a column with 2 free
   rows), can be dismissed and link like any banner, but never become walls. Reinforce only places
   them where 2 rows are free and never completes one by accident.
-  - **Warden** (Footmen): ATK 5, charge 3, toughness 3 while it waits. An armoured halberdier.
-  - **Knight** (Riders): ATK 6, charge 3, toughness 2.
-  - **Wodewose** (Old Ways): ATK 7, charge 4, toughness 3. The wild man of the woods, a stock
+  - **Charging grows:** elites and champions start charging at half their power and grow evenly to
+    all of it by the time they strike, so hitting them early pays (the user's rule). Their power is
+    their toughness while they charge, as for every banner, and damage they take is lost for good.
+  - **Charge times** follow Clash of Heroes: elites mostly 4 (a few 2–3), champions 4–6.
+  - **Warden** (Footmen): ATK 13, charge 4, toughness 4 while it waits. An armoured halberdier.
+  - **Knight** (Riders): ATK 12, charge 3, toughness 3.
+  - **Wodewose** (Old Ways): ATK 16, charge 4, toughness 3. The wild man of the woods, a stock
     figure of medieval woodcuts.
   - Each hero brings 2 of a signature elite (Ilsa Wardens, Vesk Wodewoses, Oro Knights); Leadership
     will set how many later. Campaign enemies field their own: none in early battles, 1 from the
@@ -74,17 +78,24 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     never grows when it sorts.
   - Drag it by either half: the half you hold lands on the column you drop it on. It needs 2 free
     rows in both columns. Reinforce puts it as far forward as it fits, so there is room behind it.
-  - **Castellan** (Footmen): ATK 10, charge 3, toughness 5. Crowned great helm, tower shield, sword.
-  - **Destrier** (Riders): ATK 11, charge 3, toughness 4. A barded warhorse and its lancer.
-  - **Ettin** (Old Ways): ATK 13, charge 4, toughness 5. The two-headed giant of English folklore.
+  - **Castellan** (Footmen): ATK 50, charge 5, toughness 12. Crowned great helm, tower shield, sword.
+  - **Destrier** (Riders): ATK 45, charge 4, toughness 9. A barded warhorse and its lancer.
+  - **Ettin** (Old Ways): ATK 60, charge 6, toughness 11. The two-headed giant of English folklore.
+  - The elite and champion numbers are a draft (2026-12-04) scaled from Clash of Heroes at about 0.8x:
+    an elite hits about 3x a core formation of the level it joins at, a champion about 9x (see Levels).
   - Each hero brings 1 (Ilsa a Castellan, Vesk an Ettin, Oro a Destrier). Campaign enemies field one
     in elite fights and for the boss.
+  - **Meant to hit really hard** (the user, 2026-12-05). The long charge is the counterplay: walls in
+    its path, elites or champions (later with defensive abilities) in front of it, and fast units
+    sniping its power while it grows.
 - **Linked charge:** formations of the same colour that strike on the same turn (same colour, same
   timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
   plan links.
-- **3+ same colour horizontally → walls.** Each unit becomes a wall (2 HP + unit/hero bonuses;
-  Shieldbearers +2).
+- **3+ same colour horizontally → walls.** Each unit becomes a wall. Wall strength grows with the
+  hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
+  plus unit and hero bonuses (Shieldbearers +2). Walls can be dismissed like units (the soldier goes
+  back to the reserve).
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
@@ -103,7 +114,9 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Meter:** the damage dealt, plus unit and relic bonuses.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
-- **Scale:** small numbers that upgrades will grow (2026-12-04): heroes have 14–16 HP (campaign
+- **Scale:** small numbers that upgrades will grow (2026-12-04). In the quick fight heroes have 28–32 HP
+  (doubled when elites and champions got their Clash of Heroes numbers; campaign enemies 10+, elite
+  fights 18+, the boss 36). Before that: heroes 14–16 HP (campaign
   enemies 5+, elite fights 9+, the boss 18). Battles take about 10 rounds in the sims, close to the
   10–12 rounds before rule D.
 
@@ -142,19 +155,80 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     with one per side (1.24 formations per side-turn instead of 1.35; 31% of strikes reach the hero
     instead of 39%). Lower toughness barely helps: at toughness 2, battles take 13.0 rounds, and
     champions are broken before they fill (0.63 charges per battle). Hero HP 13 brings battles back
-    to 11.5 rounds (an open question, see 8).
-- **Current rules** (16 HP per side, 2 elites and 1 champion each): 1.24 formations per side-turn,
-  18% of turns with none, about 0.30 bonus actions per turn, battles of 13.8 rounds. The player
-  heroes' side wins 69% (faster Archers favour Ilsa and Oro); to be tuned in the balance pass.
+    to 11.5 rounds (superseded by the Clash of Heroes numbers below).
+- **Rules before the Clash of Heroes numbers** (16 HP per side, 2 elites and 1 champion each): 1.24
+  formations per side-turn, 18% of turns with none, about 0.30 bonus actions per turn, battles of 13.8
+  rounds. The player heroes' side wins 69% (faster Archers favour Ilsa and Oro).
+- **Clash of Heroes numbers** (2026-12-04; elites about 3x a core formation, champions about 9x,
+  charges like CoH, a half-power start): the quick fight (everything level 1) needs about 30 HP per
+  side for 10.5 rounds (28 HP: 9.8 rounds; 16 HP: 7.1 rounds with 1.3 strikes a battle taking half a
+  hero). The player heroes' side wins 60–66%.
+
+### Levels (draft, 2026-12-04)
+Reference: Clash of Heroes (`COH Faq.txt`, the user's copy of a DS walkthrough, for level-1 stats;
+level-5 stats from a fan site). There, a unit's listed attack is the damage its formation does.
+Elites hit about 3x a core formation all game and champions 9–12x; elites unlock when cores are about
+level 2–3 and champions at 3–4; hero levels go to 10 and troops to 5; toughness grows much more slowly
+than attack. Our numbers sit at about 0.8x theirs. **Decided (the user, 2026-12-05): keep these
+ratios**, and let hero HP jump when elites join. Hero level cap 10; the final campaign may go to 15+.
+
+The user's screenshots of hero screens in CoH (2026-12-05):
+
+| Hero level | HP | Wall strength | Army size |
+|---|---|---|---|
+| 4 | 28 | 4 | 25 |
+| 6 | 45 | 4 | 32 |
+| 9 | 82 | 6 | 32 |
+| 10 | 100 | 5–7 (by faction) | 32 |
+
+- HP grows about x1.22 a level, which puts level 1 at about 15. At our 0.8x that would be about 12 at
+  level 1, 22 at level 4, 36 at level 6 and 80 at level 10. From the sims below, battles would then run
+  about 6 rounds at hero level 3, 9 at level 5 and 15 at level 10: short when elites arrive, long late
+  (where CoH's strong hero spells add damage).
+- Our walls (2, 2, 3, 3, 4, 4, 5, 5, 6, 7 by level) match theirs closely (4 at level 4 there, 3 here).
+- Army size reaches its cap of 32 by level 6. CoH uses the same 8x6 board; our heroes bring 24 pieces
+  (21 cores, 2 elites, 1 champion).
+- A level-5 core there (Gremlin): ATK 14, charge 2, toughness 3.
+- **Hero spells are really powerful there**, for example: 5 random lightning strikes on the enemy
+  board; every wall launched as an attack; a shield of 50% of max HP for a turn that sends any
+  leftover power back doubled; every idle unit gathered into one huge attack. Each faction also has a
+  wall trait (extra strength per wall formed, regrowing 2 HP a turn, burning attackers that cross).
+  Our abilities (Rally, Firebrand, Turning Tide, Bulwark) are far weaker; M3 should make ours big,
+  with our own designs.
+
+- **Hero levels 1–10:** wall strength 2 → 7 (`GameData.wall_hp`, the user's numbers); hero HP from the
+  table below (open).
+- **Troop levels 1–5 (whole troop types, no per-unit levels):** flat steps per level
+  (`GameData.GROWTH`): cores +1 ATK (+1 toughness by level 5), elites +2 ATK (+0.5 toughness),
+  champions +7 ATK (+2 toughness).
+- **Sims at four checkpoints** (90 battles each): the hero HP for battles of about 10.5 rounds.
+
+  | Checkpoint | Draft elites (3x a core) | Elites at 2/3 (2x a core) |
+  |---|---|---|
+  | Hero level 1: cores 1, no elites or champions | 12 | 12 |
+  | Hero level 3: cores 2, elites 1 (elites just joined) | about 40 | about 26 |
+  | Hero level 5: cores 3, elites 2, champions 1 | about 38 | about 26 |
+  | Hero level 10: cores 5, elites 5, champions 4 | about 48 | about 38 |
+
+  - Elites make the big step: with the draft numbers an elite strike takes 11 HP from the hero at
+    level 3 (5.5 at 2/3 ATK).
+  - Champions hit hard everywhere: 32–40 hero damage per strike, so about 85% of a hero at the HP
+    above (with the draft elites; at 2/3 elites the HP is lower and a champion would kill a full
+    hero, so champions would need trimming too).
+  - Bonking early happens rarely for the AI: 5–11% of elites and 3–7% of champions are broken before
+    they strike. The greedy AI only aims for it when a new banner happens to line up; walls sort in
+    front of charging banners and protect them. A player who plans for it will do better; the 2-ply
+    AI should too.
 
 ### Next battle features (in rough priority order)
 - **Unit families:** more types per family as units are added (keep them well spread but not too
   spread); elites to recruit; Leadership.
 - **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
   many of them. Ideas: pierce (ignores walls), splash (hits neighbouring columns), regen, ranged
-  (strikes the back row first), shields that counter.
+  (strikes the back row first), shields that counter, elites that guard what stands behind them.
 - **Better AI:** 2-ply search and defensive awareness (walls in front of incoming attacks are already
-  weighted).
+  weighted). Against a charging champion it should build walls in its path, put elites or champions
+  in front of it, and snipe its power with fast units.
 - **Spiked walls** that damage attackers.
 
 ## 2. Heroes
@@ -162,7 +236,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   "secret" events. About 6–8 for the first release; the current three are the first.
 - **One hero commands each battle** (the hero is the HP pool behind the board, as now).
 - **Levels:** XP from battles. Each level gives small stat gains (HP, Leadership) and a pick of 1 of 2
-  talents from that hero's own tree. Level cap around 15–20. Talents can change rules (doctrines).
+  talents from that hero's own tree. Level cap: 10, as in Clash of Heroes (the user, 2026-12-05); the
+  final campaign may raise it to 15+. Talents can change rules (doctrines). Levels also raise wall
+  strength and HP (see 1. Battle, Levels).
+- **Abilities** should be really powerful, as hero spells are in Clash of Heroes (see 1. Battle,
+  Levels).
 - **Leadership** sets the army size a hero can take and how many elites.
 - **Affinities:** each hero leads some troop types better (e.g. Ilsa with Shieldbearers), and may get
   more out of some relics.
@@ -210,7 +288,8 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   other types (and other heroes) to the next mission.
 - **Troop progression:** no per-unit levels. Talents and relics can affect troops. Whole troop types
   improve, starting from small numbers (a Spearman hits for 3) so each upgrade shows (+1 ATK is a
-  third more). How they improve is open (town upgrades such as Spearman → Pikeman are one option).
+  third more). How they improve is open (town upgrades such as Spearman → Pikeman are one option). The
+  sims model it as troop-type levels 1–5 with flat steps (see 1. Battle, Levels).
 - **Currency:** gold (recruit, upgrade, buy). Supplies only if travel needs a cost.
 
 ## 4. Side content
@@ -272,6 +351,6 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
-- Champions made battles longer (13.8 rounds): lower hero HP to 13 (11.5 rounds), or keep 14–16 and
-  accept longer battles until the balance pass?
+- Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
+  about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).

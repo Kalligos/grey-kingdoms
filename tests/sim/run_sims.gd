@@ -7,7 +7,8 @@ extends SceneTree
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
 ## [key, label, rule, extra mods for both sides, variant fields, army options]
-## Army options: "elites" / "champions" = how many of its signature elite / champion each side brings
+## Army options: "elites" / "champions" = how many of its signature elite / champion each side brings;
+## "hero_level" (wall strength), "core_level" / "elite_level" / "champ_level" (troop stats), all 1 if missing
 ## (default: as in GameData, 2 and 1).
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
@@ -24,9 +25,25 @@ const CONFIGS := [
 	["CHFAM", "D  champions charge only with 4 of their family", "D", {}, {"champ_family": true}],
 	["CHAMP2", "D  2 champions a side", "D", {}, {}, {"champions": 2}],
 	["CHHP2", "D  champions have toughness 2 while they wait", "D", {}, {"champ_hp": 2}],
+	# Level checkpoints (campaign draft: elites join when cores are level 2-3, champions at 3-4). Pass
+	# the hero HP to test as the third argument.
+	["L1", "hero level 1: cores 1, no elites or champions", "D", {}, {},
+		{"hero_level": 1, "core_level": 1, "elites": 0, "champions": 0}],
+	["L3", "hero level 3: cores 2, elites 1, no champions", "D", {}, {},
+		{"hero_level": 3, "core_level": 2, "elite_level": 1, "champions": 0}],
+	["L5", "hero level 5: cores 3, elites 2, champions 1", "D", {}, {},
+		{"hero_level": 5, "core_level": 3, "elite_level": 2, "champ_level": 1}],
+	["L10", "hero level 10: cores 5, elites 5, champions 4", "D", {}, {},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4}],
+	["L3E", "hero level 3, elites at 2/3 ATK", "D", {}, {"elite_scale": 0.67},
+		{"hero_level": 3, "core_level": 2, "elite_level": 1, "champions": 0}],
+	["L5E", "hero level 5, elites at 2/3 ATK", "D", {}, {"elite_scale": 0.67},
+		{"hero_level": 5, "core_level": 3, "elite_level": 2, "champ_level": 1}],
+	["L10E", "hero level 10, elites at 2/3 ATK", "D", {}, {"elite_scale": 0.67},
+		{"hero_level": 10, "core_level": 5, "elite_level": 5, "champ_level": 4}],
 ]
 const CAP := 300
-const HP := 16
+const HP := 30
 
 var Side: GDScript
 var hp := HP
@@ -46,7 +63,8 @@ func _init() -> void:
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
 			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "champs": 0, "champ_emp": 0, "champ_idle": 0,
-			"champ_power": 0, "fuse_colour": 0, "fuse_troop": 0,
+			"champ_power": 0, "fuse_colour": 0, "fuse_troop": 0, "elite_broken": 0, "champ_broken": 0,
+			"elite_strikes": 0, "elite_hero": 0, "champ_strikes": 0, "champ_hero": 0, "half_hits": 0,
 			"repeat": 0, "last": ["", ""],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in n:
@@ -86,6 +104,8 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		Side.new("E", emods, earmy, hp, hp, rng, e["ability"])]
 	for s in sides:
 		s.rule = cfg[2]
+		s.level = opts.get("hero_level", 1)
+		s.levels = _levels(opts)
 		for field in cfg[4]:
 			s.set(field, cfg[4][field])
 	for s in sides:
@@ -191,12 +211,27 @@ func _board_text(s: BattleSide) -> String:
 
 ## Returns the bonus actions from cascades on the striker's side.
 func _strike(me: BattleSide, foe: BattleSide, rd: Array, st: Dictionary) -> int:
+	var tier := ""
 	for p in me.columns[rd[0]]:
-		if p["id"] == rd[1] and int(p.get("link", 0)) >= 2:
-			st["linked"] += 1
+		if p["id"] == rd[1]:
+			if int(p.get("link", 0)) >= 2:
+				st["linked"] += 1
+			tier = "champ" if p.get("champion", false) else ("elite" if p.get("elite", false) else "")
+	var big := {} # the foe's charging elites and champions, to count those broken before they strike
+	for pc in foe.pieces():
+		if pc[1]["kind"] == "formation" and pc[1].has("full"):
+			big[pc[1]["id"]] = "champ" if pc[1].get("champion", false) else "elite"
 	var res: Dictionary = me.strike(rd[0], rd[1], foe)
 	if res.is_empty():
 		return 0
+	for h in res["hits"]:
+		if h["kill"] and big.has(h["id"]):
+			st[big[h["id"]] + "_broken"] += 1
+	if tier != "":
+		st[tier + "_strikes"] += 1
+		st[tier + "_hero"] += res["hero_dmg"]
+	if res["hero_dmg"] * 2 >= foe.max_hp:
+		st["half_hits"] += 1
 	st["strikes"] += 1
 	st["hero_dmg"] += res["hero_dmg"]
 	if res["hero_dmg"] > 0:
@@ -223,14 +258,14 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 				st["forms"] += 1
 				if p.get("champion", false):
 					st["champs"] += 1
-					st["champ_power"] += p["power"]
+					st["champ_power"] += p.get("full", p["power"])
 					if p["rank"] == "empowered":
 						st["champ_emp"] += 1
 				if p.get("elite", false):
 					st["elites"] += 1
 					if p["rank"] == "empowered":
 						st["elite_emp"] += 1
-				st["power"] += p["power"]
+				st["power"] += p.get("full", p["power"])
 				_inc(st["charge"], p["turns"])
 				_inc(st["rank"], p["rank"])
 				_inc(st["troop"], p["troop"])
@@ -241,6 +276,18 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 					st["fuse_colour"] += 1
 					if col[i - 1]["troop"] == p["troop"]:
 						st["fuse_troop"] += 1
+
+
+## Troop levels for every troop id from the army options.
+func _levels(opts: Dictionary) -> Dictionary:
+	var lv := {}
+	for id in GameData.UNITS:
+		lv[id] = opts.get("core_level", 1)
+	for id in GameData.ELITES:
+		lv[id] = opts.get("elite_level", 1)
+	for id in GameData.CHAMPIONS:
+		lv[id] = opts.get("champ_level", 1)
+	return lv
 
 
 func _inc(d: Dictionary, k: Variant) -> void:
@@ -284,6 +331,11 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("  champion charges per battle %.2f (empowered %d%%, avg power %.1f)   side-turns a champion stood idle per charge %.1f" % [
 		st["champs"] / maxf(1, b), roundi(100.0 * st["champ_emp"] / maxf(1, st["champs"])),
 		float(st["champ_power"]) / maxf(1, st["champs"]), st["champ_idle"] / maxf(1, st["champs"])])
+	print("  elites: %d charged, %d%% broken before striking, %.1f hero damage per strike   champions: %d charged, %d%% broken, %.1f hero damage per strike" % [
+		st["elites"], roundi(100.0 * st["elite_broken"] / maxf(1, st["elites"])),
+		st["elite_hero"] / maxf(1, st["elite_strikes"]), st["champs"],
+		roundi(100.0 * st["champ_broken"] / maxf(1, st["champs"])), st["champ_hero"] / maxf(1, st["champ_strikes"])])
+	print("  strikes that took half a hero's HP or more: %.2f per battle" % [st["half_hits"] / maxf(1, b)])
 	print("  charge turns: %s" % _pct(st["charge"], f))
 	print("  ranks: %s" % _pct(st["rank"], f))
 	print("  troops: %s" % _pct(st["troop"], f))

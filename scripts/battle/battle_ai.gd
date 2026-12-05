@@ -31,6 +31,9 @@ static func choose(me: BattleSide, foe: BattleSide) -> Dictionary:
 				continue
 			var s := me.clone()
 			var score := _score(s.delete(c, i), s, foe, base) - 0.75 + randf() * 0.2
+			var p: Dictionary = me.columns[c][i]
+			if p["kind"] == "wall":
+				score -= 2.0 + p["hp"] # a wall is worth keeping unless the gap sets off something good
 			if score > best_score:
 				best_score = score
 				best = {"type": "delete", "c": c, "i": i}
@@ -45,7 +48,8 @@ static func _score(r: Dictionary, s: BattleSide, foe: BattleSide, base: float) -
 		if e["type"] == "formation":
 			for p in s.columns[e["col"]]:
 				if p["id"] == e["id"]:
-					v += p["power"] # empowered and strong troops are worth building
+					v += p.get("full", p["power"]) # empowered and strong troops are worth building
+					v += _bonk(e["col"], p, foe)
 					v += s.link_partners(p) * LINK_WEIGHT # will strike linked with another banner
 	for c in r["form_cols"]:
 		var soak := 0
@@ -96,3 +100,23 @@ static func _potential(s: BattleSide) -> float:
 
 static func _family(p: Dictionary) -> String:
 	return GameData.UNITS[p["unit"]]["family"]
+
+
+## A new formation that will strike before an enemy elite or champion charging in its path, with enough
+## power left after what stands in front to break it then: worth part of what that piece would deal
+## (they start weak and grow, so early hits pay; see BattleSide._start_ramp).
+static func _bonk(c: int, p: Dictionary, foe: BattleSide) -> float:
+	var power: int = p.get("full", p["power"])
+	var soak := 0
+	for t in foe.in_path(BattleSide.span(c, p)):
+		var q: Dictionary = t[1]
+		if q["kind"] == "formation" and q.has("full") and int(q["turns"]) > int(p["turns"]):
+			# by our strike the foe's turns have ticked p.turns times: what it will have grown by then
+			var grow := BattleSide.ramp_at(q, int(q["turns"]) - int(p["turns"])) - BattleSide.ramp_at(q, q["turns"])
+			if power - soak >= int(q["power"]) + grow:
+				return q["full"] * 0.5
+			return 0.0
+		soak += BattleSide.toughness(q)
+		if soak >= power:
+			return 0.0
+	return 0.0

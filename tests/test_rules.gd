@@ -50,11 +50,13 @@ func _init() -> void:
 	var ef: Dictionary = s.columns[0][0]
 	check(r["formations"] == 1 and ef["kind"] == "formation" and ef.get("elite", false) and ef["height"] == 2,
 		"elite + 2 units of its colour = a charging elite, still 2 rows tall")
-	check(ef["troop"] == "knight" and ef["rank"] == "standard" and ef["power"] == GameData.ELITES["knight"]["atk"]
+	check(ef["troop"] == "knight" and ef["rank"] == "standard" and ef["full"] == GameData.ELITES["knight"]["atk"]
+		and ef["power"] == roundi(GameData.ELITES["knight"]["atk"] * GameData.BIG_START)
 		and ef["turns"] == GameData.ELITES["knight"]["charge"], "it fights as the elite")
 	check(ef["members"] == ["knight", "spear", "brute"], "the units that joined it are its members")
 	var ke := form(["knight", "rider", "archer"])
-	check(ke["rank"] == "empowered" and ke["power"] == 9, "backed by its own family (Riders): empowered")
+	check(ke["rank"] == "empowered" and ke["full"] == 18 and ke["power"] == 9,
+		"backed by its own family (Riders): empowered (12 -> 18), starting at half")
 	check(not form(["knight", "rider"]).has("power") and form(["warden", "spear", "spear", "spear"])["elite"],
 		"one unit isn't enough; the elite takes the first two of a longer run")
 	s = BattleSide.new("E", {}, [], 10, 10, rng)
@@ -96,13 +98,14 @@ func _init() -> void:
 	check(r["formations"] == 1 and cf.get("champion", false) and is_same(cf, s.columns[1][0])
 		and cf["width"] == 2 and cf["height"] == 2,
 		"2 units of its colour behind each half: it charges, one 2x2 piece in both columns")
-	check(cf["power"] == GameData.CHAMPIONS["castellan"]["atk"] and cf["rank"] == "standard"
+	check(cf["full"] == GameData.CHAMPIONS["castellan"]["atk"] and cf["rank"] == "standard"
 		and cf["members"].size() == 5, "it fights as the champion (an Archer isn't Footmen: standard)")
 	check(s.heights().slice(0, 3) == [3, 3, 0], "the 4 units joined the banner")
 	s.tick_formations(1)
 	check(cf["turns"] == GameData.CHAMPIONS["castellan"]["charge"] - 1, "it ticks once, not once per column")
 	var cfam := champ("castellan", ["spear", "shield", "shield", "spear"])
-	check(cfam["rank"] == "empowered" and cfam["power"] == 15, "4 of its own family: empowered (10 -> 15)")
+	check(cfam["rank"] == "empowered" and cfam["full"] == 75 and cfam["power"] == 38,
+		"4 of its own family: empowered (50 -> 75), starting at half (37.5 rounds to 38)")
 	check(champ("castellan", ["spear", "spear", "spear"]).get("kind", "") == "champion", "3 units: still idle")
 
 	# One pool of power down both columns, nearest piece first (left column first at equal rows)
@@ -114,7 +117,8 @@ func _init() -> void:
 		ca.columns[3].append(ca.new_unit("brute", 2))
 		ca.columns[4].append(ca.new_unit("mystic", 2))
 	ca.resolve()
-	check(ca.columns[3][0]["power"] == 20, "empowered Ettin: 13 x 1.5 = 19.5 rounds to 20")
+	check(ca.columns[3][0]["full"] == 90 and ca.columns[3][0]["power"] == 45, "empowered Ettin: 60 x 1.5 = 90, half at first")
+	ca.columns[3][0]["power"] = 20
 	var wall := cd._make_wall(cd.new_unit("spear", 0))
 	var near := cd.new_unit("brute", 0)
 	var far := cd.new_unit("spear", 1)
@@ -210,6 +214,61 @@ func _init() -> void:
 	s.resolve()
 	check(s.columns[0].size() == 1 and s.columns[0][0]["hp"] == 1 + GameData.WALL_HP,
 		"a damaged double wall tops up")
+
+	# Walls can be dismissed: the soldier returns to the reserve and what stood behind closes up
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	s.columns[0] = [s._make_wall(s.new_unit("spear", 0)), s.new_unit("spear", 1)]
+	check(s.can_delete(0, 0), "a wall can be dismissed")
+	s.delete(0, 0)
+	check(s.columns[0].size() == 1 and s.columns[0][0]["kind"] == "unit" and s.reserve == ["spear"],
+		"dismissing it frees its soldier and the unit behind moves up")
+
+	# Walls grow with the hero's level: 2 at level 1, 7 at level 10 (the user's numbers)
+	check(GameData.wall_hp(1) == 2 and GameData.wall_hp(GameData.MAX_LEVEL) == 7, "walls 2 -> 7")
+	var steady := true
+	for l in range(2, GameData.MAX_LEVEL + 1):
+		steady = steady and GameData.wall_hp(l) >= GameData.wall_hp(l - 1) and GameData.wall_hp(l) - GameData.wall_hp(l - 1) <= 1
+	check(steady, "never more than +1 a level")
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	s.level = 10
+	check(s._make_wall(s.new_unit("spear", 0))["hp"] == 7 and s._make_wall(s.new_unit("shield", 0))["hp"] == 9,
+		"a level 10 hero's walls (Shieldbearers +2)")
+
+	# Troop levels: flat steps per tier (GameData.GROWTH)
+	check(GameData.stat("spear", "atk", 5) == 7.0 and GameData.stat("spear", "hp", 5) == 2.0
+		and GameData.stat("spear", "hp", 4) == 1.0, "a level 5 Spearman: ATK 3 -> 7, toughness 1 -> 2 (at level 5)")
+	check(GameData.stat("castellan", "atk", 4) == 71.0 and GameData.stat("warden", "hp", 3) == 5.0,
+		"champions +7 ATK a level, elites +0.5 toughness")
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	s.levels = {"spear": 3, "archer": 3}
+	check(form_on(s, ["spear", "spear", "archer"])["power"] == 5, "a level 3 Spearman formation hits for 5")
+	check(form_on(s, ["spear", "archer", "brute"])["power"] == 4, "militia grows with its members' average level (3,3,1 -> 2)")
+	check(s.new_unit("spear", 0)["hp"] == 1 and s.clone().levels == s.levels, "levels are cloned")
+
+	# Elites and champions start at half power and grow evenly to full by the time they strike
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	var wf := form_on(s, ["warden", "archer", "archer"])
+	var seen_p: Array = []
+	for k in 4:
+		s.tick_formations(1)
+		seen_p.append(wf["power"])
+	check(wf["full"] == 13 and seen_p == [9, 10, 12, 13] and wf["turns"] == 0,
+		"Warden: 7 (6.5 rounds up), then 9, 10, 12, 13 as it strikes")
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	wf = form_on(s, ["warden", "archer", "archer"])
+	BattleSide.damage(wf, 3)
+	for k in 4:
+		s.tick_formations(1)
+	check(wf["power"] == 10, "damage taken while charging is lost for good (13 - 3)")
+	var hitter := BattleSide.new("H", {}, [], 10, 10, rng)
+	hitter.columns[0] = [hitter.new_unit("brute", 0), hitter.new_unit("brute", 0), hitter.new_unit("brute", 0)]
+	hitter.resolve()
+	s = BattleSide.new("A", {}, [], 10, 10, rng)
+	s.columns[0] = [s.new_unit("warden", 1), s.new_unit("archer", 1), s.new_unit("archer", 1)]
+	s.resolve()
+	clog = hitter.strike(0, hitter.columns[0][0]["id"], s)
+	check(clog["kills"] == 1 and s.columns[0][0]["kind"] == "hole" and clog["hero_dmg"] == 1,
+		"empowered Brutes (8) break a fresh Warden (7) and hit the hero for 1")
 
 	# Horizontal match -> walls, sorted to the front
 	s = BattleSide.new("A", {"wall_hp": 1}, [], 10, 10, rng)
@@ -337,8 +396,8 @@ func sim(seed_value: int) -> Array:
 	for i in 20:
 		earmy.append(e["pool"][i % e["pool"].size()])
 	earmy.append_array([e["elite"], e["elite"], e["champion"]])
-	var sides := [BattleSide.new("P", h["mods"], army, 16, 16, rng, h["ability"]),
-		BattleSide.new("E", e["mods"], earmy, 16, 16, rng, e["ability"])]
+	var sides := [BattleSide.new("P", h["mods"], army, 30, 30, rng, h["ability"]),
+		BattleSide.new("E", e["mods"], earmy, 30, 30, rng, e["ability"])]
 	for s in sides:
 		s.reinforce()
 	var turn := 0
@@ -419,3 +478,12 @@ func board_ok(s: BattleSide) -> bool:
 		if h > BattleSide.ROWS:
 			return false
 	return true
+
+
+## form() on a given side (its levels and mods): what stands in front of column 0 afterwards.
+func form_on(s: BattleSide, units: Array) -> Dictionary:
+	s.columns[0] = []
+	for u in units:
+		s.columns[0].append(s.new_unit(u, 0))
+	s.resolve()
+	return s.columns[0][0]

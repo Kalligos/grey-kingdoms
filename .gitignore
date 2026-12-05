@@ -2,3 +2,5 @@
 *.import
 export/
 build/
+# Third-party reference material kept locally (not ours to publish)
+COH Faq.txt

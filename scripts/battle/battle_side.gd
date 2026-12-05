@@ -31,6 +31,8 @@ var hp := 0
 var max_hp := 0
 var meter := 0
 var ability := ""
+var level := 1 ## hero level: wall strength (GameData.wall_hp)
+var levels: Dictionary = {} ## troop id -> level (1 if missing): GameData.stat
 var rng: RandomNumberGenerator
 var _next_id := 0
 
@@ -57,6 +59,8 @@ func clone() -> BattleSide:
 	s.columns = columns.duplicate(true)
 	s._relink()
 	s.meter = meter
+	s.level = level
+	s.levels = levels
 	s._next_id = _next_id
 	return s
 
@@ -83,10 +87,15 @@ func reinforce_cost() -> int:
 	return 0 if int(mod("free_reinforce")) > 0 else 1
 
 
+## A troop's atk or hp at this side's level for it.
+func stat(unit_id: String, key: String) -> float:
+	return GameData.stat(unit_id, key, int(levels.get(unit_id, 1)))
+
+
 # ---------------------------------------------------------------- queries
 
 ## A new idle unit, elite or champion (GameData.ELITES / CHAMPIONS). A champion's "col" is set when it
-## is placed.
+## is placed. "max_hp" is its toughness when unhurt.
 func new_unit(unit_id: String, color: int) -> Dictionary:
 	_next_id += 1
 	var kind := "unit"
@@ -94,8 +103,9 @@ func new_unit(unit_id: String, color: int) -> Dictionary:
 		kind = "elite"
 	elif GameData.is_champion(unit_id):
 		kind = "champion"
+	var hp_ := int(stat(unit_id, "hp"))
 	var p := {"id": _next_id, "kind": kind, "unit": unit_id, "color": color,
-		"hp": GameData.unit(unit_id)["hp"], "height": size_of(unit_id), "members": [unit_id]}
+		"hp": hp_, "max_hp": hp_, "height": size_of(unit_id), "members": [unit_id]}
 	if kind == "champion":
 		p["width"] = 2
 		p["col"] = -1
@@ -235,8 +245,9 @@ func _drop(p: Dictionary, left: int) -> void:
 	columns[left + 1].append(p)
 
 
+## Idle pieces and walls can be dismissed (walls: the user's rule, 2026-12-04).
 func can_delete(c: int, i: int) -> bool:
-	return i >= 0 and i < columns[c].size() and is_idle(columns[c][i])
+	return i >= 0 and i < columns[c].size() and (is_idle(columns[c][i]) or columns[c][i]["kind"] == "wall")
 
 
 func can_reinforce() -> bool:
@@ -348,8 +359,8 @@ func move(a: int, b: int) -> Dictionary:
 	return resolve()
 
 
-## Dismiss an idle unit (it returns to the reserve). Units behind it slide forward, and every match
-## that the gap sets off is a cascade worth +1 action.
+## Dismiss an idle unit or a wall (its soldier returns to the reserve). Units behind it slide forward,
+## and every match that the gap sets off is a cascade worth +1 action.
 func delete(c: int, i: int) -> Dictionary:
 	var p: Dictionary = columns[c][i]
 	_take(c, p)
@@ -424,13 +435,17 @@ func gain_meter(n: int) -> void:
 ## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike (a
 ## champion's col is its left column). Ready formations of the same colour strike together as a linked
 ## charge: each one's power grows by link_bonus(size), and "link" records the link's size.
+## A charging elite or champion grows toward its full power on each tick (see _start_ramp).
 func tick_formations(amount: int = 1) -> Array:
 	var ready: Array = []
 	var by_color := {}
 	for e in pieces():
 		var p: Dictionary = e[1]
 		if p["kind"] == "formation":
+			var before: int = p["turns"]
 			p["turns"] -= amount
+			if p.has("full"):
+				p["power"] += ramp_at(p, p["turns"]) - ramp_at(p, before)
 			if p["turns"] <= 0:
 				ready.append([e[0], p["id"]])
 				by_color[p["color"]] = by_color.get(p["color"], []) + [p]
@@ -442,6 +457,13 @@ func tick_formations(amount: int = 1) -> Array:
 			p["link"] = group.size()
 			p["power"] = int(round(p["power"] * (1.0 + link_bonus(group.size()))))
 	return ready
+
+
+## A ramping formation's power (before damage and link bonuses) with t turns left: its "start" power
+## when it began charging ("charge" turns left), its "full" power when it strikes.
+static func ramp_at(p: Dictionary, t: int) -> int:
+	var left := clampf(float(t) / maxf(1.0, float(p["charge"])), 0.0, 1.0)
+	return int(round(float(p["full"]) - float(p["full"] - p["start"]) * left))
 
 
 ## Power bonus for each banner in a link of n banners: a pair gets LINK_BONUS, each extra one LINK_STEP.
@@ -841,7 +863,7 @@ func _merge_into(c: int, members: Array, f: Dictionary) -> Array:
 
 ## The formation fights as one troop, the type most of its members share, with that type's ATK as its
 ## power and its charge as its timer. 3 alike = empowered (+EMPOWERED_BONUS), 2 alike = standard (the
-## odd one only fills the rank), all different = neutral militia.
+## odd one only fills the rank), all different = neutral militia (which grows with its members' levels).
 ## "members" keeps the real units, which return to the reserve.
 func _make_formation(members: Array) -> Dictionary:
 	var ids: Array = []
@@ -855,10 +877,13 @@ func _make_formation(members: Array) -> Dictionary:
 	var color: int = members[0]["color"]
 	if n == 1:
 		var mil: Dictionary = GameData.MILITIA
-		return _formation(color, float(mil["atk"]), int(mil["charge"]), int(mil["meter"]), ids, "militia",
-			"neutral")
+		var lv := 0.0
+		for u in ids:
+			lv += float(levels.get(u, 1)) / ids.size()
+		var matk := float(mil["atk"]) + floorf(float(GameData.GROWTH["unit"]["atk"]) * (roundi(lv) - 1))
+		return _formation(color, matk, int(mil["charge"]), int(mil["meter"]), ids, "militia", "neutral")
 	var d: Dictionary = GameData.UNITS[troop]
-	var atk := float(d["atk"])
+	var atk := stat(troop, "atk")
 	var meter_bonus := int(d["meter"])
 	var rank := "standard"
 	if n == 3:
@@ -874,7 +899,7 @@ func _make_elite(members: Array) -> Dictionary:
 	var e: Dictionary = members[0]
 	var d: Dictionary = GameData.ELITES[e["unit"]]
 	var ids: Array = [e["unit"], members[1]["unit"], members[2]["unit"]]
-	var atk := float(d["atk"])
+	var atk := stat(e["unit"], "atk")
 	var meter_bonus := int(d["meter"])
 	var rank := "standard"
 	if GameData.UNITS[ids[1]]["family"] == d["family"] and GameData.UNITS[ids[2]]["family"] == d["family"]:
@@ -884,7 +909,7 @@ func _make_elite(members: Array) -> Dictionary:
 	var f := _formation(e["color"], atk, int(d["charge"]), meter_bonus, ids, e["unit"], rank)
 	f["height"] = 2
 	f["elite"] = true
-	return f
+	return _start_ramp(f)
 
 
 ## A charging champion: the champion with the 4 units that stood behind it (members[0] is the champion).
@@ -898,7 +923,7 @@ func _make_champion(members: Array) -> Dictionary:
 		ids.append(m["unit"])
 		if GameData.UNITS[m["unit"]]["family"] != d["family"]:
 			family = false
-	var atk := float(d["atk"])
+	var atk := stat(ch["unit"], "atk")
 	var meter_bonus := int(d["meter"])
 	var rank := "standard"
 	if family:
@@ -910,6 +935,17 @@ func _make_champion(members: Array) -> Dictionary:
 	f["width"] = 2
 	f["col"] = ch["col"]
 	f["champion"] = true
+	return _start_ramp(f)
+
+
+## Elites and champions start charging at GameData.BIG_START of their power ("full") and grow evenly to
+## all of it by the time they strike (tick_formations), so they are easier to break early. Damage they
+## take while charging is lost for good; the growth still comes.
+func _start_ramp(f: Dictionary) -> Dictionary:
+	f["full"] = f["power"]
+	f["start"] = maxi(1, int(round(f["power"] * GameData.BIG_START)))
+	f["charge"] = f["turns"]
+	f["power"] = f["start"]
 	return f
 
 
@@ -922,8 +958,9 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 		"troop": troop, "rank": rank, "meter": meter_bonus}
 
 
+## A wall's strength grows with the hero's level (GameData.wall_hp).
 func _make_wall(u: Dictionary) -> Dictionary:
-	var hp_ := GameData.WALL_HP + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
+	var hp_ := GameData.wall_hp(level) + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
 		"members": [u["unit"]]}

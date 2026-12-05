@@ -93,13 +93,30 @@ is installed).
 
   **A unit's ATK stat is its formation's power, with no hidden multiplier** (the user found a "x3"
   confusing). **Numbers start small and grow with troop upgrades** (user, 2026-12-04): a Spearman hits
-  for 3, a Brute for 5, heroes have 14–16 HP. Prefer flat +1 bonuses; small percentages round away.
+  for 3, a Brute for 5. Heroes had 14–16 HP; since elites and champions got their Clash of Heroes
+  numbers the quick fight uses 28–32 (hero HP by level is open, DESIGN.md Levels). Prefer flat +1
+  bonuses; small percentages round away.
   The user wants unit types to matter enough that players rotate troops when a type is used up.
-- Charge times are mostly 2–3, a few 4; Archers 1 (user's rule).
+- Charge times are mostly 2–3, a few 4; Archers 1 (user's rule, for core troops). Elites and champions
+  charge like Clash of Heroes: elites mostly 4 (a few 2–3), champions 4–6 (user, 2026-12-04).
+- Elites and champions start charging at 50% of their power and grow evenly to full by the time they
+  strike, so bonking them early pays (user, 2026-12-04; `BattleSide._start_ramp`, `ramp_at`). Their
+  power is also their toughness while charging, as for every banner.
+- Clash of Heroes is the balance reference. Its listed attack is the damage the formation does (no x3,
+  user). Elites unlock there when cores are about level 2–3 and champions at 3–4, and champions always
+  hit very hard (user). Level-1 stats of every CoH unit are in the user's `COH Faq.txt` (untracked; never
+  commit it). Keep the CoH ratios (elites about 3x a core formation, champions about 9x) and let hero
+  HP jump when elites join (user, 2026-12-05). Hero level cap 10; maybe 15+ in the final campaign.
+- Champions are meant to be really strong when they hit. Their long charge is the counterplay: walls,
+  elites or champions (later with defensive abilities) in front of them, and sniping their power with
+  fast units while they charge (user, 2026-12-05). The AI should learn to do this.
+- Hero abilities should be really powerful, as in CoH (the user's screenshots, DESIGN.md Levels).
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
   Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
   the matches this sets off are that side's cascades ("hole" pieces, `BattleSide.knock_out()`, `settle()`).
+- Walls: strength 2 at hero level 1, 6–7 at level 10, the max level in CoH (user, 2026-12-04;
+  `GameData.wall_hp`). Walls can be dismissed like units (user).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
   reserve (keeping it locked in the wall made armies vanish into walls and stalled battles).
 - Elites (1x2): two units of the elite's colour right behind it make it charge; they join it and the
@@ -109,7 +126,7 @@ is installed).
   half (any 4 of its colour) make it charge down both columns with one pool of power; 4 of its family
   make it empowered. The sims showed "only 4 of its family" charges about 4x less often (the user
   expected it to feel bad). Nothing sorts past a champion; reinforce puts it as far forward as it fits.
-- Dismiss = drag a unit onto the enemy's side. The Dismiss button stays until potions/relic powers
+- Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
   in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette.

@@ -14,7 +14,7 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 ## How to play
 - **Tap** one of your units to select it.
 - If it's the back unit of its column, **tap another column** (or **drag** it there) to move it.
-- **Drag** any unit onto the enemy's side to **dismiss** it (or select it and press **Dismiss**).
+- **Drag** any unit or wall onto the enemy's side to **dismiss** it (or select it and press **Dismiss**).
 - Your remaining actions are the gold pips under **End turn**.
 - **3 same colour vertically** → a charging attack. It strikes when its timer (T) reaches 0.
   It fights as the type most of its units share: 3 of a type are empowered (gold trim), 2 of a type
@@ -31,6 +31,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
   (pointed banner); 2 of its own family make it empowered.
 - **Champions** stand 2 columns wide and 2 rows tall. Put 2 units of its colour right behind each half
   (4 in all) and it charges down both columns at once; 4 of its own family make it empowered.
+- Elites and champions start charging at half power and grow each turn until they strike: break them
+  early.
 - Fill your meter by dealing damage, then use your hero's ability.
 
 ## Tests

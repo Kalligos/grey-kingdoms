@@ -418,7 +418,9 @@ func _on_release(cell: Vector2i, pos: Vector2) -> void:
 	elif pressing_selected and _on_selected(cell):
 		_clear_selection() # a tap on the selected piece (either half of a champion) lets it go
 	elif dragging and selected != NONE and cell.x >= 0 and cell.x != selected.x:
-		if not _sel_is_back():
+		if me.columns[selected.x][selected.y]["kind"] == "wall":
+			_flash("Walls can't move, only be dismissed")
+		elif not _sel_is_back():
 			_flash("Only the back unit can move")
 		elif me.can_move(selected.x, cell.x):
 			_move(selected.x, cell.x)
@@ -995,7 +997,10 @@ func _draw() -> void:
 			var held: int = selected.x - int(vis[sk]["p"].get("col", selected.x)) # a champion's half
 			var gx := roundf(pointer.x - 7.0 - held * CELL)
 			var gy := roundf(pointer.y - 7.0)
-			_draw_unit(vis[sk]["p"], gx, gy, 0.6, 0.0)
+			if vis[sk]["p"]["kind"] == "wall":
+				_draw_wall(vis[sk]["p"], gx, gy, 0.6, 0.0)
+			else:
+				_draw_unit(vis[sk]["p"], gx, gy, 0.6, 0.0)
 			if _over_enemy(pointer):
 				_text("DISMISS", roundf(pointer.x - PixelArt.text_width("DISMISS") / 2.0), gy - 7.0,
 					PixelArt.PAPER, {"outline": PixelArt.RUBRIC})
@@ -1055,7 +1060,7 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 	var h: float = p["height"] * CELL - 1
 	_tex(PixelArt.unit_tex(p["unit"], p["color"]), x, y, Color(1, 1, 1, a))
-	if p["hp"] < GameData.unit(p["unit"])["hp"]: # wounded: show what is left
+	if p["hp"] < int(p.get("max_hp", p["hp"])): # wounded: show what is left
 		_rect(x, y + h - 7, 5, 7, _a(INK, a))
 		_text(str(p["hp"]), x + 1, y + h - 6, PixelArt.PAPER, {"alpha": a})
 	if fl > 0.0:
@@ -1162,7 +1167,8 @@ func _draw_buttons() -> void:
 	var me: BattleSide = sides[PLAYER]
 	var mine := _my_turn()
 	if selected != NONE:
-		_draw_button(0, ["DISMISS", "UNIT"], mine and me.can_delete(selected.x, selected.y))
+		var what := "WALL" if me.columns[selected.x][selected.y]["kind"] == "wall" else "UNIT"
+		_draw_button(0, ["DISMISS", what], mine and me.can_delete(selected.x, selected.y))
 	else:
 		_draw_button(0, ["REINFORCE", "%d LEFT" % me.reserve.size()], mine and me.can_reinforce())
 	var ab := "-"
