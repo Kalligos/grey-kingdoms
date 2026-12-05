@@ -37,7 +37,7 @@ func _process(_d: float) -> bool:
 			match a["type"]:
 				"move": cur._after_action(me.move(a["a"], a["b"]))
 				"delete": cur._after_action(me.delete(a["c"], a["i"]))
-				"reinforce": me.reinforce(); cur._after_action({}, me.reinforce_cost())
+				"reinforce": cur._after_action({}, me.call_reinforcements())
 				"ability": cur._on_ability()
 				_: cur._on_end()
 	return frames > 60000

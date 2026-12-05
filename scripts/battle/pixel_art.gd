@@ -3,11 +3,14 @@ extends RefCounted
 ## Woodcut pixel art for the battle screen: palette, sprites and pixel fonts, all defined in code
 ## (no image files) and baked into small cached textures.
 ##
-## The battle screen is drawn on a 144x256 art-pixel grid, scaled SCALE times to the 720x1280
-## design size. Style: black ink lines over colour washes, hatched shading, paper boards.
+## The battle screen is drawn on a 180x320 art-pixel grid, scaled SCALE times to the 720x1280
+## design size. A board cell is CELL art pixels and a piece TILE (a 1-pixel gap between pieces).
+## Style: black ink lines over colour washes, hatched shading, paper boards.
 ## Every sprite and both fonts are original.
 
-const SCALE := 5
+const SCALE := 4
+const CELL := 20 ## art pixels per board cell
+const TILE := CELL - 1 ## a one-cell piece (unit, wall, banner cloth width)
 
 # ---------------------------------------------------------------- palette ("Deep pigments")
 const INK := Color("#1b1611")
@@ -39,348 +42,426 @@ static func dark(c: int) -> Color:
 
 
 # ---------------------------------------------------------------- sprites
-## Unit figures, 13x13, drawn at +1,+1 on a 15x15 tile (elites 13x29, champions 29x29).
-## o ink outline, w cloth (team wash), m steel, g gold, s skin, d wood/leather, h horse coat.
+## Unit figures, 17x17, drawn at +1,+1 on a 19x19 tile (elites 17x37, champions 37x37).
+## o ink outline, w cloth (team wash), x shade (dark team wash), m steel, g gold, s skin, d wood/leather.
 const FIG := {
 	"spear": [
-		"..........m..",
-		".....o...mmm.",
-		"....omo...m..",
-		"...ommmo..d..",
-		"...ommmo..d..",
-		"...osmso..d..",
-		"....oso...d..",
-		"oooowwwoo.d..",
-		"oggowwwwwsd..",
-		"ogmowwwwo.d..",
-		".ogowwwwo.d..",
-		"..o.owwwo.d..",
-		"....oo.oo.d..",
+		".............m...",
+		"......ooo...mmm..",
+		".....ommmo..mmm..",
+		"....ooooooo..m...",
+		".....osmso...d...",
+		".....ossso...d...",
+		"......oso....d...",
+		"ooooooowwwwood...",
+		"ogggggowwwwwsd...",
+		"ogwmwgowwwxo.d...",
+		"ogmmmgowwwxo.d...",
+		"ogwmwgoddddo.d...",
+		".ogggoowwwxo.d...",
+		"..ogo.owwxwo.d...",
+		"......owowo..d...",
+		"......owowo..d...",
+		".....oo.oo...d...",
 	],
 	"archer": [
-		"..d..........",
-		".dm...ooo..g.",
-		".dm..odddo.g.",
-		"d.m..osssodd.",
-		"d.m...oso.dd.",
-		"dswwwwwwwodd.",
-		"d.m.owwwwodd.",
-		"d.m.owwwwod..",
-		".dm.owgwwo...",
-		".dm.owwwwo...",
-		"..d..owwo....",
-		".....o..o....",
-		"....oo..oo...",
+		".................",
+		"....dm..oo....m.m",
+		"...d.m.owwo....m.",
+		"..d..mowwwwo..oxo",
+		"..d..mowxxxo..oxo",
+		".d...mowosoo.oxo.",
+		".d...mowssso.oxo.",
+		".d...m.oxxxooxo..",
+		"mmmmssowwwxwoxo..",
+		".d.osswowxwwoo...",
+		".d...mowwwwxo....",
+		".d...moddgddo....",
+		"..d..mowwxwwo....",
+		"..d..m.owowo.....",
+		"...d.m.owowo.....",
+		"....dm.owowo.....",
+		"......oo.oo......",
 	],
 	"brute": [
-		"..o.....o.dm.",
-		"..om...mo.dmm",
-		"...ommmo..dmm",
-		"...osmso..dmm",
-		"...odddo..dm.",
-		".ooowwwoood..",
-		"owwwwwwwwsd..",
-		"owwwwwwwwod..",
-		"owwmmmmwwod..",
-		".owwwwwwwod..",
-		"..owwowwo.d..",
-		"..owo.owo.d..",
-		".ooo..ooo.d..",
+		".o.........o.ooo.",
+		".om.ooooo.moodmdo",
+		"..oommmmmoo.omddo",
+		"...ogggggo..oddmo",
+		"...osososo...odo.",
+		"...ossssso...d...",
+		"...oxoxoxo...d...",
+		"ooo.oooooooo.d...",
+		"ossosssssssssds..",
+		"ossososossooosd..",
+		"ossosssssso..d...",
+		"ossossossso..d...",
+		"osooddgddo...d...",
+		"oooowxwxwo...d...",
+		"...owowowo.......",
+		"...oso.oso.......",
+		"..ooo...ooo......",
 	],
 	"shield": [
-		".....ooo.....",
-		"....ommmo....",
-		"....osmso....",
-		"..ooooooooo..",
-		"..ogggggggo..",
-		"..ogwwwwwgo..",
-		"..ogwwmwwgo..",
-		"..ogwmmmwgo..",
-		"..ogwwmwwgo..",
-		"..ogwwwwwgo..",
-		"..ogggggggo..",
-		"..ooooooooo..",
-		"...oo...oo...",
+		"......ooooo......",
+		".....ommmmxo.....",
+		"...ooooooooooo...",
+		".....osososo.....",
+		".....ossssso.....",
+		"..ooooooooooooo..",
+		"..ogggggggggggo..",
+		"..ogmmmwwwmmmgo..",
+		"..ogmmmwwwmmmgo..",
+		"..ogmmmwwwmmmgo..",
+		"...ogwwwwwwwgo...",
+		"....ogwwwwwgo....",
+		"....oogwwwgoo....",
+		"....owogwgowo....",
+		"....owoogoowo....",
+		"....owo.o.owo....",
+		"...oooo...oooo...",
 	],
 	"man_at_arms": [ # plate, a visored helm and a poleaxe
-		"..........m..",
-		"....ooo...mmm",
-		"...ommmo.mmmm",
-		"...ooooo..dmm",
-		"...ommmo..d..",
-		".oomwwwmood..",
-		"ommmwwwmmsd..",
-		"omowwgwwo.d..",
-		"omowgggwo.d..",
-		"omowwgwwo.d..",
-		".o.ommmmo.d..",
-		"...omomo..d..",
-		"..ooo.ooo.d..",
+		"..............m..",
+		"..............m..",
+		"...........ommdo.",
+		"....ooooo.ommmdmo",
+		"...ommmmmoommmdmo",
+		"...ooooooo.ommd..",
+		"...ommmmmo....d..",
+		"....ommmo.....d..",
+		"..oommmmmoo...d..",
+		".ommowwwommmmsd..",
+		".omowwgwwomo..d..",
+		".omowgggwomo..d..",
+		".omowwgwwomo..d..",
+		"..oommmmmoo...d..",
+		"...omo.omo....d..",
+		"...omo.omo....d..",
+		"..oooo.oooo...d..",
 	],
 	"rider": [
-		"...ooo.......",
-		"..ommmo...oo.",
-		"..osmso..ohho",
-		"..owwwo..ohho",
-		"..owwwo.oohho",
-		"..owswo.ohhoo",
-		"oooodoooohho.",
-		"dohhdhhhhhho.",
-		"dohhhhhhhhho.",
-		"d.ohhhhhhho..",
-		"..oo....oo...",
-		"..oo....oo...",
-		"..oo.....oo..",
+		".....ooo.........",
+		"....owwwo.....oo.",
+		"....owsxo....omo.",
+		"m...owsso...ommmo",
+		".d..owwwo..ommoom",
+		"..d.owwwwo.ommmmo",
+		"...dwswwwoommo.o.",
+		"....dooooommmo...",
+		".oooomgggmmmmo...",
+		"ommmmmmmmmmmmo...",
+		"ommmmmmmmmmmmo...",
+		".ommoooooommo....",
+		"..omo....omo.....",
+		"..omo....omo.....",
+		"..omo....omo.....",
+		"..oo.....oo......",
+		".................",
 	],
 	"mystic": [
-		"..........g..",
-		".........gwg.",
-		"..........g..",
-		".....o....d..",
-		"....odo...d..",
-		"...odddo..d..",
-		"...ossso..d..",
-		"..owwwwwosd..",
-		"..owwgwwo.d..",
-		".owwwgwwwod..",
-		".owwwgwwwod..",
-		".owwwgwwwod..",
-		".ooooooooood..",
+		".............ggg.",
+		"............g...g",
+		"............g...g",
+		"......o......ggg.",
+		".....owo......d..",
+		"....owwwo.....d..",
+		"...owxxxwo....d..",
+		"...owosowo....d..",
+		"...owsssxo....d..",
+		"..owwxsxwwo...d..",
+		"..owwwgwwwwossd..",
+		".owwwwgwwxxo..d..",
+		".owwwwgwwxxo..d..",
+		".owwwwgwwwxo..d..",
+		"owwwwwgwwwxxo.d..",
+		"owwwwwgwwwwxo.d..",
+		"ooooooooooooo.d..",
 	],
-	# Elites: 13x29, drawn at +1,+1 on a 15x31 tile (2 cells).
+	# Elites: 17x37, drawn at +1,+1 on a 19x39 tile (2 cells).
 	"warden": [ # armoured halberdier: great helm, crossed tabard, mail
-		"...........m.",
-		"...........m.",
-		"........ommd.",
-		".......ommmdo",
-		".......ommmd.",
-		"........oomd.",
-		"....ooo....d.",
-		"...ommmo...d.",
-		"..ommmmmo..d.",
-		"..ooooooo..d.",
-		"..ommmmmo..d.",
-		"...ommmo...d.",
-		".ooooooooo.d.",
-		"ommowwwommod.",
-		"ommwwgwwmmsd.",
-		".oowgggwoo.d.",
-		"..owwgwwo..d.",
-		"..owwgwwo..d.",
-		"..owwwwwo..d.",
-		"..ogggggo..d.",
-		"..ommmmmo..d.",
-		"..omomomo..d.",
-		"..ommmmmo..d.",
-		"...om.mo...d.",
-		"...om.mo...d.",
-		"...om.mo...d.",
-		"...om.mo...d.",
-		"..oom.moo..d.",
-		"..ooo.ooo..d.",
+		"...............m.",
+		"...............m.",
+		"............oo.d.",
+		"...........ommmd.",
+		"..........ommmmdo",
+		"..........ommmmd.",
+		".......g...ommmd.",
+		"......ggg...oo.d.",
+		".....ooooo.....d.",
+		"....ommmmmo....d.",
+		"...ommmmmmmo...d.",
+		"...ommmmmmmo...d.",
+		"...ooooooooo...d.",
+		"...ommmommmo...d.",
+		"...omomomomo...d.",
+		"....ooooooo....d.",
+		".ooooooooooooo.d.",
+		"ommmowwgwwommmod.",
+		"ommmowwgwxommmod.",
+		"ommmogggggommmod.",
+		".oooowwgwwoooo.d.",
+		"..omowwgwxomo..d.",
+		"..omowwgxwomo..d.",
+		"..omowwwwwomo..d.",
+		"..osowwwwxossssd.",
+		"..ooogggggoooood.",
+		"...ommmmmmmo...d.",
+		"...omomomomo...d.",
+		"...ommmmmmmo...d.",
+		"....omo.omo....d.",
+		"....omo.omo....d.",
+		"....omo.omo....d.",
+		"....omo.omo....d.",
+		"....omo.omo....d.",
+		"....omo.omo....d.",
+		"...oomo.omoo...d.",
+		"...oooo.oooo...d.",
 	],
 	"knight": [ # plumed helm, kite shield, lance with pennon
-		".m...........",
-		".dooo........",
-		".dwwwo.g.....",
-		".dwwo.ggg....",
-		".doo...g.....",
-		".d....ooo....",
-		".d...ommmo...",
-		".d...ommmo...",
-		".d...ooooo...",
-		".d...ommmo...",
-		".d....ooo....",
-		".d.oooooooooo",
-		".d.owwwoggggo",
-		".dswwwwogwwgo",
-		".d.owwwogwwgo",
-		".d.owwwogmmgo",
-		".d.owwwogwwgo",
-		".d.ogggogwwgo",
-		".d.owwwogwwgo",
-		".d.owwwogwwgo",
-		".d.owwwwoggo.",
-		".d..owwwwoo..",
-		".d..ommmmo...",
-		".d...om.mo...",
-		".d...om.mo...",
-		".d...om.mo...",
-		".d...om.mo...",
-		".d..oom.moo..",
-		".d..ooo.ooo..",
+		".m.......g.......",
+		".doooo..ggg......",
+		".dwwwwo..g.......",
+		".dwwoo.ooooo.....",
+		".doo..ommmmmo....",
+		".d....ommmmmo....",
+		".d....ooooooo....",
+		".d....ommommo....",
+		".d....omomomo....",
+		".d.....ooooo.....",
+		".d.oooooooooo....",
+		".dommmoxwwooooooo",
+		".dommmowwxogggggo",
+		".dooooowgwogwmxgo",
+		".domo.oxgwogwmwgo",
+		".domo.ogggogwmwgo",
+		".domo.owgwommmmmo",
+		".dso..oxgwogwmwgo",
+		".do...owwxogwmwgo",
+		".d...owwxwogwmxgo",
+		".d...owxwwogwmwgo",
+		".d...owwwxogwmwgo",
+		".d...oggggoogwgoo",
+		".d...owxwwwoogoo.",
+		".d..ommmmmmoooo..",
+		".d..omomomoo.o...",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d..omo.omo......",
+		".d.oomo.omoo.....",
+		".d.oooo.oooo.....",
 	],
 	"wodewose": [ # the shaggy wild man of the woods: leaf wreath, club, girdle of leaves
-		".ooo.........",
-		"odddo........",
-		"odddo..g.g...",
-		"odddo.ggggg..",
-		".odo.owwwwwo.",
-		".odo.osdsdso.",
-		".odo.ossssso.",
-		".odo.owsssow.",
-		".odo..owwwo..",
-		".odo.owwwwwo.",
-		".odswwwwowwwo",
-		".odowwowwwwwo",
-		"..d.owwwwowso",
-		"....owowwwwo.",
-		"....owwwwowo.",
-		"....owwowwwo.",
-		"....owwwwwwo.",
-		"....oggggggo.",
-		"....owwowwwo.",
-		"....owwwwowo.",
-		".....owwwwo..",
-		".....ow..wo..",
-		".....ow..wo..",
-		".....ow..wo..",
-		".....ow..wo..",
-		".....ow..wo..",
-		".....ow..wo..",
-		"....oss..sso.",
-		"....ooo..ooo.",
+		".ooo....g.g.g....",
+		"odmdo..ggggggg...",
+		"odddo.owwwwwwwo..",
+		"omddo.owsososwo..",
+		"odddo.owssssswo..",
+		"oddmo.owwsxswwo..",
+		".ooo..owwwwwwwo..",
+		"..d....owwxwwo...",
+		"..d.....owwwo....",
+		"..d.ooooowwwooooo",
+		"..dowxwwxwwxwwxwo",
+		"..doxwwxwwxwwxwww",
+		".osswwxwwxwwxwwxo",
+		".osowxwwxwwxwoxwo",
+		".oo.owwxwwxwwowwo",
+		"..d.owxwwxwwxowxo",
+		"....oxwwxwwxwoxwo",
+		"....owwxwwxwwowwo",
+		"....owxwwxwwxowxo",
+		"....oxwwxwwxwoxwo",
+		"....owwxwwxwwosso",
+		"....oggggggggoooo",
+		"....ogwgwgwgwo...",
+		"....owgwgwgwgo...",
+		".....oxwo.owxo...",
+		".....owwo.oxwo...",
+		".....owxo.owwo...",
+		".....oxwo.owxo...",
+		".....owwo.oxwo...",
+		".....owxo.owwo...",
+		".....oxwo.owxo...",
+		".....owwo.oxwo...",
+		".....owxo.owwo...",
+		".....oxwo.owxo...",
+		"....osso..osso...",
+		"...osssso.ossso..",
+		"...oooooo.ooooo..",
 	],
-	"castellan": [ # plate, crowned great helm, tower shield, sword held high
-		"........................m....",
-		".............g.g.g.....omo...",
-		"...........ogggggggo...omo...",
-		"...........ommmmmmmo...omo...",
-		"...........omooooomo...omo...",
-		"...........ommomommo...omo...",
-		"...........ommmmmmmo...omo...",
-		"...oooooo...ommmmmo....omo...",
-		"..owwwwwwo.ommmmmmmmo..omo...",
-		".owwwwwwwwoommmmmmmmmo.omo...",
-		".owwwggwwwowwwwwwwwmmmoomo...",
-		".owwwggwwwowwwwwwwwommoomo...",
-		".owggggggwowwwwgwwwommoomo...",
-		".owggggggwowwwgggwwommoomo...",
-		".owwwggwwwowwwwgwwwommoomo...",
-		".owwwggwwwowwwwwwwwommggggg..",
-		".owwwggwwwowwwwwwwwomsssso...",
-		".owwwggwwwowwwwwwwwoooood....",
-		".owwwggwwwoggggggggo....g....",
-		".owwwggwwwowwwwwwwwo.........",
-		".owwwggwwwowwwwwwwwo.........",
-		".owwwwwwwwowwwwowwwo.........",
-		"..owwwwwwo.ommmommmo.........",
-		"...owwwwo..ommmommmo.........",
-		"....owwo...ommmommmo.........",
-		".....oo....ommmommmo.........",
-		"...........ommmommmo.........",
-		"..........oommmommmoo........",
-		"..........ooooo.ooooo........",
+	# Champions: 37x37, on a 39x39 tile (2x2 cells).
+	"castellan": [ # plate, crowned great helm, tower shield, sword held upright
+		"...............g.g.g.g.g......m......",
+		"...............ggggggggg.....omo.....",
+		"..............ommmmmmmmmo....omo.....",
+		"..............ommmmmmmmmo....omo.....",
+		"..............omooooooomo....omo.....",
+		"..............ommmmommmmo....omo.....",
+		"..............ommmmommmmo....omo.....",
+		"..............ommomommomo....omo.....",
+		"...............ommmommmo.....omo.....",
+		"...ooooooooo....ooooooo......omo.....",
+		"..owwwgggwwwoooooooooooooooooomo.....",
+		".owwwwgggwxwwowwwwwgwwxwwommmomo.....",
+		".owwwwgggxwwxowwwwwgwxwwxommmmoo.....",
+		".owwwwgggwwxwowwgggggggxwommmmoo.....",
+		".owwwwgggwxwwowwwwwgwwxwwommmmoo.....",
+		".ogggggggggggowwwwwgwxwwxooooooo.....",
+		".ogggggggggggowwwwwgxwwxwoomoomo.....",
+		".ogggggggggggowwwwwgwwxwwoomoomo.....",
+		".owwwwgggxwwxowwwwwgwxwwxoomoomo.....",
+		".owwwwgggwwxwowwwwwgxwwxwoomoggggg...",
+		".owwwwgggwxwwowwwwwgwwxwwoomososso...",
+		".owwwwgggxwwxowwwwwgwxwwxoomososso...",
+		".owwwwgggwwxwowwwwwgxwwxwo..ooooo....",
+		".owwwwgggwxwwowwwwwwwwxwwo...ogo.....",
+		".owwwwgggxwwxogggggggggggo...........",
+		".owwwwgggwwxwommmmmommmmmo...........",
+		".owwwwgggwxwwommmmmommmmmo...........",
+		".owwwwgggxwwxooooooooooooo...........",
+		".owwwwgggwwxwoommoo.ommoo............",
+		"..owwwgggwxwo.omomo.omomo............",
+		"...owwgggxwo..ooooo.ooooo............",
+		"....owgggwo...ommoo.ommoo............",
+		".....ooooo....omomo.omomo............",
+		"..............ommmo.ommmo............",
+		".............oommoo.ommooo...........",
+		".............ommomo.omommo...........",
+		".............oooooo.oooooo...........",
 	],
 	"destrier": [ # a barded warhorse charging left, its rider with an upright lance
-		"......................m......",
-		"................g.....dwwww..",
-		"..............ooooo...dwww...",
-		"..............ommmo...dww....",
-		".....oo.......oommo...d......",
-		"....ommo......ommmo...d......",
-		"...ommmmo......omo....d......",
-		"..omommmwo....owwwwo..d......",
-		".ommmmmwwwo..owwgwwwosd......",
-		"ommmmmmwwwwo.owwgwwwwod......",
-		"omommmowwwwwoowwwwwwo.d......",
-		".oooooowwwwwwogggggggodoooo..",
-		".....owwwwwwwwwomowwwwwwwwo..",
-		"....owwwwwwwwwwomowwwwwwwwod.",
-		"....owwwgwwwwwwomowwwwgwwwodd",
-		"....owwgggwwwwwoooowwgggwwo.d",
-		"....owwwgwwwwwwwwwwwwwgwwwo.d",
-		"....owwwwwwwwwwwwwwwwwwwwwod.",
-		"....ogggggggggggggggggggggo.d",
-		"....ooooooooooooooooooooooo..",
-		".......oho.oho....oho.oho....",
-		".......oho.oho....oho.oho....",
-		".......oho.oho....oho.oho....",
-		"......oho..oho....oho..oho...",
-		".....oho...oho....oho...oho..",
-		".....oho...oho...oho....oho..",
-		"....oho....oho...oho.....oho.",
-		"....ooo....ooo...ooo.....ooo.",
-		".............................",
+		".......................g.....m.......",
+		"......................ggg....dooooo..",
+		".....................ooooo...dwwwwwo.",
+		"....................ommmmmo..dwwwoo..",
+		".........oo.........ommmmmo..doo.....",
+		"........omo.........ooooooo..d.......",
+		"......oommo.........ommommo..d.......",
+		"....oommmmo..........ooooo...d.......",
+		"..oommmmmmo.......oooooooooood.......",
+		".ommoommmmo.......owwwwgxwwxod.......",
+		"ommmmmmmmwo.......owwwwgwwxwss.......",
+		"omommmmmwwwo......owwgggggwwss.......",
+		".oooooomwwwwwo....owwwwgxwwxod.......",
+		"......owwwwwwwo...owwwwgwwxwod.......",
+		".......owwgwwwwwo.owwwwgwxwwod.......",
+		".......owwgwwwwwwoooooooooooooooooo..",
+		"......owwwwwwwwwwwggggggggggwwwwwwodo",
+		"......owwwwwwwwwwwwwwwxwwxwwxwwxwwo.d",
+		"......owwwgwwwwwwwwwwwwwxwwxgwxwwxod.",
+		"......owwgggwwwwwwwwwwwxwwxgggwwxwod.",
+		"......owwwgwwwwwwwwwwwxwwxwwgwwxwwdd.",
+		"......owwwwwwwwwwwwwwwwwxwwxwwxwwdod.",
+		"......owwwwwwwwwwwwwwwwxwwxwwxwwxwo..",
+		"......owwwwwwwwwwwwwwwxwwxwwxwwxwwo..",
+		"......owwwwwwwwwwwwwwwwwxwwxwwxwwxo..",
+		"......oggggggggggggggggggggggggggggo.",
+		"......owowowowowowowowowowowowowowo..",
+		"......ooooooooooooooooooooooooooooo..",
+		".........omo..omo........omo....omo..",
+		".........omo..omo........omo....omo..",
+		".........omo..omo........omo....omo..",
+		"........omo...omo.......omo......omo.",
+		".......omo....omo.......omo.......omo",
+		"......omo.....omo......omo........omo",
+		".....omo......omo......omo.........om",
+		"....ooo.......ooo.....ooo..........oo",
+		".....................................",
 	],
 	"ettin": [ # the two-headed giant with a studded club
-		"......ooooo.....ooooo...oooo.",
-		".....odddddo...odddddo.ommmmo",
-		".....oddsddo...oddsddo.omommo",
-		".....osososo...osososo.ommmmo",
-		".....ossssso...ossssso.omommo",
-		".....osoooso...osogoso..oddo.",
-		"......ossso.....ossso.....d..",
-		"...oooosssooooooosssoooo..d..",
-		"..owwwwwwwwwwwwwwwwwwwwwo.d..",
-		".owwwwwwgwwwwwwwwwgwwwwwwod..",
-		"osssowwwwwwwwwwwwwwwwwossod..",
-		"osssowwwwwwwwwwwwwwwwwossod..",
-		"osssowwwwwwwwgwwwwwwwwossod..",
-		"osssowwwwwwwwwwwwwwwwwosssso.",
-		"osssowwwwwwwwwwwwwwwwwoooooo.",
-		"osssowwwwwwwwwwwwwwwwwo......",
-		"osssowggggggggggggggggo......",
-		"ossso.owwwwwwwwwwwwwwo.......",
-		".ooo..owwwwwwwowwwwwwo.......",
-		"......owwwwwwwowwwwwwo.......",
-		"......oowowowoooowowoo.......",
-		".......osssso..osssso........",
-		".......osssso..osssso........",
-		".......osssso..osssso........",
-		".......osdsso..ossdso........",
-		".......osssso..osssso........",
-		"......ossssso..ossssso.......",
-		".....osssssso..osssssso......",
-		".....oooooooo..oooooooo......",
+		".......ooooooo.....ooooooo....ooooo..",
+		"......odddddddo...odddddddo..ommmmmo.",
+		"......oddsssddo...oddsssddo..omdmdmo.",
+		"......ososssoso...ososssoso..ommmmmo.",
+		"......osssdssso...osssdssso..omdmdmo.",
+		"......ossooosso...ossogosso..ommmmmo.",
+		"......ossssssso...ossssssso...oddo...",
+		".......ossssso.....ossssso.....dd....",
+		"....ooooosssooooooooosssooooo..dd....",
+		"...owwwwwwwwwwwwwwxwwxwwxwwwo..dd....",
+		"..owwwwwwwwgwwwwwxwwgwwxwwxwo..dd....",
+		".owwwwwwwwwwwwwwxwwxwwxwwxwwwo.dd....",
+		"ossoowwwwwwwwwwwwwxwwxwwxwossssod....",
+		"osssowwwwwwwwwwwwxwwxwwxwwossssod....",
+		"osssowwwwwwwwwwwxwwxwwxwwxosssssssso.",
+		"ossoowwwwwwwwwwwwwxwwxwwxwosssssssso.",
+		"osssowwwwwwwwwwwwxwwxwwxwwosssoooooo.",
+		"osssowwwwwwwwwwwxwwxwwxwwxo..........",
+		"ossoowwwwwwwwwwwwwxwwxwwxwo..........",
+		"osssowwwwwwwwwwwwxwwxwwxwwo..........",
+		"osssowwwwwwwwwwwxgwxwwxwwxo..........",
+		"ossoowwwwwwwwwwwwwxwwxwwxwo..........",
+		"osssowwwwwwwwwwwwxwwxwwxwwo..........",
+		"osssowggggggggggggggggggggo..........",
+		"ossso.owwwwwwwwwwwxwwxwwxo...........",
+		".ooo..owwwwwwwwwwowwxwwxwwo..........",
+		"......owowowowowoowowowowowo.........",
+		"........osssssso....osssssso.........",
+		"........osssssoo....osssssoo.........",
+		"........odsssoso....ossssoso.........",
+		"........osssssso....osssdsso.........",
+		"........oddddddo....oddddddo.........",
+		"........ossssoso....ossssoso.........",
+		".......ossssssso..osssssssso.........",
+		"......osssssssoo..osssssssoso........",
+		"......oooooooooo..ooooooooooo........",
+		".....................................",
 	],
 }
 
-## Banner charges, 9x10, fill only: an ink outline is added when baked. w paper, g gold, o ink.
+## Banner charges, 11x12, fill only: an ink outline is added when baked. w paper, g gold, o ink.
 const EMBLEM := {
-	"spear": ["....w....", "....w....", "...www...", "...www...", "...www...",
-		"....w....", "..ggggg..", "....g....", "....g....", "....g...."],
-	"archer": [".ggg.....", ".w..g....", ".w...g...", "ww....g.w", "wwwwwwwww",
-		"ww....g.w", ".w...g...", ".w..g....", ".ggg.....", "........."],
-	"brute": ["....g....", "ww..g..ww", "www.g.www", "wwwwgwwww", "www.g.www",
-		"ww..g..ww", "....g....", "....g....", "....g....", "...ggg..."],
-	"shield": ["ww.www.ww", "wwwwwwwww", ".wwwwwww.", ".wwwowww.", ".wwwowww.",
-		".wwwwwww.", ".wwoooww.", ".wwoooww.", ".wwoooww.", "wwwooowww"],
-	"man_at_arms": ["....w....", "....w.ww.", ".w..wwwww", ".wwwwwwww", ".w..wwwww",
-		"....g.ww.", "....g....", "....g....", "....g....", "...ggg..."],
-	"rider": ["...w.w...", "...wwww..", "..wwwwww.", ".wwowwwww", "wwwwwwwww",
-		"www..wwww", ".....wwww", "....wwwww", "...wwwwww", "ggggggggg"],
-	"mystic": ["....g....", "....g....", "...ggg...", "ggggggggg", ".ggggggg.",
-		"..ggggg..", "..gg.gg..", ".gg...gg.", ".g.....g.", "........."],
-	"militia": ["w...w...w", "w...w...w", "w...w...w", "w...w...w", ".w..w..w.",
-		"..wwwww..", "....g....", "....g....", "....g....", "....g...."],
-	"warden": [".....w...", "..wwwg...", ".wwwwgw..", ".wwwwg...", "..wwwg...",
-		".....g...", ".....g...", ".....g...", ".....g...", ".....g..."],
-	"knight": ["....g....", "...ggg...", "..wwwww..", ".wwwwwww.", ".wwwwwww.",
-		".ooooooo.", ".wwwowww.", ".wwwowww.", ".wwwwwww.", "..wwwww.."],
-	"wodewose": ["...w.w...", "..wwwww..", ".wwowoww.", "..wwwww..", ".wwowoww.",
-		"..wwwww..", "...ggg...", "....g....", "....g....", "...ggg..."],
-	"castellan": ["g.g.g.g.g", "ggggggggg", "w.w.w.w.w", "wwwwwwwww", ".wwowoww.",
-		".wwwwwww.", ".wwwwwww.", ".wwoooww.", ".wwoooww.", "wwwooowww"],
-	"destrier": [".g.......", "..gw.w...", "...wwww..", "..wwwwww.", ".wwowwwww",
-		"wwwwwwwww", "www.gwwww", "....gwwww", "...gwwwww", "..gggggg."],
-	"ettin": [".ww...ww.", "wwww.wwww", "wowo.owow", "wwww.wwww", ".ww...ww.",
-		"..wwwww..", ".wwwwwww.", "wwwwwwwww", "w.wwwww.w", "..ggggg.."],
+	"spear": [".....w.....", ".....w.....", "....www....", "....www....", "...wwwww...", "...wwwww...",
+		"....www....", ".....w.....", "...ggggg...", ".....g.....", ".....g.....", ".....g....."],
+	"archer": [".ggg.......", ".w..g......", ".w...g.....", ".w....g..w.", "ww.....g.ww", "wwwwwwwwwww",
+		"ww.....g.ww", ".w....g..w.", ".w...g.....", ".w..g......", ".ggg.......", "..........."],
+	"brute": [".....g.....", ".ww..g..ww.", "www..g..www", "wwww.g.wwww", "wwwwwgwwwww", "wwww.g.wwww",
+		"www..g..www", ".ww..g..ww.", ".....g.....", ".....g.....", ".....g.....", "....ggg...."],
+	"shield": ["ww..www..ww", "wwwwwwwwwww", ".wwwwwwwww.", ".wwwwowwww.", ".wwwwowwww.", ".wwwwwwwww.",
+		".wwwwwwwww.", ".wwwooowww.", ".wwoooooww.", ".wwoooooww.", ".wwoooooww.", "wwwooooowww"],
+	"man_at_arms": [".....w.....", ".....w.www.", ".....wwwwww", ".w...wwwwww", ".wwwwwwwwww", ".w...wwwwww",
+		".....gwwwww", ".....g.www.", ".....g.....", ".....g.....", ".....g.....", "....ggg...."],
+	"rider": ["....w.w....", "....wwww...", "...wwwwww..", "..wwwwwwww.", ".wwowwwwwww", "wwwwwwwwwww",
+		"wwww..wwwww", "ww....wwwww", "......wwwww", ".....wwwwww", "....wwwwwww", "ggggggggggg"],
+	"mystic": [".....g.....", ".....g.....", "....ggg....", "....ggg....", "ggggggggggg", ".ggggggggg.",
+		"..ggggggg..", "...ggggg...", "...gg.gg...", "..gg...gg..", ".gg.....gg.", "..........."],
+	"militia": ["w....w....w", "w....w....w", "w....w....w", "w....w....w", "w....w....w", ".w...w...w.",
+		"..wwwwwww..", ".....g.....", ".....g.....", ".....g.....", ".....g.....", ".....g....."],
+	"warden": ["......w....", "......w....", "..wwwwg....", ".wwwwwgw...", ".wwwwwgww..", ".wwwwwg....",
+		"..wwwwg....", "......g....", "......g....", "......g....", "......g....", "......g...."],
+	"knight": [".....g.....", "....ggg....", ".....g.....", "...wwwww...", "..wwwwwww..", ".wwwwwwwww.",
+		".wwwwwwwww.", ".ooooooooo.", ".wwwwowwww.", ".wwwwowwww.", ".wwwwwwwww.", "..wwwwwww.."],
+	"wodewose": [".....w.....", "...wwwww...", "..wwowoww..", ".wwwwwwwww.", "..wwowoww..", ".wwwwwwwww.",
+		"..wwowoww..", "...wwwww...", "....ggg....", ".....g.....", ".....g.....", "...ggggg..."],
+	"castellan": ["g.g.g.g.g.g", "ggggggggggg", "w.w.w.w.w.w", "wwwwwwwwwww", ".wwwwwwwww.", ".wwowwwoww.",
+		".wwwwwwwww.", ".wwwwwwwww.", ".wwwooowww.", ".wwoooooww.", ".wwoooooww.", "wwwooooowww"],
+	"destrier": ["g...w.w....", ".g..wwww...", "..gwwwwww..", "..wgwwwwww.", ".wwogwwwwww", "wwwwwgwwwww",
+		"wwww..gwwww", "ww....wgwww", "......wwgww", ".....wwwwgw", "....wwwwwwg", "ggggggggggg"],
+	"ettin": [".www...www.", "wwwww.wwwww", "wowow.wowow", "wwwww.wwwww", ".wow...wow.", "..ww...ww..",
+		"..wwwwwww..", ".wwwwwwwww.", "wwwwwwwwwww", "ww.wwwww.ww", "w..wwwww..w", "...ggggg..."],
 }
 
 const HOURGLASS := ["wwwww", ".w.w.", "..w..", ".w.w.", "wwwww"]
 const CHAIN := ["www..", "w.w..", "wwwww", "..w.w", "..www"]
 
-## Banner cloth: rows 1-40 are full width, then a swallowtail.
-const TAIL := ["xxxxxxx.xxxxxxx", "xxxxxx...xxxxxx", ".xxxxx...xxxxx.", ".xxxx.....xxxx.",
-	"..xxx.....xxx..", "..xx.......xx.."]
-const BANNER_ROWS := 47 ## row 0 is the pole, 1-46 the cloth
+## Banner cloth: full width down to a swallowtail.
+const TAIL := ["xxxxxxxxx.xxxxxxxxx", "xxxxxxxx...xxxxxxxx", ".xxxxxxx...xxxxxxx.", ".xxxxxx.....xxxxxx.",
+	"..xxxxx.....xxxxx..", "..xxxx.......xxxx..", "...xxx.......xxx...", "...xx.........xx..."]
+const BANNER_ROWS := CELL * 3 - 1 ## row 0 is the pole, the rest the cloth
 ## Elite banners are 2 cells tall and end in a point instead of a swallowtail.
-const POINT := [".xxxxxxxxxxxxx.", "...xxxxxxxxx...", ".....xxxxx....."]
-const ELITE_ROWS := 31 ## row 0 is the pole, 1-30 the cloth
+const POINT := [".xxxxxxxxxxxxxxxxx.", "...xxxxxxxxxxxxx...", ".....xxxxxxxxx.....", ".......xxxxx......."]
+const ELITE_ROWS := CELL * 2 - 1 ## row 0 is the pole, the rest the cloth
 ## Champion banners are 2 cells wide and tall and end in three tails (a gonfalon).
-const GONFALON := ["xxxxxxxxxx.xxxxxxxxx.xxxxxxxxxx", ".xxxxxxxx...xxxxxxx...xxxxxxxx.",
-	"..xxxxxx.....xxxxx.....xxxxxx..", "...xxxx.......xxx.......xxxx...", "....xx.........x.........xx...."]
+const GONFALON := ["xxxxxxxxxxxx.xxxxxxxxxxxxx.xxxxxxxxxxxx", ".xxxxxxxxxx...xxxxxxxxxxx...xxxxxxxxxx.",
+	"..xxxxxxxx.....xxxxxxxxx.....xxxxxxxx..", "...xxxxxx.......xxxxxxx.......xxxxxx...",
+	"....xxxx.........xxxxx.........xxxx....", ".....xx...........xxx...........xx....."]
 
 # ---------------------------------------------------------------- fonts (original 3x5 and 5x7)
 const F3 := {
@@ -458,7 +539,7 @@ static func glyph(ch: String, big: bool, outline: bool = false) -> Texture2D:
 	return tex
 
 
-static func _fig_color(ch: String, wash: Color) -> Color:
+static func _fig_color(ch: String, wash: Color, shade: Color) -> Color:
 	match ch:
 		"o", "d":
 			return INK
@@ -466,7 +547,9 @@ static func _fig_color(ch: String, wash: Color) -> Color:
 			return PAPER
 		"g":
 			return GOLD
-	return wash ## w, h
+		"x":
+			return shade
+	return wash ## w
 
 
 ## Exterior of a figure: background cells reachable from the sprite border (for hatching).
@@ -501,9 +584,9 @@ static func _outside(unit: String) -> PackedByteArray:
 	return seen
 
 
-## Unit tile, 15x15 (15x31 for an elite, 31x31 for a champion): ink edge, team wash, hatched background,
-## figure in the light wash. Elite tiles have gold studs in their corners; champion tiles also on the
-## middle of each edge.
+## Unit tile, TILE x TILE (an elite is 2 cells tall, a champion 2x2): ink edge, team wash, hatched
+## background, figure in the light wash. Elite tiles have gold studs in their corners; champion tiles
+## also on the middle of each edge.
 static func unit_tex(unit: String, color: int) -> Texture2D:
 	var key := "u%s%d" % [unit, color]
 	if _cache.has(key):
@@ -516,7 +599,7 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 	var fw: int = rows[0].length()
 	var tw: int = fw + 2
 	var th: int = rows.size() + 2
-	var big := th > 15
+	var big := th > TILE
 	var img := Image.create(tw, th, false, Image.FORMAT_RGBA8)
 	for j in th:
 		for i in tw:
@@ -524,8 +607,8 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 			var bg := edge or out[(j - 1) * fw + (i - 1)] == 1
 			var hatch := not edge and bg and i * 15 / tw + j * 15 / th > 15 and (i - j + 60) % 3 == 0
 			var c := INK if edge else (shade if hatch else team)
-			var xs := [1, tw - 2] if tw <= 15 else [1, tw / 2, tw - 2]
-			var ys := [1, th - 2] if tw <= 15 else [1, th / 2, th - 2]
+			var xs := [1, tw - 2] if tw <= TILE else [1, tw / 2, tw - 2]
+			var ys := [1, th - 2] if tw <= TILE else [1, th / 2, th - 2]
 			if big and i in xs and j in ys and not (i == tw / 2 and j == th / 2):
 				c = GOLD
 			img.set_pixel(i, j, c)
@@ -533,28 +616,28 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 		for i in fw:
 			var ch: String = rows[j][i]
 			if ch != ".":
-				img.set_pixel(i + 1, j + 1, _fig_color(ch, wash))
+				img.set_pixel(i + 1, j + 1, _fig_color(ch, wash, shade))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
 
 
-## 15x15 stone wall (the HP label is drawn on top at runtime). A merged wall (two walls in one) is
-## bound with iron straps and gold rivets above and below the label.
+## TILE x TILE stone wall in three courses (the HP label is drawn on top at runtime). A merged wall
+## (two walls in one) is bound with iron straps and gold rivets above and below the label.
 static func wall_tex(merged: bool = false) -> Texture2D:
 	var key := "wallM" if merged else "wall"
 	if _cache.has(key):
 		return _cache[key]
-	var img := Image.create(15, 15, false, Image.FORMAT_RGBA8)
-	for j in 15:
-		for i in 15:
-			var edge := i == 0 or j == 0 or i == 14 or j == 14
-			var course := 0 if j < 5 else (1 if j < 10 else 2)
-			var joint := j == 4 or j == 9 or ((i == 4 or i == 10) if course == 1 else i == 7)
-			var high := j % 5 == 0 or ((i == 5 or i == 11) if course == 1 else (i == 8 or i == 1))
+	var img := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)
+	for j in TILE:
+		for i in TILE:
+			var edge := i == 0 or j == 0 or i == TILE - 1 or j == TILE - 1
+			var course := 0 if j < 6 else (1 if j < 12 else 2)
+			var joint := j == 6 or j == 12 or ((i == 3 or i == 15) if course == 1 else i == 9)
+			var high := j % 6 == 1 or ((i == 4 or i == 16) if course == 1 else (i == 10 or i == 1))
 			var c := INK if edge or joint else (PAPER if high else STONE)
-			if merged and not edge and (j == 2 or j == 12):
-				c = GOLD if i in [3, 7, 11] else INK
+			if merged and not edge and (j == 3 or j == 15):
+				c = GOLD if i in [4, 9, 14] else INK
 			img.set_pixel(i, j, c)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
@@ -566,10 +649,10 @@ static func wall_tex(merged: bool = false) -> Texture2D:
 static func banner_size(shape: String) -> Vector2i:
 	match shape:
 		"elite":
-			return Vector2i(15, ELITE_ROWS)
+			return Vector2i(TILE, ELITE_ROWS)
 		"champion":
-			return Vector2i(31, ELITE_ROWS)
-	return Vector2i(15, BANNER_ROWS)
+			return Vector2i(CELL + TILE, ELITE_ROWS)
+	return Vector2i(TILE, BANNER_ROWS)
 
 
 static func in_banner(i: int, j: int, shape: String = "") -> bool:
@@ -624,7 +707,7 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 			elif trim and (_banner_edge(i - 1, j, shape) or _banner_edge(i + 1, j, shape)
 					or _banner_edge(i, j - 1, shape) or _banner_edge(i, j + 1, shape)):
 				c = GOLD
-			elif i * 15 / size.x + (j % 15) > 18 and (i - j + 60) % 3 == 0:
+			elif i * TILE / size.x + (j % TILE) > TILE + 4 and (i - j + 60) % 3 == 0:
 				c = shade
 			img.set_pixel(i + 1, j, c)
 	var tex := ImageTexture.create_from_image(img)
@@ -632,7 +715,7 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 	return tex
 
 
-## 11x12 banner charge for a unit type, with its ink outline.
+## 13x14 banner charge for a unit type, with its ink outline.
 static func emblem_tex(unit: String) -> Texture2D:
 	var key := "e" + unit
 	if _cache.has(key):
@@ -686,7 +769,7 @@ static func _mask_tex(key: String, rows: Array) -> Texture2D:
 
 ## Paper board with sparse grain flecks. (x0, y0) is its art-pixel position, which seeds the grain.
 static func board_tex(side: int, x0: int, y0: int, w: int, h: int) -> Texture2D:
-	var key := "board%d" % side
+	var key := "board%d_%dx%d" % [side, w, h]
 	if _cache.has(key):
 		return _cache[key]
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)

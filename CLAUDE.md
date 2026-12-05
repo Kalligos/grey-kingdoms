@@ -30,8 +30,8 @@ and README.md for how to run, test and deploy.
   change it animates that copy toward the rules state, then snaps to it (`_play_changes`, `_sync`).
   `BattleSide.resolve()` reports `events` (which units merged into each new formation or wall) for this.
 - `scripts/battle/pixel_art.gd`: `PixelArt`, the woodcut palette, sprites and 3x5/5x7 pixel fonts.
-  All are defined in code and baked into cached textures. The battle screen is a 144x256 art-pixel grid
-  drawn at 5x (720x1280).
+  All are defined in code and baked into cached textures. The battle and map screens are a 180x320
+  art-pixel grid drawn at 4x (720x1280): 20 px cells, 19 px pieces, 17 px troop figures.
 - `scripts/audio/synth.gd`: `Synth`, every sound effect and both music loops synthesized in code (a
   Karplus-Strong pluck read at any pitch, shaped noise, tones). `scripts/audio/sound.gd`: autoload
   `Sound` (`Sound.play("hit")`, `Sound.music("battle")`). No audio files.
@@ -143,15 +143,20 @@ is installed).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
   reserve (keeping it locked in the wall made armies vanish into walls and stalled battles).
 - Elites (1x2): two units of the elite's colour right behind it make it charge; they join it and the
-  charging elite stays 2 rows tall. Two of its own family make it empowered. The families
-  (Footmen, Riders, Old Ways) and the three elites are a first draft the user hasn't confirmed yet.
+  charging elite stays 2 rows tall. Elites and champions are never empowered (user, 2026-12-05; the
+  family bonus made a one-family army empower them almost every time), so the families (Footmen,
+  Riders, Old Ways) have no effect in battle for now. The three elites are a first draft.
 - Champions (2x2, first draft, not yet confirmed by the user): 2 units of its colour right behind each
-  half (any 4 of its colour) make it charge down both columns with one pool of power; 4 of its family
-  make it empowered. The sims showed "only 4 of its family" charges about 4x less often (the user
+  half (any 4 of its colour) make it charge down both columns with one pool of power. The sims showed "only 4 of its family" charges about 4x less often (the user
   expected it to feel bad). Sorting is walls > charging banners > idle pieces, champions included (user,
   2026-12-05): walls sort in front of a champion, and charging banners in front of an idle one, when both
   its columns have room (`BattleSide._sort_board`, `_pass_wide`; the other column keeps empty rows in
   front of it). Walls merge wherever two stand together. Reinforce puts it as far forward as it fits.
+- Core slots (user, 2026-12-05): an army has 3 core slots, one troop type each, and every slot gives
+  the same number of units (`GameData.SLOTS`, `SLOT_SIZE`, `army_list`). A troop in 2 slots gets a
+  smaller empowered bonus (half, a first guess), in all 3 none (`EMPOWERED_BY_SLOTS`,
+  `BattleSide.slots`). Enemies use equal slots too. The quick fight's rewards are a Muster (+N in every
+  slot) or retraining one slot (`RunState.muster`, `retrain`; not yet confirmed by the user).
 - Hero passives (user, 2026-12-05, after the sims): Ilsa's walls hit the striking hero back for 50% of
   the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%.
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
@@ -162,6 +167,8 @@ is installed).
   - Animation pace is "Balanced". All timings are base values times `anim_speed`, so a settings
     slider can scale them later.
   - Tapping during an animation finishes it.
+  - Pixel density "B" for everything (user, 2026-12-05): troops are 17 px figures (elites 17x37,
+    champions 37x37) on a 180x320 grid at 4x. It was 13 px at 5x; 25 px (3x) was the other candidate.
   - Planned for a settings page and not built yet: alternate palettes and a colour-blind mode with
     team marks on tiles. Crimson and verdant are hard to tell apart under deuteranopia.
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).

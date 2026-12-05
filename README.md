@@ -12,6 +12,8 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
   Add `?seed=1234` to the URL to replay the exact same run.
 
 ## How to play
+- Your army has 3 troop slots of 7 units each, plus 2 elites and a champion. Victories **muster** one
+  more unit in every slot, or **retrain** a slot as a new troop.
 - **Tap** one of your units to select it.
 - If it's the back unit of its column, **tap another column** (or **drag** it there) to move it. While
   you drag, the unit floats just above your thumb and a dotted square shows where it will land.
@@ -40,9 +42,9 @@ See [DESIGN.md](DESIGN.md) for the vision and roadmap.
 - Pieces the enemy breaks leave holes. They close when your turn starts, and any match that makes is
   a cascade too.
 - **Elites** stand 2 rows tall. Put 2 units of the elite's colour right behind it and it charges
-  (pointed banner); 2 of its own family make it empowered.
+  (pointed banner).
 - **Champions** stand 2 columns wide and 2 rows tall. Put 2 units of its colour right behind each half
-  (4 in all) and it charges down both columns at once; 4 of its own family make it empowered.
+  (4 in all) and it charges down both columns at once.
 - Elites and champions start charging at half power and grow each turn until they strike: break them
   early.
 - Fill your meter by dealing damage, then use your hero's ability.

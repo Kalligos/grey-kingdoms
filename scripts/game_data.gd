@@ -35,8 +35,9 @@ const UNITS := {
 		"family": "wild", "role": "special", "skill": "lore", "desc": "Its formations feed your hero's ability meter."},
 }
 
-## Families group troop types that fight well together (first draft, 2026-12-04). Every family has
-## an elite; champions will use families too.
+## Families group troop types (first draft, 2026-12-04); every family has an elite and a champion.
+## They gave elites and champions an empowered bonus until 2026-12-05, when the user removed it (an
+## army of one family made it near certain), so families have no effect in battle for now.
 const FAMILIES := {
 	"foot": {"name": "Footmen", "desc": "Line infantry: Spearmen, Shieldbearers and Men-at-arms."},
 	"riders": {"name": "Riders", "desc": "Light, quick troops: Outriders and Archers."},
@@ -44,8 +45,8 @@ const FAMILIES := {
 }
 
 ## Elites are 1 column wide and 2 rows tall. An idle elite charges when two units of its colour stand
-## right behind it: they join it, and the charging elite stays 2 rows tall. Any two units work; two of
-## its own family make it empowered (+EMPOWERED_BONUS), like 3 of a type in a formation.
+## right behind it: they join it, and the charging elite stays 2 rows tall. Any two units work. Elites
+## and champions are never empowered.
 ## atk, charge, meter and hp mean the same as in UNITS. Never become walls.
 ## Elites and champions start charging at BIG_START of their power and grow to all of it by the time
 ## they strike (the user's rule, 2026-12-04: bonk them early). Charge times follow Clash of Heroes:
@@ -68,7 +69,7 @@ const ELITES := {
 ## Champions are 2 columns wide and 2 rows tall. An idle champion charges when two units of its colour
 ## stand right behind each of its halves (4 in all): they join it, and it charges as one 2x2 banner down
 ## both its columns with one pool of power, meeting the nearest enemy piece in either column first.
-## Any four units work; four of its own family make it empowered. Never become walls.
+## Any four units work (never empowered). Never become walls.
 ## The rule sims also try "only 4 of its family" (CHFAM in run_sims.gd).
 const CHAMPIONS := {
 	"castellan": {"name": "Castellan", "atk": 50, "hp": 12, "charge": 5, "meter": 0, "family": "foot",
@@ -172,6 +173,34 @@ const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
 	"desc": "Three different troops fight as a plain levy."}
 ## Empowered formations (3 of a type): power and meter x (1 + this).
 const EMPOWERED_BONUS := 0.5
+## An army has 3 core slots, each a troop type, and every slot gives the same number of units (the
+## user's rule, 2026-12-05): no army has more of one core troop than another. A troop may fill 2 or 3
+## slots, but then its empowered bonus shrinks (to this share of it: 1, 2 or 3 slots), since 3 alike
+## come together far more often; an army of one troop has no empowered formations at all.
+const SLOTS := 3
+const SLOT_SIZE := 7
+const EMPOWERED_BY_SLOTS := [1.0, 0.5, 0.0]
+
+
+## The unit ids a hero (or any army) fields: per_slot of each slot's troop, then its elites and
+## champions ("big": {id: count}).
+static func army_list(slots: Array, big: Dictionary, per_slot: int = SLOT_SIZE) -> Array:
+	var out: Array = []
+	for uid in slots:
+		for i in per_slot:
+			out.append(uid)
+	for uid in big:
+		for i in int(big[uid]):
+			out.append(uid)
+	return out
+
+
+## How many slots each troop fills: {id: count}, for BattleSide.slots.
+static func slot_counts(slots: Array) -> Dictionary:
+	var out := {}
+	for uid in slots:
+		out[uid] = int(out.get(uid, 0)) + 1
+	return out
 ## Formations of the same colour that strike on the same turn are linked. A pair gains LINK_BONUS power
 ## each; every further banner in the link adds LINK_STEP more (3 linked: +35% each, 4: +45%).
 const LINK_BONUS := 0.25
@@ -195,26 +224,28 @@ const ABILITIES := {
 ## single wall), wall_thorns (walls hit the striking hero for this share of the damage they
 ## take), power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
-## free_reinforce, meter_gain, heal_after
+## free_reinforce (1: reinforcing costs no action; N: free once every N turns), meter_gain, heal_after
 ## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)
 ## needs about 30 per side for battles of about 10.5 rounds (2026-12-04, after elites and champions
 ## got their Clash of Heroes numbers; it was 14-16 before). See DESIGN.md, Levels, for the curve.
-## Each hero brings 2 of a signature elite and 1 champion (Leadership will set how many, see DESIGN.md).
+## Each hero fills its 3 core slots (SLOTS) and brings 2 of a signature elite and 1 champion ("big";
+## Leadership will set how many, see DESIGN.md).
 const HEROES := {
 	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 32,
-		"army": {"man_at_arms": 6, "shield": 9, "archer": 6, "warden": 2, "castellan": 1},
+		"slots": ["man_at_arms", "shield", "archer"], "big": {"warden": 2, "castellan": 1},
 		"mods": {"wall_thorns": 0.5}, "passive_desc": "Walls hit back for half the damage they take.",
 		"ability": "rally"},
 	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 28,
-		"army": {"brute": 6, "spear": 9, "archer": 6, "wodewose": 2, "ettin": 1},
+		"slots": ["brute", "spear", "archer"], "big": {"wodewose": 2, "ettin": 1},
 		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firebrand"},
 	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 30,
-		"army": {"archer": 9, "mystic": 6, "rider": 6, "knight": 2, "destrier": 1},
+		"slots": ["archer", "mystic", "rider"], "big": {"knight": 2, "destrier": 1},
 		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
 		"ability": "tide"},
 }
 
-## elite, champion: the ones they field (see RunState.enemy_for for how many).
+## pool: their core slots, all the same size (the Grey Emperor has 4); elite, champion: the ones they
+## field (see RunState.enemy_for for how many).
 const ENEMY_HEROES := [
 	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "elite": "wodewose",
 		"champion": "ettin", "ability": "firebrand"},

@@ -2,7 +2,7 @@ extends Node2D
 ## Battle view + turn flow for a portrait phone. Rules live in BattleSide; this script only draws,
 ## animates, handles touch and sequences turns.
 ##
-## The screen is woodcut pixel art on a 144x256 art-pixel grid, scaled 5x to the 720x1280 design
+## The screen is woodcut pixel art on a 180x320 art-pixel grid, scaled 4x to the 720x1280 design
 ## size (art and palette live in PixelArt). The view keeps its own copy of every piece in `vis`,
 ## keyed by side and piece id. After each rules change it animates those copies toward what the
 ## rules now say, then snaps to the rules, so the board always ends up exactly right.
@@ -18,20 +18,23 @@ extends Node2D
 signal finished(won: bool, hp_left: int)
 
 const PX := PixelArt.SCALE ## design units per art pixel
-const AW := 144 ## art pixels across
-const AH := 256
+const AW := 180 ## art pixels across
+const AH := 320
 const W := AW * PX
 const H := AH * PX
-const CELL := 16
-const BX := 8 ## left edge of both boards
-const EF := 117 ## enemy board's front edge (its bottom)
-const PF := 123 ## player board's front edge (its top)
+const CELL := PixelArt.CELL
+const TILE := PixelArt.TILE ## a one-cell piece
+const BX := 10 ## left edge of both boards
+const EF := 145 ## enemy board's front edge (its bottom)
+const PF := 155 ## player board's front edge (its top)
 const BOARD_W := CELL * BattleSide.COLS
 const BOARD_H := CELL * BattleSide.ROWS
-const PANEL_Y := [221, 2] ## hero panels: player, enemy
-const BTN_Y := 239
-const BTN_H := 16 ## 80 design units, a comfortable tap target
-const BUTTONS := [[7, 41], [51, 41], [95, 41]] ## x, width
+const PANEL_Y := [277, 2] ## hero panels: player, enemy
+const PANEL_H := 20
+const HERO_NUM_Y := [266.0, 36.0] ## where damage to each hero shows: player, enemy
+const BTN_Y := 299
+const BTN_H := 20 ## 80 design units, a comfortable tap target
+const BUTTONS := [[9, 51], [64, 51], [119, 51]] ## x, width
 const PLAYER := 0
 const ENEMY := 1
 const NONE := Vector2i(-1, -1)
@@ -43,7 +46,7 @@ const T := {"select": 80, "move": 150, "land": 70, "flash": 140, "unfurl": 200, 
 	"think": 250, "aim": 320, "fuse": 260, "banner": 600, "tick": 110, "windup": 100, "travel": 230,
 	"hitstop": 60, "shake": 160, "number": 700, "drain": 360, "dissolve": 150}
 ## Art pixels between the touch point and the bottom of a dragged piece, so the thumb doesn't hide it.
-const HOLD_GAP := 12
+const HOLD_GAP := 15
 
 ## 1 = Balanced, 2 = twice as fast. A settings slider will set this later.
 var anim_speed := 1.0
@@ -116,7 +119,7 @@ func _start_turn(who: int) -> void:
 	skipping = false
 	queued = []
 	_clear_selection()
-	var ready: Array = sides[who].tick_formations(1)
+	var ready: Array = sides[who].start_turn()
 	await _play_changes() # timers tick (linked formations gain their bonus here)
 	var cascades: int = await _settle(who)
 	if not ready.is_empty():
@@ -255,8 +258,7 @@ func _run_ai() -> void:
 				await _after_action(me.delete(act["c"], act["i"]))
 			"reinforce":
 				_flash("Enemy reinforcements")
-				me.reinforce()
-				await _after_action({}, me.reinforce_cost())
+				await _after_action({}, me.call_reinforcements())
 			"ability":
 				await _use_ability(ENEMY)
 			_:
@@ -387,8 +389,7 @@ func _on_left_button() -> void:
 			_after_action(me.delete(selected.x, selected.y))
 		return
 	if me.can_reinforce():
-		me.reinforce()
-		_after_action({}, me.reinforce_cost())
+		_after_action({}, me.call_reinforcements())
 
 
 func _on_ability() -> void:
@@ -486,7 +487,7 @@ func _on_release(cell: Vector2i, pos: Vector2) -> void:
 ## A selected piece is being dragged, not just tapped: a copy of it floats above the thumb.
 func _drag_live() -> bool:
 	return _my_turn() and dragging and selected != NONE and pointer.x >= 0.0 \
-		and vis.has(_selected_key()) and pointer.distance_to(press_pos) > 3.0
+		and vis.has(_selected_key()) and pointer.distance_to(press_pos) > 4.0
 
 
 ## Where the dragged copy floats: above the touch point, in the column under the thumb (a champion keeps
@@ -495,7 +496,7 @@ func _held_rect() -> Rect2:
 	var p: Dictionary = vis[_selected_key()]["p"]
 	var half: int = selected.x - int(p.get("col", selected.x))
 	var h: float = p["height"] * CELL - 1
-	return Rect2(roundf(pointer.x - 7.0 - half * CELL), roundf(pointer.y - HOLD_GAP - h), _pw(p), h)
+	return Rect2(roundf(pointer.x - floorf(TILE / 2.0) - half * CELL), roundf(pointer.y - HOLD_GAP - h), _pw(p), h)
 
 
 ## The point the dragged piece is held at: the middle of the half under the thumb.
@@ -622,12 +623,12 @@ func _process(delta: float) -> void:
 		q["life"] -= dt
 		q["x"] += q["vx"] * dt
 		q["y"] += q["vy"] * dt
-		q["vy"] += 260.0 * dt
+		q["vy"] += 325.0 * dt
 	parts = parts.filter(func(q): return q["life"] > 0.0)
 	for n in nums:
 		n["life"] -= dt
 		var k: float = 1.0 - n["life"] / n["max"]
-		n["y"] = n["y0"] - (10.0 if n["big"] else 6.0) * _ease("out_cubic", minf(1.0, k * 1.6))
+		n["y"] = n["y0"] - (12.0 if n["big"] else 8.0) * _ease("out_cubic", minf(1.0, k * 1.6))
 	nums = nums.filter(func(n): return n["life"] > 0.0)
 	if shake_t > 0.0:
 		shake_t -= dt
@@ -654,13 +655,13 @@ func _burst(v: Dictionary, n: int) -> void:
 	var p: Dictionary = v["p"]
 	var c: Color = INK if p["kind"] == "wall" else PixelArt.TEAM[p["color"]]
 	var w := _pw(p)
-	_burst_at(v["x"], v["y"], p["height"] * CELL, n * w / 15, c, w)
+	_burst_at(v["x"], v["y"], p["height"] * CELL, n * w / TILE, c, w)
 
 
-func _burst_at(x: float, y: float, h: float, n: int, c: Color, w: float = 15.0) -> void:
+func _burst_at(x: float, y: float, h: float, n: int, c: Color, w: float = TILE) -> void:
 	for i in n:
 		parts.append({"x": x + 2.0 + fx_rng.randf() * (w - 4.0), "y": y + 2.0 + fx_rng.randf() * maxf(1.0, h - 4.0),
-			"vx": fx_rng.randf_range(-60.0, 60.0), "vy": -30.0 - fx_rng.randf() * 70.0,
+			"vx": fx_rng.randf_range(-75.0, 75.0), "vy": -38.0 - fx_rng.randf() * 88.0,
 			"life": 0.32 + fx_rng.randf() * 0.2, "max": 0.52, "c": c})
 
 
@@ -679,7 +680,7 @@ static func _key(side: int, id: int) -> int:
 	return id * 2 + side
 
 
-## A piece's width in art pixels (15, or 31 for a champion).
+## A piece's width in art pixels (TILE, or CELL + TILE for a champion).
 static func _pw(p: Dictionary) -> int:
 	return CELL * int(p.get("width", 1)) - 1
 
@@ -844,7 +845,7 @@ func _play_changes(hint: Dictionary = {}) -> void:
 			var v: Dictionary = vis[fz[0]]
 			if lay.has(fz[0]):
 				v["p"] = (lay[fz[0]][3] as Dictionary).duplicate()
-			_number(v["x"] + _pw(v["p"]) / 2.0, v["y"] + 14.0, "+%d" % fz[1], true)
+			_number(v["x"] + _pw(v["p"]) / 2.0, v["y"] + 18.0, "+%d" % fz[1], true)
 			fronts.append(v)
 			total += fz[1]
 		_flash("Fusion! +%d power" % total)
@@ -867,7 +868,7 @@ func _play_changes(hint: Dictionary = {}) -> void:
 		var was: Dictionary = v["p"]
 		var dv := BattleSide.toughness(now) - BattleSide.toughness(was)
 		if dv != 0:
-			_number(v["x"] + _pw(now) / 2.0, v["y"] + 4.0, ("+%d" if dv > 0 else "%d") % dv, false)
+			_number(v["x"] + _pw(now) / 2.0, v["y"] + 5.0, ("+%d" if dv > 0 else "%d") % dv, false)
 			bumped.append(v)
 			if dv > 0 and now["kind"] == "wall":
 				Sound.play("wall", 0.85) # a wall merged into this one
@@ -942,7 +943,7 @@ func _hop(v: Dictionary, to_col: int, at: Array = []) -> void:
 		var p := from.lerp(to, k)
 		v["x"] = p.x
 		v["y"] = p.y
-		v["lift"] = roundf(sin(k * PI) * 4.0)
+		v["lift"] = roundf(sin(k * PI) * 5.0)
 	await _anim(T["move"], hop_fn, "out_cubic")
 	Sound.play("drop")
 	var land_fn := func(k: float) -> void:
@@ -966,7 +967,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 	var up := who == PLAYER
 	f["over"] = true
 	var y0: float = f["y"]
-	var lean := 3.0 if up else -3.0
+	var lean := 4.0 if up else -4.0
 	Sound.play("charge")
 	var wind_fn := func(k: float) -> void:
 		f["y"] = y0 + lean * k
@@ -976,7 +977,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 
 	var fh: float = f["p"]["height"] * CELL ## the banner's length (3 cells, or 2 for an elite or champion)
 	var fw := _pw(f["p"])
-	var hero_y := 18.0 if up else PANEL_Y[PLAYER] + 1.0 - fh ## where it meets the hero panel
+	var hero_y := float(PANEL_Y[ENEMY] + PANEL_H) if up else PANEL_Y[PLAYER] + 1.0 - fh ## where it meets the hero panel
 	var speed := absf(float(f["y"]) - hero_y) / float(T["travel"])
 	var left: int = f["p"]["power"]
 	var first := true
@@ -991,7 +992,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		var hit: int = h["dmg"]
 		left -= int(h.get("cost", hit)) # skills can make a hit cost less (or more) power than it deals
 		f["p"]["power"] = left
-		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 4.0, "-%d" % hit, false)
+		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 5.0, "-%d" % hit, false)
 		if h["kill"]:
 			vis.erase(tk)
 			_burst(t, 14 if t["p"]["kind"] == "wall" else 10)
@@ -1007,10 +1008,10 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		t["flash"] = 0.0
 	if left > 0:
 		await _glide(f, hero_y, speed, first)
-		_number(f["x"] + fw / 2.0, 22.0 if up else 210.0, "-%d" % int(res.get("hero_main", left)), true)
-		_shake(T["shake"], 2.0 if fw <= 15 else 3.0)
+		_number(f["x"] + fw / 2.0, HERO_NUM_Y[ENEMY] if up else HERO_NUM_Y[PLAYER], "-%d" % int(res.get("hero_main", left)), true)
+		_shake(T["shake"], 2.0 if fw <= TILE else 3.0)
 		Sound.play("hero")
-		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12 if fw <= 15 else 20,
+		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12 if fw <= TILE else 20,
 			PixelArt.TEAM[f["p"]["color"]], fw)
 		_drain(1 - who)
 		f["flash"] = 0.8
@@ -1019,7 +1020,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		await _play_side(who, sd, f["p"]["color"])
 	if int(res.get("thorns", 0)) > 0: # the walls it struck hit back at its hero (Ilsa's passive)
 		_flash("The walls strike back!")
-		_number(f["x"] + fw / 2.0, 210.0 if up else 22.0, "-%d" % int(res["thorns"]), true)
+		_number(f["x"] + fw / 2.0, HERO_NUM_Y[PLAYER] if up else HERO_NUM_Y[ENEMY], "-%d" % int(res["thorns"]), true)
 		Sound.play("hit", 0.8)
 		_shake(T["shake"] * 0.5, 1.0)
 		await _wait(T["hitstop"] * 2)
@@ -1046,7 +1047,7 @@ func _play_side(who: int, sd: Dictionary, color: int) -> void:
 		if not vis.has(tk):
 			continue
 		var t: Dictionary = vis[tk]
-		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 4.0, "-%d" % h["dmg"], false)
+		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 5.0, "-%d" % h["dmg"], false)
 		if h["kill"]:
 			vis.erase(tk)
 			_burst(t, 10)
@@ -1059,7 +1060,7 @@ func _play_side(who: int, sd: Dictionary, color: int) -> void:
 		await _wait(T["hitstop"])
 		t["flash"] = 0.0
 	if int(sd["hero_dmg"]) > 0:
-		_number(x + 7.0, 22.0 if up else 210.0, "-%d" % sd["hero_dmg"], true)
+		_number(x + TILE / 2.0, HERO_NUM_Y[ENEMY] if up else HERO_NUM_Y[PLAYER], "-%d" % sd["hero_dmg"], true)
 		_burst_at(x, 12.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 10, PixelArt.TEAM[color])
 		Sound.play("hero", 1.1)
 		_shake(T["shake"], 2.0)
@@ -1142,14 +1143,14 @@ func _draw() -> void:
 	if _my_turn() and _sel_is_back():
 		for c in BattleSide.COLS:
 			if me.can_move(selected.x, c):
-				_rect(BX + c * CELL, PF, 15, BOARD_H, _a(PixelArt.SELECT, 0.12))
+				_rect(BX + c * CELL, PF, TILE, BOARD_H, _a(PixelArt.SELECT, 0.12))
 	if live: # the enemy's side is the dismiss drop zone; on a column it can move to, where it will land
 		_rect(BX, EF - BOARD_H, BOARD_W, BOARD_H, _a(PixelArt.RUBRIC, 0.18 if _over_enemy(held) else 0.07))
 		var drop := _drop_col(held)
 		if drop >= 0 and drop != selected.x and _sel_is_back() and me.can_move(selected.x, drop):
 			_draw_drop(PLAYER, selected.x, drop)
 	if not aim.is_empty() and aim["to"] >= 0:
-		_rect(BX + aim["to"] * CELL, EF - BOARD_H, 15, BOARD_H, _a(PixelArt.SELECT, 0.12 * aim["k"]))
+		_rect(BX + aim["to"] * CELL, EF - BOARD_H, TILE, BOARD_H, _a(PixelArt.SELECT, 0.12 * aim["k"]))
 		_draw_drop(ENEMY, aim["col"], aim["to"], aim["k"])
 	var sk := _selected_key()
 	for v in loose:
@@ -1285,13 +1286,13 @@ func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 func _draw_wall(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
 	_tex(PixelArt.wall_tex(p.get("merged", false)), x, y, Color(1, 1, 1, a))
 	var n := str(p["hp"])
-	var w := PixelArt.text_width(n) + 4
-	var lx := x + floorf((15 - w) / 2.0)
-	_rect(lx, y + 4, w, 7, _a(INK, a))
-	_rect(lx + 1, y + 5, w - 2, 5, _a(PixelArt.PAPER, a))
-	_text(n, lx + 2, y + 5, INK, {"alpha": a})
+	var w := PixelArt.text_width(n) + 6 ## a plaque over the middle course
+	var lx := x + floorf((TILE - w) / 2.0)
+	_rect(lx, y + 5, w, 9, _a(INK, a))
+	_rect(lx + 1, y + 6, w - 2, 7, _a(PixelArt.PAPER, a))
+	_text(n, lx + 3, y + 7, INK, {"alpha": a})
 	if fl > 0.0:
-		_rect(x, y, 15, 15, Color(1, 1, 1, fl * a))
+		_rect(x, y, TILE, TILE, Color(1, 1, 1, fl * a))
 
 
 ## Will this banner strike linked? Another banner on its side with the same colour and timer.
@@ -1315,23 +1316,23 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 	var size := PixelArt.banner_size(shape)
 	var cw := size.x ## cloth width
 	var cloth := size.y - 1
-	var ty := 5 ## rows of the timer, the power and the emblem
-	var py := 15
-	var ey := 26
+	var ty := 7 ## rows of the timer, the power and the emblem
+	var py := 21
+	var ey := 35
 	if shape == "elite":
-		ty = 3
-		py = 9
-		ey = 16
+		ty = 4
+		py = 12
+		ey = 20
 	elif shape == "champion":
-		ty = 3
-		py = 3
-		ey = 12
+		ty = 4
+		py = 4
+		ey = 16
 	var rows := roundi(unfurl * cloth)
 	var src := Rect2(0, 0, cw + 2, rows + 1)
 	var dst := Rect2((x - 1) * PX, y * PX, (cw + 2) * PX, (rows + 1) * PX)
 	var trim: bool = p.get("rank", "") == "empowered"
 	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim, shape), dst, src, Color(1, 1, 1, a))
-	if rows < cloth - 5:
+	if rows < cloth - PixelArt.TAIL.size():
 		_rect(x, y + rows, cw, 1, _a(INK, a)) # the hem while it unrolls
 	# A gold band across the top for each fusion (one on elites and champions: their timer sits higher).
 	for k in mini(int(p.get("fused", 0)), 2 if shape == "" else 1):
@@ -1339,17 +1340,17 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 			_rect(x + 1, y + 1 + 2 * k, cw - 2, 1, _a(PixelArt.GOLD, a))
 	if rows >= ty + 4:
 		if linked:
-			_tex(PixelArt.chain_tex(), x + 3, y + ty, _a(PixelArt.GOLD, a))
+			_tex(PixelArt.chain_tex(), x + 5, y + ty, _a(PixelArt.GOLD, a))
 		else:
-			_tex(PixelArt.hourglass_tex(), x + 3, y + ty, _a(PixelArt.PAPER, a))
-		_text(str(maxi(0, p["turns"])), x + 9, y + ty, PixelArt.PAPER, {"alpha": a})
+			_tex(PixelArt.hourglass_tex(), x + 5, y + ty, _a(PixelArt.PAPER, a))
+		_text(str(maxi(0, p["turns"])), x + 11, y + ty, PixelArt.PAPER, {"alpha": a})
 	if rows >= py + 7:
 		var s := str(p["power"])
 		var tw := PixelArt.text_width(s, true)
-		var px := x + cw - 4 - tw if shape == "champion" else x + floorf((cw - tw) / 2.0)
+		var px := x + cw - 5 - tw if shape == "champion" else x + floorf((cw - tw) / 2.0)
 		_text(s, px, y + py, PixelArt.PAPER, {"big": true, "outline": PixelArt.dark(p["color"]), "alpha": a})
 	if rows >= ey + 13:
-		_tex(PixelArt.emblem_tex(p["troop"]), x + floorf((cw - 11) / 2.0), y + ey, Color(1, 1, 1, a))
+		_tex(PixelArt.emblem_tex(p["troop"]), x + floorf((cw - 13) / 2.0), y + ey, Color(1, 1, 1, a))
 	if fl > 0.0:
 		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true, false, shape), dst, src,
 			Color(1, 1, 1, fl * a))
@@ -1360,26 +1361,26 @@ func _draw_panel(side: int) -> void:
 	var x := BX - 1
 	var y: int = PANEL_Y[side]
 	var w := BOARD_W + 2
-	_rect(x, y, w, 16, PixelArt.PANEL)
-	_frame(x, y, w, 16, PixelArt.RUBRIC if turn == side and not over else INK)
-	_text(s.name.left(16), x + 4, y + 2, INK, {"first": PixelArt.RUBRIC})
+	_rect(x, y, w, PANEL_H, PixelArt.PANEL)
+	_frame(x, y, w, PANEL_H, PixelArt.RUBRIC if turn == side and not over else INK)
+	_text(s.name.left(18), x + 4, y + 4, INK, {"first": PixelArt.RUBRIC})
 	if s.ability != "":
-		_text(str(GameData.ABILITIES[s.ability]["name"]).left(16), x + 4, y + 9, PixelArt.RUBRIC)
-	var bx := x + 70
-	var bw := 54
+		_text(str(GameData.ABILITIES[s.ability]["name"]).left(18), x + 4, y + 11, PixelArt.RUBRIC)
+	var bw := 70
+	var bx := x + w - 6 - bw
 	var hp: float = disp[side].x
 	var fill := roundi(bw * clampf(hp / maxf(1.0, s.max_hp), 0.0, 1.0))
-	_rect(bx, y + 2, bw, 7, PixelArt.HP_BG)
-	_rect(bx, y + 2, fill, 7, PixelArt.HP)
-	_text("HP %d/%d" % [roundi(hp), s.max_hp], bx + 2, y + 3, PixelArt.HP_TEXT,
+	_rect(bx, y + 3, bw, 9, PixelArt.HP_BG)
+	_rect(bx, y + 3, fill, 9, PixelArt.HP)
+	_text("HP %d/%d" % [roundi(hp), s.max_hp], bx + 3, y + 5, PixelArt.HP_TEXT,
 		{"split_x": bx + fill, "split_col": INK})
 	var meter: float = disp[side].y
 	var full := s.ability != "" and meter >= BattleSide.METER_MAX - 0.01
-	_rect(bx, y + 11, bw, 3, PixelArt.HP_BG)
-	_rect(bx, y + 11, roundi(bw * clampf(meter / BattleSide.METER_MAX, 0.0, 1.0)), 3,
+	_rect(bx, y + 14, bw, 4, PixelArt.HP_BG)
+	_rect(bx, y + 14, roundi(bw * clampf(meter / BattleSide.METER_MAX, 0.0, 1.0)), 4,
 		PixelArt.GOLD if full else PixelArt.METER)
 	for k in range(1, BattleSide.METER_MAX):
-		_rect(bx + roundi(bw * k / float(BattleSide.METER_MAX)), y + 11, 1, 1, _a(PixelArt.PANEL, 0.5))
+		_rect(bx + roundi(bw * k / float(BattleSide.METER_MAX)), y + 14, 1, 2, _a(PixelArt.PANEL, 0.5))
 
 
 func _draw_buttons() -> void:
@@ -1411,7 +1412,7 @@ func _draw_action_pips(n: int) -> void:
 	var label := "+%d" % (n - shown) if n > shown else ""
 	var total := shown * 6 - 1 + (PixelArt.text_width(label) + 1 if label != "" else 0)
 	var px := x + floori((w - total) / 2.0)
-	var py := BTN_Y + 9 + down
+	var py := BTN_Y + 11 + down
 	for i in shown:
 		_rect(px + i * 6, py, 5, 5, INK)
 		_rect(px + i * 6 + 1, py + 1, 3, 3, PixelArt.GOLD)
@@ -1429,10 +1430,10 @@ func _draw_button(i: int, lines: Array, on: bool) -> void:
 	_rect(x, y, w, BTN_H, PixelArt.PANEL.lerp(INK, 0.25) if down else PixelArt.PANEL)
 	_frame(x, y, w, BTN_H, INK)
 	var tc := INK if on else PixelArt.BTN_OFF
-	var ty := y + floori((BTN_H - (lines.size() * 6 - 1)) / 2.0)
+	var ty := y + floori((BTN_H - (lines.size() * 7 - 2)) / 2.0)
 	for k in lines.size():
 		var s: String = lines[k]
-		_text(s, x + floori((w - PixelArt.text_width(s)) / 2.0), ty + k * 6, tc)
+		_text(s, x + floori((w - PixelArt.text_width(s)) / 2.0), ty + k * 7, tc)
 
 
 func _draw_status() -> void:
@@ -1445,21 +1446,21 @@ func _draw_status() -> void:
 		text = "Your turn"
 	else:
 		text = "%s's turn" % sides[ENEMY].name
-	text = text.to_upper().left(35)
-	_text(text, floori((AW - PixelArt.text_width(text)) / 2.0), EF + 1, col)
+	text = text.to_upper().left(44)
+	_text(text, floori((AW - PixelArt.text_width(text)) / 2.0), EF + floori((PF - EF - 5) / 2.0), col)
 
 
 func _draw_result() -> void:
 	var x := BX - 1
 	var w := BOARD_W + 2
-	var y := EF - 13
-	var h := 32
+	var h := 40
+	var y := floori((EF + PF - h) / 2.0)
 	_rect(x + 1, y + 1, w, h, INK)
 	_rect(x, y, w, h, PixelArt.PANEL)
 	_frame(x, y, w, h, INK)
 	_frame(x + 2, y + 2, w - 4, h - 4, PixelArt.RUBRIC)
 	var title := "VICTORY" if won else "DEFEAT"
-	_text(title, floori((AW - PixelArt.text_width(title) * 2) / 2.0), y + 7, INK,
+	_text(title, floori((AW - PixelArt.text_width(title) * 2) / 2.0), y + 9, INK,
 		{"scale": 2, "first": PixelArt.RUBRIC})
 	var sub := "THE FIELD IS YOURS" if won else "YOUR BANNER FALLS"
-	_text(sub, floori((AW - PixelArt.text_width(sub)) / 2.0), y + 21, INK)
+	_text(sub, floori((AW - PixelArt.text_width(sub)) / 2.0), y + 26, INK)

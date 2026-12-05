@@ -52,8 +52,9 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   Ways (Brute, Mystic). Each family has an elite and a champion.
 - **Elites (1×2):** 2 rows tall, with gold studs in the corners. An idle elite charges when two
   units of its colour stand right behind it. They join it, and the charging elite stays 2 rows tall
-  under a shorter, pointed banner with gold pole ends. Any two units work; two of its own family make
-  it empowered (+50%, gold trim), the same idea as rule D. Elites move (to a column with 2 free
+  under a shorter, pointed banner with gold pole ends. Any two units work. Elites and champions are
+  never empowered (the user, 2026-12-05; until then two of its own family did it, which an army of
+  one family made almost certain). Elites move (to a column with 2 free
   rows), can be dismissed and link like any banner, but never become walls. Reinforce only places
   them where 2 rows are free and never completes one by accident.
   - **Charging grows:** elites and champions start charging at half their power and grow evenly to
@@ -71,8 +72,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   idle champion charges when two units of its colour stand right behind each of its halves (4 in
   all). They join it, and it charges as one 2×2 gonfalon (three tails, an all-gold pole) down both
   its columns with one pool of power, meeting the nearest enemy piece in either column first. Any
-  four units of its colour work; four of its own family make it empowered (the sims showed that
-  requiring 4 of its family is far too strict, see below).
+  four units of its colour work (the sims showed that requiring 4 of its family is far too strict,
+  see below); it is never empowered.
   - It stands at the same rows in both its columns: if one column is shorter, the row in front of it
     in that column stays empty.
   - Sorting is walls, then charging banners, then idle pieces, champions included (the user,
@@ -133,6 +134,14 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   Shieldbearer. Vesk: Archer, Brute, Spearman. Oro: Archer, Outrider, Mystic. The Man-at-arms (Footmen;
   ATK 5, charge 4, like the Brute) replaced Ilsa's Spearmen on 2026-12-05 (the user agreed); the user
   thinks the Brute may still be too strong.
+
+  **Core slots** (the user, 2026-12-05): an army has 3 core slots, each one troop type, and every slot
+  gives the same number of units (7 in the quick fight, `GameData.SLOT_SIZE`; the old armies were 6, 9
+  and 6). A troop may fill 2 or 3 slots, but 3 alike then come together far more often, so its
+  empowered bonus shrinks: half (+25%) in 2 slots, none in all 3 (`GameData.EMPOWERED_BY_SLOTS`; "half"
+  is a first guess). Enemies field equal slots too (the Grey Emperor has 4). In the quick fight, troops
+  join as a Muster (+1 in every slot after a victory, +2 at a Recruiting Post) or by retraining one slot
+  as an offered troop.
 - **3+ same colour horizontally → walls.** Each unit becomes a wall. Wall strength grows with the
   hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
   plus hero bonuses, then +50% for Shieldbearers. Walls can be dismissed like units (the soldier goes
@@ -158,6 +167,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   grind down but don't vanish. The pieces it breaks leave a gap that stays open until the struck
   side's turn (see Cascade).
 - **Meter:** the damage dealt, plus unit and relic bonuses.
+- **Look:** woodcut pixel art (ink lines over colour washes, hatching, paper boards) on a 180x320
+  art-pixel grid drawn at 4x: 17 px troops on 20 px cells, elites 17x37, champions 37x37, walls and
+  banners to match (density "B", the user, 2026-12-05; it was 13 px figures at 5x). The quick
+  fight's map uses the same grid: a woodcut medallion for each kind of place, dotted ink roads (the
+  next ones in red), trees and hills, the hero panel and a row of troop portraits.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
 - **Scale:** small numbers that upgrades will grow (2026-12-04). In the quick fight heroes have 28–32 HP
@@ -214,6 +228,18 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     About +20% would bring him to Ilsa's 60%.
   - The user chose walls that hit back for 50% for Ilsa and +20% for Vesk. In these runs a striker
     felled by walls hitting back played on (fixed since), so the thorns numbers are a little low.
+- **The new passives, and Oro's kit** (2026-12-05, 360 battles each, about ±5 points; the old 6/9/6
+  armies). Ilsa (walls hit back 50%) 69%, 15.9 rounds; Vesk (+20%) 61%, 14.0 rounds; Oro 79%, 11.1
+  rounds. Oro's edge is the free reinforce: without his passive he wins 58%, with only +1 meter per
+  strike 57%, with only the free reinforce 79%. Turning Tide isn't it (Rally instead: 84%), nor his 9
+  Archers (6 Archers and 9 Mystics: 76%). A free reinforce is about one extra action every turn.
+- **Core slots of 7** (2026-12-05, 360 battles each; enemies in equal slots too). The heroes draw
+  closer: Ilsa 63% (16.5 rounds), Vesk 67% (14.0), Oro 71% (11.2). Oro without the free reinforce
+  48%; free once every 2 turns 66%, every 3 turns 63%. Doubling a troop still pays despite the smaller
+  empowered bonus: Oro with Archers in 2 slots (and Mystics) 82%, in all 3 slots 84%. With fewer types,
+  fewer banners are militia (17% of all banners down to 8%), Archers strike every turn, and with every
+  unit a Rider the family bonus makes his Knights and Destrier empowered far more often (champions 83%
+  of the time instead of 19%).
 - **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
@@ -376,7 +402,7 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 - **Losing:** no game over. You retreat: troops are wounded, the hero is out for some days, and story
   missions can be retried.
 - **Barracks:** troops are shared, and you draft an army for each mission ("same as last time" is one
-  tap). Some troops are exclusive to a hero, but could become shared somehow (a questline, relationship
+  tap) by filling its 3 core slots (see Core slots). Some troops are exclusive to a hero, but could become shared somehow (a questline, relationship
   levels; open).
 - **Tired troops:** troops that fought rest for some days before they're fit again, so you bring
   other types (and other heroes) to the next mission.
@@ -411,7 +437,7 @@ scripts/
   audio/synth.gd        sound effects and music synthesized in code
   audio/sound.gd        autoload "Sound": plays effects, switches music
   screens/menu_screen.gd generic choice screen (menus, rewards, events)
-  screens/map_screen.gd node map view
+  screens/map_screen.gd woodcut route map (quick fight)
 tests/
   test_rules.gd         unit tests + 16 AI-vs-AI battles
   smoke_flow.gd         drives a whole run through the real screens
@@ -451,8 +477,6 @@ rules, not just numbers; a save system with 3 slots and suspend.
   strong? Hero abilities and relics still use flat numbers (Firebrand 2, Bulwark +2, Whetstone +1,
   the Pale Abbess's walls +1): M3 should make them follow the "works at every level" rule too.
 - Fusion: double the front banner (now) or add the new banner's power?
-- Pixel density: stay at 13 px figures (5x), or redraw at 17 px (4x) or 25 px (3x)? The user likes
-  at least 17 px and wants more units drawn at 17 and 25 px (2026-12-05; 37 px was also rendered).
 - Oro wins about 80% against the campaign enemies, more than Ilsa and Vesk (about 60–70%): sims of
   his kit are next.
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want

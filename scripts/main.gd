@@ -33,7 +33,8 @@ func _hero_select() -> void:
 	for id in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[id]
 		var ab: Dictionary = GameData.ABILITIES[h["ability"]]
-		var army := ", ".join(h["army"].keys().map(func(u): return GameData.unit(u)["name"]))
+		var army := ", ".join(h["slots"].map(func(u): return GameData.unit(u)["name"])) \
+			+ " (%d each)" % GameData.SLOT_SIZE
 		opts.append(["%s %s" % [h["name"], h["title"]],
 			"HP %d. Passive: %s Ability - %s: %s Army: %s." % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"], army],
 			func(): _start_run(id)])
@@ -59,7 +60,7 @@ func _on_node(p: Vector2i) -> void:
 		"battle", "elite", "boss":
 			_battle(type, p.x)
 		"recruit":
-			_offer_units("Recruiting Post", "Fresh volunteers gather under your banner.", 4)
+			_offer_units("Recruiting Post", "Fresh volunteers gather under your banner.", 2)
 		"rest":
 			var amount := int(RunState.max_hp * 0.35)
 			RunState.heal(amount)
@@ -72,6 +73,7 @@ func _battle(type: String, layer: int) -> void:
 	var e := RunState.enemy_for(type, layer)
 	var player := BattleSide.new(RunState.hero["name"], RunState.mods(), RunState.army_list(),
 		RunState.hp, RunState.max_hp, RunState.rng, RunState.hero["ability"])
+	player.slots = GameData.slot_counts(RunState.slots)
 	var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
 	var b := BattleScreen.new()
 	b.setup(player, enemy, type.capitalize())
@@ -92,24 +94,46 @@ func _battle_done(type: String, won: bool, hp_left: int) -> void:
 		"elite":
 			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
 		_:
-			_offer_units("Victory!", "Survivors of the field ask to join you.", 3)
+			_offer_units("Victory!", "Survivors of the field ask to join you.", 1)
 
 
+## Every core slot gives the same number of units (GameData.SLOTS), so troops join as a Muster (count
+## more in every slot) or retrain one slot as a new troop.
 func _offer_units(title: String, body: String, count: int) -> void:
 	var opts: Array = []
-	for uid in RunState.unit_offers(3):
+	if RunState.can_muster(count):
+		opts.append(["Muster: +%d in every slot" % count,
+			"%d more of each troop you lead." % count, func(): RunState.muster(count); _show_map()])
+	for uid in RunState.unit_offers(2):
 		var d: Dictionary = GameData.UNITS[uid]
-		opts.append(["Recruit %d x %s" % [count, d["name"]],
+		opts.append(["Retrain a slot as %s" % d["name"],
 			"%s  (ATK %d, HP %d, charge %d)" % [d["desc"], d["atk"], d["hp"], d["charge"]],
-			func(): RunState.add_units(uid, count); _show_map()])
+			func(): _pick_slot(uid)])
 	opts.append(["Bind wounds", "Heal 5 HP instead.", func(): RunState.heal(5); _show_map()])
 	_menu(title, body + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
+
+
+func _pick_slot(uid: String) -> void:
+	var opts: Array = []
+	var name_: String = GameData.unit(uid)["name"]
+	for i in RunState.slots.size():
+		var old: String = RunState.slots[i]
+		var after: Array = RunState.slots.duplicate()
+		after[i] = uid
+		var note := ""
+		match after.count(uid):
+			2: note = " In two slots, %s get only half the empowered bonus." % name_
+			3: note = " In every slot, %s can't be empowered." % name_
+		opts.append(["Replace your %s" % GameData.unit(old)["name"],
+			"%d %s become %s.%s" % [RunState.per_slot, GameData.unit(old)["name"], name_, note],
+			func(): RunState.retrain(i, uid); _show_map()])
+	_menu("Retrain", "Which troop makes way for the %s?" % name_, opts)
 
 
 func _offer_relics(title: String, body: String) -> void:
 	var offers := RunState.relic_offers(3)
 	if offers.is_empty():
-		_offer_units(title, body, 4)
+		_offer_units(title, body, 2)
 		return
 	var opts: Array = []
 	for r in offers:

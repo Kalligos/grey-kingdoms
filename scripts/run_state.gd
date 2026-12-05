@@ -8,7 +8,10 @@ var hero_id := ""
 var hero: Dictionary = {}
 var hp := 0
 var max_hp := 0
-var army: Dictionary = {} ## unit_id -> count
+var slots: Array = [] ## the army's core slots: a troop id each (GameData.SLOTS)
+var per_slot := GameData.SLOT_SIZE ## units each slot gives (Muster raises it)
+var big: Dictionary = {} ## elites and champions: id -> count
+var army: Dictionary = {} ## unit_id -> count, rebuilt from the above
 var relics: Array = []
 var map: Array = [] ## Array of layers; each layer is an Array of node Dictionaries
 var pos := Vector2i(-1, -1)
@@ -25,7 +28,10 @@ func new_run(id: String, seed_value: int = 0) -> void:
 	hero = GameData.HEROES[id]
 	max_hp = hero["max_hp"]
 	hp = max_hp
-	army = hero["army"].duplicate()
+	slots = hero["slots"].duplicate()
+	per_slot = GameData.SLOT_SIZE
+	big = hero["big"].duplicate()
+	_rebuild_army()
 	relics = []
 	pos = Vector2i(-1, -1)
 	generate_map()
@@ -45,22 +51,34 @@ static func _add_mods(into: Dictionary, src: Dictionary) -> void:
 
 
 func army_list() -> Array:
-	var out: Array = []
-	for uid in army:
-		for i in army[uid]:
-			out.append(uid)
-	return out
+	return GameData.army_list(slots, big, per_slot)
 
 
 func army_size() -> int:
-	var n := 0
-	for uid in army:
-		n += army[uid]
-	return n
+	return army_list().size()
 
 
-func add_units(uid: String, n: int) -> void:
-	army[uid] = army.get(uid, 0) + mini(n, maxi(0, ARMY_CAP - army_size()))
+func _rebuild_army() -> void:
+	army = {}
+	for uid in army_list():
+		army[uid] = int(army.get(uid, 0)) + 1
+
+
+## Muster: n more units in every core slot (slots stay the same size), within ARMY_CAP.
+func can_muster(n: int = 1) -> bool:
+	return army_size() + n * slots.size() <= ARMY_CAP
+
+
+func muster(n: int = 1) -> void:
+	if can_muster(n):
+		per_slot += n
+		_rebuild_army()
+
+
+## Retrain: core slot i becomes troop uid (the same number of units).
+func retrain(i: int, uid: String) -> void:
+	slots[i] = uid
+	_rebuild_army()
 
 
 func heal(n: int) -> void:
@@ -164,9 +182,8 @@ func enemy_for(type: String, layer: int) -> Dictionary:
 		"boss":
 			size = 26
 			hp_ = 36
-	var army_: Array = []
-	for i in size:
-		army_.append(e["pool"][rng.randi() % e["pool"].size()])
+	# core slots of the same size, like the player's (GameData.SLOTS)
+	var army_: Array = GameData.army_list(e["pool"], {}, maxi(1, roundi(float(size) / e["pool"].size())))
 	var elites: int = {"elite": 2, "boss": 3}.get(type, 1 if layer >= 2 else 0) # Leadership, later
 	for i in elites:
 		army_.append(e["elite"])

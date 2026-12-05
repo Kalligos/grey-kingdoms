@@ -33,8 +33,11 @@ var meter := 0
 var ability := ""
 var level := 1 ## hero level: wall strength (GameData.wall_hp)
 var levels: Dictionary = {} ## troop id -> level (1 if missing): GameData.stat
+var slots: Dictionary = {} ## troop id -> core slots it fills (1 if missing): GameData.EMPOWERED_BY_SLOTS
 var rng: RandomNumberGenerator
 var fusions := 0 ## fusions this side made (for the sims)
+var side_turns := 0 ## turns this side has started (start_turn)
+var free_at := 0 ## the turn from which reinforcing is free again ("free_reinforce" above 1)
 var _next_id := 0
 
 
@@ -62,6 +65,9 @@ func clone() -> BattleSide:
 	s.meter = meter
 	s.level = level
 	s.levels = levels
+	s.slots = slots
+	s.side_turns = side_turns
+	s.free_at = free_at
 	s._next_id = _next_id
 	return s
 
@@ -84,8 +90,27 @@ func actions_per_turn() -> int:
 	return 3 + int(mod("actions"))
 
 
+## Calling reinforcements costs an action, or none with "free_reinforce": N (1: always free; more: free
+## once every N of this side's turns, see call_reinforcements).
 func reinforce_cost() -> int:
-	return 0 if int(mod("free_reinforce")) > 0 else 1
+	return 0 if int(mod("free_reinforce")) > 0 and side_turns >= free_at else 1
+
+
+## Reinforce as an action: returns the actions it cost, and starts the cooldown of a free reinforce.
+func call_reinforcements() -> int:
+	var cost := reinforce_cost()
+	reinforce()
+	var every := int(mod("free_reinforce"))
+	if cost == 0 and every > 1:
+		free_at = side_turns + every
+	return cost
+
+
+## A new turn for this side: its charging formations tick (see tick_formations, which returns the
+## ones ready to strike).
+func start_turn() -> Array:
+	side_turns += 1
+	return tick_formations(1)
 
 
 ## A troop's atk or hp at this side's level for it.
@@ -1118,9 +1143,10 @@ func _merge_into(c: int, members: Array, f: Dictionary) -> Array:
 
 
 ## The formation fights as one troop, the type most of its members share, with that type's ATK as its
-## power and its charge as its timer. 3 alike = empowered (+EMPOWERED_BONUS), 2 alike = standard (the
-## odd one only fills the rank), all different = neutral militia (which grows with its members' levels).
-## "members" keeps the real units, which return to the reserve.
+## power and its charge as its timer. 3 alike = empowered (+EMPOWERED_BONUS, less if the troop fills
+## more than one of the army's core slots and none if it fills all three: GameData.EMPOWERED_BY_SLOTS),
+## 2 alike = standard (the odd one only fills the rank), all different = neutral militia (which grows
+## with its members' levels). "members" keeps the real units, which return to the reserve.
 func _make_formation(members: Array) -> Dictionary:
 	var ids: Array = []
 	for m in members:
@@ -1142,51 +1168,38 @@ func _make_formation(members: Array) -> Dictionary:
 	var atk := stat(troop, "atk")
 	var meter_bonus := int(d["meter"])
 	var rank := "standard"
-	if n == 3:
+	var share: float = GameData.EMPOWERED_BY_SLOTS[clampi(int(slots.get(troop, 1)), 1, GameData.SLOTS) - 1]
+	if n == 3 and share > 0.0:
 		rank = "empowered"
-		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
-		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
+		atk *= 1.0 + (GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))) * share
+		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS * share)))
 	return _formation(color, atk, int(d["charge"]), meter_bonus, ids, troop, rank)
 
 
 ## A charging elite: the elite with the two units that stood behind it (members[0] is the elite). It
-## fights as the elite, 2 rows tall. Both units of the elite's own family make it empowered.
+## fights as the elite, 2 rows tall. Elites and champions are never empowered (the user, 2026-12-05:
+## with families, an army of one family made them empowered almost every time).
 func _make_elite(members: Array) -> Dictionary:
 	var e: Dictionary = members[0]
 	var d: Dictionary = GameData.ELITES[e["unit"]]
 	var ids: Array = [e["unit"], members[1]["unit"], members[2]["unit"]]
 	var atk := stat(e["unit"], "atk")
-	var meter_bonus := int(d["meter"])
-	var rank := "standard"
-	if GameData.UNITS[ids[1]]["family"] == d["family"] and GameData.UNITS[ids[2]]["family"] == d["family"]:
-		rank = "empowered"
-		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
-		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
-	var f := _formation(e["color"], atk, int(d["charge"]), meter_bonus, ids, e["unit"], rank)
+	var f := _formation(e["color"], atk, int(d["charge"]), int(d["meter"]), ids, e["unit"], "standard")
 	f["height"] = 2
 	f["elite"] = true
 	return _start_ramp(f)
 
 
 ## A charging champion: the champion with the 4 units that stood behind it (members[0] is the champion).
-## It fights as the champion, 2 columns wide and 2 rows tall. Four of its own family make it empowered.
+## It fights as the champion, 2 columns wide and 2 rows tall (never empowered, see _make_elite).
 func _make_champion(members: Array) -> Dictionary:
 	var ch: Dictionary = members[0]
 	var d: Dictionary = GameData.CHAMPIONS[ch["unit"]]
 	var ids: Array = [ch["unit"]]
-	var family := true
 	for m in members.slice(1):
 		ids.append(m["unit"])
-		if GameData.UNITS[m["unit"]]["family"] != d["family"]:
-			family = false
 	var atk := stat(ch["unit"], "atk")
-	var meter_bonus := int(d["meter"])
-	var rank := "standard"
-	if family:
-		rank = "empowered"
-		atk *= 1.0 + GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))
-		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS)))
-	var f := _formation(ch["color"], atk, int(d["charge"]), meter_bonus, ids, ch["unit"], rank)
+	var f := _formation(ch["color"], atk, int(d["charge"]), int(d["meter"]), ids, ch["unit"], "standard")
 	f["height"] = 2
 	f["width"] = 2
 	f["col"] = ch["col"]

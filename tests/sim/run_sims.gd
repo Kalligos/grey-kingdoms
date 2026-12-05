@@ -13,8 +13,10 @@ extends SceneTree
 ## "hero_level" (wall strength), "core_level" / "elite_level" / "champ_level" (troop stats), all 1 if missing
 ## (default: as in GameData, 2 and 1); "ai": which AI each side uses, "plan" (BattleAI, the game's) or
 ## "greedy" (greedy_ai.gd, the one-action AI it replaced), [player heroes' side, enemy side]; "hero_mods":
-## {hero id: mods} replaces that hero's passive; "hero_army" ({hero id: army}) and "hero_ability" ({hero id:
-## ability}) replace its army and ability.
+## {hero id: mods} replaces that hero's passive; "hero_slots" ({hero id: [3 troop ids]}) and "hero_ability"
+## ({hero id: ability}) replace its core slots and ability; "hero_slot_counts" ({hero id: {troop: slots}})
+## overrides what its empowered bonus counts. Every core slot gives GameData.SLOT_SIZE units,
+## for the enemies too.
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -92,9 +94,24 @@ const CONFIGS := [
 	["OR0", "Oro: no passive", "D", {}, {}, {"hero_mods": {"oro": {}}}],
 	["ORMET", "Oro: +1 meter per strike only", "D", {}, {}, {"hero_mods": {"oro": {"meter_gain": 1}}}],
 	["ORFREE", "Oro: free reinforce only", "D", {}, {}, {"hero_mods": {"oro": {"free_reinforce": 1}}}],
-	["ORARCH6", "Oro: 6 Archers and 9 Mystics (instead of 9 and 6)", "D", {}, {},
-		{"hero_army": {"oro": {"archer": 6, "mystic": 9, "rider": 6, "knight": 2, "destrier": 1}}}],
 	["ORRALLY", "Oro: Rally instead of Turning Tide", "D", {}, {}, {"hero_ability": {"oro": "rally"}}],
+	["ORFR2", "Oro: free reinforce once every 2 turns", "D", {}, {},
+		{"hero_mods": {"oro": {"free_reinforce": 2, "meter_gain": 1}}}],
+	["ORFR3", "Oro: free reinforce once every 3 turns", "D", {}, {},
+		{"hero_mods": {"oro": {"free_reinforce": 3, "meter_gain": 1}}}],
+	# The same troop in 2 or 3 core slots (its empowered bonus halves, or is off). Run with hero=oro.
+	["ORAA", "Oro: Archers in 2 slots (and Mystics)", "D", {}, {},
+		{"hero_slots": {"oro": ["archer", "archer", "mystic"]}}],
+	["ORAAA", "Oro: Archers in all 3 slots", "D", {}, {}, {"hero_slots": {"oro": ["archer", "archer", "archer"]}}],
+	["ORRRR", "Oro: Outriders in all 3 slots", "D", {}, {}, {"hero_slots": {"oro": ["rider", "rider", "rider"]}}],
+	["ORMM", "Oro: Mystics in 2 slots (and Archers)", "D", {}, {}, {"hero_slots": {"oro": ["archer", "mystic", "mystic"]}}],
+	["ORRM", "Oro: Outriders in 2 slots (and Mystics)", "D", {}, {}, {"hero_slots": {"oro": ["rider", "rider", "mystic"]}}],
+	["ORAA0", "Oro: Archers in 2 slots, never empowered", "D", {}, {},
+		{"hero_slots": {"oro": ["archer", "archer", "mystic"]}, "hero_slot_counts": {"oro": {"archer": 3, "mystic": 1}}}],
+	["VBB", "Vesk: Brutes in 2 slots (and Archers)", "D", {}, {}, {"hero_slots": {"vesk": ["brute", "brute", "archer"]}}],
+	["VAAA", "Vesk: Archers in all 3 slots", "D", {}, {}, {"hero_slots": {"vesk": ["archer", "archer", "archer"]}}],
+	["IAAA", "Ilsa: Archers in all 3 slots", "D", {}, {}, {"hero_slots": {"ilsa": ["archer", "archer", "archer"]}}],
+	["ISS", "Ilsa: Shieldbearers in 2 slots (and Archers)", "D", {}, {}, {"hero_slots": {"ilsa": ["shield", "shield", "archer"]}}],
 ]
 const CAP := 300
 const HP := 30
@@ -152,21 +169,17 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	var ais: Array = opts.get("ai", ["plan", "plan"])
 	var hkey: String = GameData.HEROES.keys()[seed_value % 3]
 	var h: Dictionary = GameData.HEROES[hkey]
-	var harmy: Dictionary = (opts.get("hero_army", {}) as Dictionary).get(hkey, h["army"])
+	var hslots: Array = (opts.get("hero_slots", {}) as Dictionary).get(hkey, h["slots"])
 	var hability: String = (opts.get("hero_ability", {}) as Dictionary).get(hkey, h["ability"])
-	var army: Array = []
-	for uid in harmy:
-		var n: int = harmy[uid]
+	var hbig: Dictionary = h["big"].duplicate()
+	for uid in hbig:
 		if GameData.is_champion(uid):
-			n = opts.get("champions", n)
+			hbig[uid] = opts.get("champions", hbig[uid])
 		if GameData.is_elite(uid):
-			n = opts.get("elites", n)
-		for i in n:
-			army.append(uid)
+			hbig[uid] = opts.get("elites", hbig[uid])
+	var army: Array = GameData.army_list(hslots, hbig)
 	var e: Dictionary = GameData.ENEMY_HEROES[(seed_value / 3) % 3]
-	var earmy: Array = []
-	for i in 20:
-		earmy.append(e["pool"][i % e["pool"].size()])
+	var earmy: Array = GameData.army_list(e["pool"], {})
 	for i in opts.get("champions", 1):
 		earmy.append(e["champion"])
 	for i in opts.get("elites", 2):
@@ -177,6 +190,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	emods.merge(cfg[3])
 	var sides := [Side.new("P", hmods, army, hp, hp, rng, hability),
 		Side.new("E", emods, earmy, hp, hp, rng, e["ability"])]
+	sides[0].slots = (opts.get("hero_slot_counts", {}) as Dictionary).get(hkey, GameData.slot_counts(hslots))
 	for s in sides:
 		s.rule = cfg[2]
 		s.level = opts.get("hero_level", 1)
@@ -195,7 +209,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 		var foe: BattleSide = sides[1 - turn]
 		st["side_turns"] += 1
 		made = [0, 0]
-		var ready: Array = me.tick_formations(1)
+		var ready: Array = me.start_turn()
 		var settled: Dictionary = me.settle() # the holes the foe left close
 		for pc in me.pieces():
 			if pc[1]["kind"] == "champion":
@@ -229,8 +243,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					actions += r["bonus"]
 					st["combos"] += r["bonus"]
 				"reinforce":
-					me.reinforce()
-					actions -= me.reinforce_cost()
+					actions -= me.call_reinforcements()
 				"ability":
 					var res: Dictionary = me.use_ability(foe)
 					actions += int(res.get("actions", 0))

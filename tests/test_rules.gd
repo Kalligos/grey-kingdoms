@@ -40,6 +40,22 @@ func _init() -> void:
 	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 9, "power_bonus on top")
 	check(form(["spear", "spear", "archer"], {"power_plus": 1})["power"] == 4, "power_plus adds a flat 1")
 	check(fm["members"] == ["spear", "archer", "brute"], "members keep the real units")
+	# Core slots: each gives the same number of units; a troop in 2 slots gets half the empowered bonus,
+	# in all 3 none (the user's rule, 2026-12-05)
+	var al := GameData.army_list(["archer", "mystic", "rider"], {"knight": 2, "destrier": 1})
+	check(al.size() == 3 * GameData.SLOT_SIZE + 3 and al.count("archer") == GameData.SLOT_SIZE
+		and al.count("rider") == GameData.SLOT_SIZE and al.count("knight") == 2,
+		"3 core slots of the same size, then the elites and the champion")
+	check(GameData.slot_counts(["archer", "archer", "mystic"]) == {"archer": 2, "mystic": 1}, "slot counts")
+	for hid in GameData.HEROES:
+		check(GameData.HEROES[hid]["slots"].size() == GameData.SLOTS, "%s fills 3 core slots" % hid)
+	var f2 := form(["brute", "brute", "brute"], {}, {"brute": 2})
+	check(f2["rank"] == "empowered" and f2["power"] == 6, "Brutes in 2 slots: +25% (6.25 rounds to 6)")
+	var f3 := form(["brute", "brute", "brute"], {}, {"brute": 3})
+	check(f3["rank"] == "standard" and f3["power"] == 5, "Brutes in all 3 slots: never empowered")
+	check(form(["mystic", "mystic", "mystic"], {}, {"mystic": 2})["meter"] == 8, "the meter bonus halves too (7.5 to 8)")
+	check(form(["brute", "brute", "brute"], {}, {"mystic": 2})["power"] == 8, "only the doubled troop is affected")
+
 
 	# Elites: 2 rows tall; they charge with the two units of their colour right behind them
 	s = BattleSide.new("E", {}, [], 10, 10, rng)
@@ -55,8 +71,8 @@ func _init() -> void:
 		and ef["turns"] == GameData.ELITES["knight"]["charge"], "it fights as the elite")
 	check(ef["members"] == ["knight", "spear", "brute"], "the units that joined it are its members")
 	var ke := form(["knight", "rider", "archer"])
-	check(ke["rank"] == "empowered" and ke["full"] == 18 and ke["power"] == 9,
-		"backed by its own family (Riders): empowered (12 -> 18), starting at half")
+	check(ke["rank"] == "standard" and ke["full"] == 12 and ke["power"] == 6,
+		"backed by its own family (Riders): never empowered (12), starting at half")
 	check(not form(["knight", "rider"]).has("power") and form(["warden", "spear", "spear", "spear"])["elite"],
 		"one unit isn't enough; the elite takes the first two of a longer run")
 	s = BattleSide.new("E", {}, [], 10, 10, rng)
@@ -80,6 +96,19 @@ func _init() -> void:
 	check(s.can_reinforce() and s.reinforce() == 1, "an elite goes where 2 rows are free")
 	check(s.reserve.size() == 1 and s.columns[3].back()["kind"] == "elite", "the other one waits in the reserve")
 
+	# Free reinforce: 1 = always free; N = free once every N turns
+	s = BattleSide.new("R", {"free_reinforce": 2}, ["spear", "spear", "spear", "spear"], 10, 10, rng)
+	s.start_turn()
+	check(s.reinforce_cost() == 0 and s.call_reinforcements() == 0 and s.reinforce_cost() == 1,
+		"free_reinforce 2: free, then it costs an action")
+	s.start_turn()
+	check(s.reinforce_cost() == 1, "...on the next turn too")
+	s.start_turn()
+	check(s.reinforce_cost() == 0 and s.clone().reinforce_cost() == 0, "...and free again 2 turns later (clones keep it)")
+	s = BattleSide.new("R", {"free_reinforce": 1}, ["spear", "spear"], 10, 10, rng)
+	s.start_turn()
+	check(s.call_reinforcements() == 0 and s.reinforce_cost() == 0, "free_reinforce 1: always free")
+
 	# Champions: 2 columns wide, 2 rows tall, at the same rows in both columns
 	s = BattleSide.new("C", {}, [], 10, 10, rng)
 	s.columns[0] = [s.new_unit("spear", 1)]
@@ -99,13 +128,13 @@ func _init() -> void:
 		and cf["width"] == 2 and cf["height"] == 2,
 		"2 units of its colour behind each half: it charges, one 2x2 piece in both columns")
 	check(cf["full"] == GameData.CHAMPIONS["castellan"]["atk"] and cf["rank"] == "standard"
-		and cf["members"].size() == 5, "it fights as the champion (an Archer isn't Footmen: standard)")
+		and cf["members"].size() == 5, "it fights as the champion")
 	check(s.heights().slice(0, 3) == [3, 3, 0], "the 4 units joined the banner")
 	s.tick_formations(1)
 	check(cf["turns"] == GameData.CHAMPIONS["castellan"]["charge"] - 1, "it ticks once, not once per column")
 	var cfam := champ("castellan", ["spear", "shield", "shield", "spear"])
-	check(cfam["rank"] == "empowered" and cfam["full"] == 75 and cfam["power"] == 38,
-		"4 of its own family: empowered (50 -> 75), starting at half (37.5 rounds to 38)")
+	check(cfam["rank"] == "standard" and cfam["full"] == 50 and cfam["power"] == 25,
+		"4 of its own family: never empowered (50), starting at half")
 	check(champ("castellan", ["spear", "spear", "spear"]).get("kind", "") == "champion", "3 units: still idle")
 
 	# One pool of power down both columns, nearest piece first (left column first at equal rows)
@@ -117,7 +146,7 @@ func _init() -> void:
 		ca.columns[3].append(ca.new_unit("brute", 2))
 		ca.columns[4].append(ca.new_unit("mystic", 2))
 	ca.resolve()
-	check(ca.columns[3][0]["full"] == 90 and ca.columns[3][0]["power"] == 45, "empowered Ettin: 60 x 1.5 = 90, half at first")
+	check(ca.columns[3][0]["full"] == 60 and ca.columns[3][0]["power"] == 30, "an Ettin: 60, half at first")
 	ca.columns[3][0]["power"] = 20
 	ca.columns[3][0]["skill"] = "" # Two heads is tested with the skills
 	var wall := cd._make_wall(cd.new_unit("spear", 0))
@@ -585,9 +614,10 @@ func _init() -> void:
 
 
 ## The formation that three units (front to back, same colour) make.
-func form(units: Array, mods: Dictionary = {}) -> Dictionary:
+func form(units: Array, mods: Dictionary = {}, slots: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	var s := BattleSide.new("F", mods, [], 10, 10, rng)
+	s.slots = slots
 	for u in units:
 		s.columns[0].append(s.new_unit(u, 0))
 	s.resolve()
@@ -599,24 +629,20 @@ func sim(seed_value: int) -> Array:
 	rng.seed = seed_value
 	seed(seed_value)
 	var h: Dictionary = GameData.HEROES.values()[seed_value % 3]
-	var army: Array = []
-	for uid in h["army"]:
-		for i in h["army"][uid]:
-			army.append(uid)
+	var army: Array = GameData.army_list(h["slots"], h["big"])
 	var e: Dictionary = GameData.ENEMY_HEROES[seed_value % 3]
-	var earmy: Array = []
-	for i in 20:
-		earmy.append(e["pool"][i % e["pool"].size()])
+	var earmy: Array = GameData.army_list(e["pool"], {})
 	earmy.append_array([e["elite"], e["elite"], e["champion"]])
 	var sides := [BattleSide.new("P", h["mods"], army, 30, 30, rng, h["ability"]),
 		BattleSide.new("E", e["mods"], earmy, 30, 30, rng, e["ability"])]
+	sides[0].slots = GameData.slot_counts(h["slots"])
 	for s in sides:
 		s.reinforce()
 	var turn := 0
 	for t in 300:
 		var me: BattleSide = sides[turn]
 		var foe: BattleSide = sides[1 - turn]
-		var ready := me.tick_formations(1)
+		var ready := me.start_turn()
 		var cascades: int = me.settle()["bonus"] # the holes the foe left close
 		for rd in ready:
 			if foe.hp <= 0 or me.hp <= 0:
@@ -641,8 +667,7 @@ func sim(seed_value: int) -> Array:
 					actions -= 1
 					actions += me.delete(a["c"], a["i"])["bonus"]
 				"reinforce":
-					me.reinforce()
-					actions -= me.reinforce_cost()
+					actions -= me.call_reinforcements()
 				"ability":
 					var res := me.use_ability(foe)
 					actions += int(res.get("actions", 0))
