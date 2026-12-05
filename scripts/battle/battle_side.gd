@@ -437,7 +437,7 @@ func gain_meter(n: int) -> void:
 ## champion's col is its left column). Ready formations of the same colour strike together as a linked
 ## charge: each one's power grows by link_bonus(size), and "link" records the link's size.
 ## A charging elite or champion grows toward its full power on each tick (see _start_ramp); one with
-## Regrowth also heals up to GameData.REGROWTH of the damage it took, each tick.
+## Regrowth also heals up to GameData.REGROWTH of its full power (at least 1) of the damage it took, each tick.
 func tick_formations(amount: int = 1) -> Array:
 	var ready: Array = []
 	var by_color := {}
@@ -451,7 +451,7 @@ func tick_formations(amount: int = 1) -> Array:
 				var hurt := was - int(p["power"])
 				p["power"] += ramp_at(p, p["turns"]) - was
 				if hurt > 0 and p.get("skill", "") == "regrowth":
-					p["power"] += mini(hurt, GameData.REGROWTH * amount)
+					p["power"] += mini(hurt, maxi(1, roundi(int(p["full"]) * GameData.REGROWTH)) * amount)
 			if p["turns"] <= 0:
 				ready.append([e[0], p["id"]])
 				by_color[p["color"]] = by_color.get(p["color"], []) + [p]
@@ -511,7 +511,7 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	var kills: int = main["kills"]
 	var hero_main: int = main["left"]
 	if hero_main > 0 and skill == "pursuit":
-		hero_main += GameData.PURSUIT_DMG
+		hero_main += int(hero_main * GameData.PURSUIT)
 	var hero_dmg := hero_main
 	var sides: Array = []
 	var share := int(f["power"] * GameData.TWO_HEADS_SHARE) if skill == "two_heads" else 0
@@ -570,7 +570,8 @@ func _charge(cols: Array, power: int, skill: String, enemy: BattleSide) -> Dicti
 
 ## How hard a banner with this skill hits a piece: damage per point of power. 2 = double (Pikes against
 ## charging banners, Smash against walls, Trample against walls and idle pieces, Lance against the first
-## piece it meets), 0 = passes it by (Volley over walls). A charging banner with Brace takes half.
+## piece it meets, Poleaxe against elites and champions, idle or charging), 0 = passes it by (Volley over
+## walls). A charging banner with Brace takes half.
 static func hit_rate(skill: String, t: Dictionary, first: bool) -> float:
 	var kind: String = t["kind"]
 	if skill == "volley" and kind == "wall":
@@ -588,6 +589,9 @@ static func hit_rate(skill: String, t: Dictionary, first: bool) -> float:
 				rate = 2.0
 		"lance":
 			if first:
+				rate = 2.0
+		"poleaxe":
+			if kind == "elite" or kind == "champion" or t.has("full"):
 				rate = 2.0
 	if kind == "formation" and t.get("skill", "") == "brace":
 		rate *= 0.5
@@ -968,8 +972,9 @@ func _apply_matches() -> Dictionary:
 		if f.get("skill", "") == "fortify":
 			for e in pieces():
 				if e[1]["kind"] == "wall":
-					e[1]["hp"] += GameData.FORTIFY_HP
-					e[1]["max_hp"] += GameData.FORTIFY_HP
+					var add := int(int(e[1]["max_hp"]) * GameData.FORTIFY)
+					e[1]["hp"] += add
+					e[1]["max_hp"] += add
 
 	var forms: int = found["cgroups"].size() + found["vgroups"].size() + found["egroups"].size()
 	var fresh: Array = [] # new core banners, which fuse if they stand right behind one of their colour
@@ -1095,9 +1100,10 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 		"troop": troop, "rank": rank, "meter": meter_bonus, "skill": GameData.skill_of(troop)}
 
 
-## A wall's strength grows with the hero's level (GameData.wall_hp).
+## A wall's strength grows with the hero's level (GameData.wall_hp), plus the hero's bonus; a unit with
+## Shield wall makes it a share stronger (UNITS.wall, rounded down).
 func _make_wall(u: Dictionary) -> Dictionary:
-	var hp_ := GameData.wall_hp(level) + int(GameData.UNITS[u["unit"]]["wall"]) + int(mod("wall_hp"))
+	var hp_ := int((GameData.wall_hp(level) + int(mod("wall_hp"))) * (1.0 + float(GameData.UNITS[u["unit"]]["wall"])))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
 		"members": [u["unit"]]}

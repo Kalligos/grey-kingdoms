@@ -30,6 +30,8 @@ const CONFIGS := [
 	["NOSKILL", "D  no unit skills", "D", {}, {"skills": false}],
 	["FADD", "D  fusion adds the new banner's power", "D", {}, {"fusion": "add"}],
 	["NOFUSE", "D  no fusion", "D", {}, {"fusion": "none"}],
+	["BRUTE4", "D  Brutes ATK 4", "D", {}, {"atk_plus": {"brute": -1}}],
+	["MAA4", "D  Men-at-arms ATK 4", "D", {}, {"atk_plus": {"man_at_arms": -1}}],
 	# AI against AI: the player heroes' side wins about 2/3 with equal AIs, so play both seatings.
 	["VS", "D  two-action AI (player heroes' side) vs the greedy one", "D", {}, {}, {"ai": ["plan", "greedy"]}],
 	["SV", "D  greedy AI (player heroes' side) vs the two-action one", "D", {}, {}, {"ai": ["greedy", "plan"]}],

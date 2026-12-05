@@ -232,8 +232,8 @@ func _init() -> void:
 	check(steady, "never more than +1 a level")
 	s = BattleSide.new("A", {}, [], 10, 10, rng)
 	s.level = 10
-	check(s._make_wall(s.new_unit("spear", 0))["hp"] == 7 and s._make_wall(s.new_unit("shield", 0))["hp"] == 9,
-		"a level 10 hero's walls (Shieldbearers +2)")
+	check(s._make_wall(s.new_unit("spear", 0))["hp"] == 7 and s._make_wall(s.new_unit("shield", 0))["hp"] == 10,
+		"a level 10 hero's walls (Shieldbearers +50%, rounded down)")
 
 	# Troop levels: flat steps per tier (GameData.GROWTH)
 	check(GameData.stat("spear", "atk", 5) == 7.0 and GameData.stat("spear", "hp", 5) == 2.0
@@ -283,8 +283,8 @@ func _init() -> void:
 	s.columns[2] = [s.new_unit("spear", 1)]
 	r = s.resolve()
 	check(r["walls"] == 3, "three in a row make walls")
-	check(s.columns[1][0]["hp"] == GameData.WALL_HP + GameData.UNITS["shield"]["wall"] + 1,
-		"shield wall gets bonus HP + mod")
+	check(s.columns[1][0]["hp"] == 4,
+		"a Shieldbearer's wall: (2 + 1 from the mod) x 1.5, rounded down")
 
 	# Linked charge: same-colour formations that become ready together gain LINK_BONUS per partner
 	var ls := BattleSide.new("L", {}, [], 10, 10, rng)
@@ -385,9 +385,16 @@ func _init() -> void:
 	sr = ka.strike(0, bn["id"], kd)
 	check(sr["hits"][0]["cost"] == 2 and sr["hero_dmg"] == 3, "Smash: a wall of 4 costs a Brute banner 2")
 	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd.columns[0] = [kd.new_unit("warden", 1), kd._make_wall(kd.new_unit("spear", 1))]
+	bn = form_on(ka, ["man_at_arms", "man_at_arms", "spear"]) # power 5
+	check(bn["skill"] == "poleaxe", "Men-at-arms fight with Poleaxe")
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hits"][0]["cost"] == 2 and sr["hits"][1]["cost"] == 2 and sr["hero_dmg"] == 1,
+		"Poleaxe: an idle Warden (4) costs 2, the wall behind it the full 2")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
 	bn = form_on(ka, ["rider", "rider", "spear"]) # power 4
 	sr = ka.strike(0, bn["id"], kd)
-	check(sr["hero_dmg"] == 6 and kd.hp == 24, "Pursuit: Outriders that reach the hero deal 2 more")
+	check(sr["hero_dmg"] == 6 and kd.hp == 24, "Pursuit: Outriders that reach the hero deal 50% more (4 -> 6)")
 	var ward := form_on(kd, ["warden", "archer", "archer"]) # standard Warden, 7 growing to 13
 	bn = form_on(ka, ["spear", "archer", "brute"]) # militia, power 3
 	sr = ka.strike(0, bn["id"], kd)
@@ -402,15 +409,15 @@ func _init() -> void:
 	var wode := form_on(kd, ["wodewose", "spear", "spear"]) # 8 growing to 16 over 4 turns
 	wode["power"] = 3 # it took 5
 	kd.tick_formations(1)
-	check(wode["power"] == 7, "Regrowth: grows to 10 - 5 and heals 2 of the damage")
+	check(wode["power"] == 7, "Regrowth: grows to 10 - 5 and heals 1/8 of 16 = 2 of the damage")
 	s = BattleSide.new("F", {}, [], 30, 30, rng)
 	s.columns[2] = [s._make_wall(s.new_unit("spear", 1))]
 	s._drop(s.new_unit("castellan", 0), 0)
 	for k in [0, 0, 1, 1]:
 		s.columns[k].append(s.new_unit("spear", 0))
 	s.resolve()
-	check(s.columns[0][0]["kind"] == "formation" and s.columns[2][0]["hp"] == 4,
-		"Fortify: when the Castellan starts charging, every wall gains 2")
+	check(s.columns[0][0]["kind"] == "formation" and s.columns[2][0]["hp"] == 3,
+		"Fortify: when the Castellan starts charging, every wall gains 50% (2 -> 3)")
 	ka = BattleSide.new("K", {}, [], 30, 30, rng)
 	ka._drop(ka.new_unit("ettin", 0), 2)
 	for k in [2, 2, 3, 3]:

@@ -16,6 +16,7 @@ extends BattleSide
 ##   fusion:       "double" (the game: the front banner gains its own power again), "add" (it gains the
 ##                 new banner's power) or "none".
 ##   skills:       false turns off every unit skill (GameData.SKILLS).
+##   atk_plus:     troop id -> ATK added to it (e.g. {"brute": -1}).
 ##   rest_turns:   in-battle tiredness. Units of a formation that struck rest this many of their
 ##                 side's turns before they return to the reserve.
 
@@ -29,6 +30,7 @@ var elite_scale := 1.0
 var champ_scale := 1.0
 var fusion := "double"
 var skills := true
+var atk_plus := {}
 var resting: Array = [] ## [unit id, turns left]
 
 
@@ -44,6 +46,7 @@ func clone() -> BattleSide:
 	s.champ_scale = champ_scale
 	s.fusion = fusion
 	s.skills = skills
+	s.atk_plus = atk_plus
 	s.resting = resting.duplicate(true)
 	return s
 
@@ -121,6 +124,8 @@ func new_unit(unit_id: String, color: int) -> Dictionary:
 
 func stat(unit_id: String, key: String) -> float:
 	var v := super.stat(unit_id, key)
+	if key == "atk":
+		v += float(atk_plus.get(unit_id, 0))
 	if key == "atk" and GameData.is_elite(unit_id):
 		v = roundf(v * elite_scale)
 	elif key == "atk" and GameData.is_champion(unit_id):

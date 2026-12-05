@@ -175,7 +175,7 @@ static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
 					hurt[j][q["id"]] = int(hurt[j].get(q["id"], 0)) + floori(power * rate)
 					power = 0
 			if power > 0 and skill == "pursuit":
-				power += GameData.PURSUIT_DMG
+				power += int(power * GameData.PURSUIT)
 			if power > 0:
 				hp[j] -= power # a strike that fells the hero still counts in full, so soaking part of it pays
 				var sign := 1.0 if k == 1 else -1.0

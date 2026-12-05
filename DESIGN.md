@@ -44,10 +44,11 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   **A unit's ATK is its formation's power** and its charge is the timer, so the stats say exactly
   what the banner will show: Archers 2 (empowered 3), Spearmen 3 (5), Outriders 4 (6), Brutes 5 (8),
   before hero bonuses. The numbers start small on purpose, so troop upgrades can grow them later
-  (see Troop progression). Small numbers round: +25% on a 3 is +1, so flat bonuses (+1) read best.
+  (see Troop progression). Small numbers round: +25% on a 3 is +1, so flat bonuses (+1) read best,
+  but a flat bonus must grow with level, or it is huge early and nothing late (see Unit skills).
 - **Charge times:** mostly 2 or 3 turns, a few 4. Archers strike after 1. Archer 1, Mystic 2,
-  Spearman, Shieldbearer, Outrider and Militia 3, Brute 4.
-- **Families** (first draft): Footmen (Spearman, Shieldbearer), Riders (Outrider, Archer) and Old
+  Spearman, Shieldbearer, Outrider and Militia 3, Brute and Man-at-arms 4.
+- **Families** (first draft): Footmen (Spearman, Shieldbearer, Man-at-arms), Riders (Outrider, Archer) and Old
   Ways (Brute, Mystic). Each family has an elite and a champion.
 - **Elites (1×2):** 2 rows tall, with gold studs in the corners. An idle elite charges when two
   units of its colour stand right behind it. They join it, and the charging elite stays 2 rows tall
@@ -102,30 +103,34 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   which the user feared is too strong; the sims compare both (see What the sims say).
 - **Unit skills** (first draft, 2026-12-05). Every troop has one; a banner fights with its troop's
   skill (militia has none). Tap any piece, yours or the enemy's, to read its skill in the status strip.
-  "x2" means each point of power counts double against that piece.
+  "x2" means each point of power counts double against that piece. **Every skill must work at every
+  level** (the user, 2026-12-05, after a flat +2 doubled a level-1 wall): a share or multiplier,
+  something that grows with level, or a rule like flying over walls. No flat numbers.
 
   | Troop | Role | Skill |
   |---|---|---|
   | Archer | fast | **Volley:** flies over walls (skips them) |
   | Spearman | special | **Pikes:** x2 vs charging banners |
-  | Shieldbearer | special | **Shield wall:** its walls +2 |
-  | Mystic | special | **Lore:** +6 hero meter when it strikes |
-  | Outrider | heavy | **Pursuit:** +2 when the strike reaches the hero |
+  | Shieldbearer | special | **Shield wall:** its walls +50% (rounded down) |
+  | Mystic | special | **Lore:** fills half the hero meter when it strikes |
+  | Outrider | heavy | **Pursuit:** +50% to the damage that reaches the hero |
   | Brute | heavy | **Smash:** x2 vs walls |
+  | Man-at-arms | heavy | **Poleaxe:** x2 vs elites and champions, idle or charging |
   | Warden (elite) | | **Brace:** takes half damage while charging |
   | Knight (elite) | | **Lance:** x2 vs the first piece it hits |
-  | Wodewose (elite) | | **Regrowth:** heals 2 of its lost power a turn while charging |
-  | Castellan (champion) | | **Fortify:** every wall on its side +2 when it starts charging |
+  | Wodewose (elite) | | **Regrowth:** heals 1/8 of its power a turn (of what it lost) while charging |
+  | Castellan (champion) | | **Fortify:** every wall on its side +50% when it starts charging |
   | Destrier (champion) | | **Trample:** x2 vs walls and idle pieces |
   | Ettin (champion) | | **Two heads:** also strikes each neighbouring column for 1/4 of its power |
 
   **Roles** (the user, from Clash of Heroes): each army should have one fast unit, one hard-hitting
-  unit and one special core unit (like CoH's Pixie or Spearman). Vesk (Brute, Spearman, Archer) and
-  Oro (Archer, Mystic, Outrider) have one of each. Ilsa (Spearman, Shieldbearer, Archer) has two
-  specials and no heavy hitter: open (see 8).
+  unit and one special core unit (like CoH's Pixie or Spearman). Ilsa: Archer, Man-at-arms,
+  Shieldbearer. Vesk: Archer, Brute, Spearman. Oro: Archer, Outrider, Mystic. The Man-at-arms (Footmen;
+  ATK 5, charge 4, like the Brute) replaced Ilsa's Spearmen on 2026-12-05 (the user agreed); the user
+  thinks the Brute may still be too strong.
 - **3+ same colour horizontally → walls.** Each unit becomes a wall. Wall strength grows with the
   hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
-  plus unit and hero bonuses (Shieldbearers +2). Walls can be dismissed like units (the soldier goes
+  plus hero bonuses, then +50% for Shieldbearers. Walls can be dismissed like units (the soldier goes
   back to the reserve).
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
@@ -174,6 +179,13 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   Vesk 70%, Oro 76% (without skills 56%, 68%, 76%; each about ±5 points). Ilsa, the army without a
   heavy hitter, is the weakest with or without skills. With skills, the AI that plans ahead beats the
   greedy AI in 71% of battles, over both seatings (75% before the skills, from 180 battles).
+- **Scaling skills and Ilsa's Man-at-arms** (360 battles each, 2026-12-05): battles stay at 12.6
+  rounds. Per hero: Ilsa 50%, Vesk 70%, Oro 79% (each about ±5 points). The Man-at-arms didn't lift
+  Ilsa (53% with Spearmen, though her Shield walls also went from 5 to 4 at level 1), and with ATK 4 she
+  did no worse (61%, within the noise), so its ATK isn't what holds her back; her hero kit (passive,
+  Rally) is the likelier cause, for M3. A Brute with ATK 4 changed nothing for Vesk (69%): his edge
+  comes from his +25% passive more than from Brutes, which are only 6% of the AI's formations. The
+  sims can't judge how strong a troop feels in a player's hands.
 - **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
@@ -313,7 +325,7 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 
 | Hero | Army | Passive | Ability | Doctrine idea |
 |---|---|---|---|---|
-| Marshal Ilsa | Spear/Shield/Archer | Walls +1 HP | Rally: +2 actions | Walls counter-attack for 1 |
+| Marshal Ilsa | Man-at-arms/Shield/Archer | Walls +1 HP | Rally: +2 actions | Walls counter-attack for 1 |
 | Vesk the Burned | Brute/Spear/Archer | +25% power | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
 | Oro Stillwater | Archer/Mystic/Rider | Free reinforce, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
 
@@ -407,8 +419,9 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
-- Unit skills: is the first draft right? Ilsa has no heavy hitter (Spearman and Shieldbearer are both
-  specials): swap one for a new heavy unit, or make one of hers hit harder?
+- Unit skills: is the first draft right (including the Man-at-arms and its Poleaxe)? Is the Brute too
+  strong? Hero abilities, passives and relics still use flat numbers (Firebrand 2, Bulwark +2, Walls
+  +1, Whetstone +1): M3 should make them follow the "works at every level" rule too.
 - Fusion: double the front banner (now) or add the new banner's power?
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.

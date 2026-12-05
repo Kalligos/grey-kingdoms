@@ -98,7 +98,11 @@ is installed).
 - No rock-paper-scissors between unit types (there will be many types); give them special abilities.
   A first draft of one skill per troop is in (2026-12-05, not yet confirmed by the user; `GameData.SKILLS`,
   `BattleSide.hit_rate`). Each army should have one fast, one hard-hitting and one special core unit, as
-  in CoH (user; `"role"` in `GameData.UNITS`). Ilsa has no heavy hitter yet (open, DESIGN.md 8).
+  in CoH (user; `"role"` in `GameData.UNITS`). Ilsa's heavy unit is the Man-at-arms (Poleaxe), which
+  replaced her Spearmen (user agreed, 2026-12-05); the user thinks the Brute may still be too strong.
+- **Every power must work at every level** (user, 2026-12-05, after Shield wall's flat +2 doubled a
+  level-1 wall): a share or multiplier, something that grows with level, or a rule (like flying over
+  walls). This covers unit skills now and hero abilities, passives and relics in M3.
 - Mobile-first portrait with touch only; a desktop/landscape port maybe later.
 - Formation rule "D" (2026-12-03, chosen after AI-vs-AI sims of four rules). Colour alone decides the
   match, and the formation fights as one troop type:
@@ -110,7 +114,7 @@ is installed).
   confusing). **Numbers start small and grow with troop upgrades** (user, 2026-12-04): a Spearman hits
   for 3, a Brute for 5. Heroes had 14–16 HP; since elites and champions got their Clash of Heroes
   numbers the quick fight uses 28–32 (hero HP by level is open, DESIGN.md Levels). Prefer flat +1
-  bonuses; small percentages round away.
+  bonuses (small percentages round away), but they must grow with level (see above).
   The user wants unit types to matter enough that players rotate troops when a type is used up.
 - Charge times are mostly 2–3, a few 4; Archers 1 (user's rule, for core troops). Elites and champions
   charge like Clash of Heroes: elites mostly 4 (a few 2–3), champions 4–6 (user, 2026-12-04).
@@ -159,7 +163,7 @@ is installed).
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
      basic audio, elites (1x2) with a first draft of families, champions (2x2), the AI that plans two
      actions ahead with a strike forecast, fusion, a first draft of unit skills (one per troop).
-   - Next: the user confirms the skills and the fusion power (double or add) and picks a heavy unit
-     for Ilsa; then a balance pass.
+   - Next: the user confirms the skills (now all scaling with level) and the fusion power (double or
+     add); then a balance pass (the Brute?).
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.
