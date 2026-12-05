@@ -1390,7 +1390,8 @@ func _draw_buttons() -> void:
 		var what := "WALL" if me.columns[selected.x][selected.y]["kind"] == "wall" else "UNIT"
 		_draw_button(0, ["DISMISS", what], mine and me.can_delete(selected.x, selected.y))
 	else:
-		_draw_button(0, ["REINFORCE", "%d LEFT" % me.reserve.size()], mine and me.can_reinforce())
+		var free := "FREE " if me.reinforce_cost() == 0 else "" # Oro: free every other turn
+		_draw_button(0, ["REINFORCE", "%s%d LEFT" % [free, me.reserve.size()]], mine and me.can_reinforce())
 	var ab := "-"
 	if me.ability != "":
 		ab = str(GameData.ABILITIES[me.ability]["name"]).to_upper()

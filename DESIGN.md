@@ -141,7 +141,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   empowered bonus shrinks: half (+25%) in 2 slots, none in all 3 (`GameData.EMPOWERED_BY_SLOTS`; "half"
   is a first guess). Enemies field equal slots too (the Grey Emperor has 4). In the quick fight, troops
   join as a Muster (+1 in every slot after a victory, +2 at a Recruiting Post) or by retraining one slot
-  as an offered troop.
+  as an offered troop (the user: keep this for now, 2026-12-05).
 - **3+ same colour horizontally → walls.** Each unit becomes a wall. Wall strength grows with the
   hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
   plus hero bonuses, then +50% for Shieldbearers. Walls can be dismissed like units (the soldier goes
@@ -239,8 +239,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   empowered bonus: Oro with Archers in 2 slots (and Mystics) 82%, in all 3 slots 84%. With fewer types,
   fewer banners are militia (17% of all banners down to 8%), Archers strike every turn, and with every
   unit a Rider the family bonus makes his Knights and Destrier empowered far more often (champions 83%
-  of the time instead of 19%).
-- **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
+  of the time instead of 19%). The user took "free once every 2 turns" for Oro for now (2026-12-05);
+  more balance after the hero update (M3).- **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
 - **Walls that kept every merged unit** were sinks: whole armies ended up inside walls and 2 battles
@@ -381,7 +381,7 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 |---|---|---|---|---|
 | Marshal Ilsa | Man-at-arms/Shield/Archer | Walls hit back for 50% of what they take (walls +1 HP until 2026-12-05) | Rally: +2 actions | Walls that hit back harder |
 | Vesk the Burned | Brute/Spear/Archer | +20% power (+25% until 2026-12-05) | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
-| Oro Stillwater | Archer/Mystic/Rider | Free reinforce, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
+| Oro Stillwater | Archer/Mystic/Rider | Free reinforce every other turn, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
 4-colour board; a tactician who sees the enemy's next 2 actions; a hero with 2 actions but 7-row columns.
@@ -414,7 +414,8 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 
 ## 4. Side content
 - **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.
-- **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
+  Its map never joins two places of the same kind by a road, and no path has more than 2 battles in
+  a row (the user asked for fewer repeats, 2026-12-05).- **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
   home. No permadeath for loved characters (to be discussed).
 
 ## 5. Saves, platform, legal
@@ -477,8 +478,6 @@ rules, not just numbers; a save system with 3 slots and suspend.
   strong? Hero abilities and relics still use flat numbers (Firebrand 2, Bulwark +2, Whetstone +1,
   the Pale Abbess's walls +1): M3 should make them follow the "works at every level" rule too.
 - Fusion: double the front banner (now) or add the new banner's power?
-- Oro wins about 80% against the campaign enemies, more than Ilsa and Vesk (about 60–70%): sims of
-  his kit are next.
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).

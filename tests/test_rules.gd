@@ -599,6 +599,37 @@ func _init() -> void:
 	check(act["type"] == "move" and act["b"] == 0,
 		"with one action left, the AI moves a unit in front of a strike that would fell its hero")
 
+	# Run map: no road joins two places of the same kind, at most 2 battles in a row, every place typed
+	var rs: Node = load("res://scripts/run_state.gd").new()
+	var repeats := 0
+	var long_runs := 0
+	var untyped := 0
+	var kinds := {}
+	for map_seed in 200:
+		rs.rng.seed = map_seed + 1
+		rs.generate_map()
+		var streak := {}
+		for l in rs.map.size():
+			for i in rs.map[l].size():
+				var t: String = rs.map[l][i]["type"]
+				kinds[t] = true
+				if t == "":
+					untyped += 1
+				var run := 0
+				for p in rs.parents(l, i):
+					var pt: String = rs.map[p.x][p.y]["type"]
+					if pt == t and t != "battle":
+						repeats += 1
+					run = maxi(run, streak[p])
+				streak[Vector2i(l, i)] = run + 1 if t == "battle" else 0
+				if streak[Vector2i(l, i)] > rs.MAX_BATTLES:
+					long_runs += 1
+	rs.free()
+	check(untyped == 0, "every place on the map has a kind")
+	check(repeats == 0, "no road joins two places of the same kind (%d found)" % repeats)
+	check(long_runs == 0, "no path has more than 2 battles in a row (%d found)" % long_runs)
+	check(kinds.size() == 6, "all six kinds of place still turn up: %s" % [kinds.keys()])
+
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
 	var total_turns := 0

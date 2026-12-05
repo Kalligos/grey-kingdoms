@@ -240,7 +240,8 @@ const HEROES := {
 		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firebrand"},
 	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 30,
 		"slots": ["archer", "mystic", "rider"], "big": {"knight": 2, "destrier": 1},
-		"mods": {"free_reinforce": 1, "meter_gain": 1}, "passive_desc": "Reinforcing costs no action; +1 meter per strike.",
+		"mods": {"free_reinforce": 2, "meter_gain": 1},
+		"passive_desc": "Every other turn one reinforce costs no action; +1 meter per strike.",
 		"ability": "tide"},
 }
 

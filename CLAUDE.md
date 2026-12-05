@@ -156,9 +156,12 @@ is installed).
   the same number of units (`GameData.SLOTS`, `SLOT_SIZE`, `army_list`). A troop in 2 slots gets a
   smaller empowered bonus (half, a first guess), in all 3 none (`EMPOWERED_BY_SLOTS`,
   `BattleSide.slots`). Enemies use equal slots too. The quick fight's rewards are a Muster (+N in every
-  slot) or retraining one slot (`RunState.muster`, `retrain`; not yet confirmed by the user).
+  slot) or retraining one slot (`RunState.muster`, `retrain`; the user: keep it for now, 2026-12-05).
+- Quick-fight map (user, 2026-12-05): no road joins two places of the same kind, and a path has at most
+  2 battles in a row (`RunState._assign_types`, `MAX_BATTLES`).
 - Hero passives (user, 2026-12-05, after the sims): Ilsa's walls hit the striking hero back for 50% of
-  the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%.
+  the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%;
+  Oro reinforces free only every other turn (`free_reinforce` 2; more balance after the hero update).
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,

@@ -2,6 +2,7 @@ extends Node
 ## Autoload: everything that persists across one roguelite run (hero, army, relics, map position, HP).
 
 const LAYERS := 9
+const MAX_BATTLES := 2 ## battles in a row on any path, at most
 const ARMY_CAP := 36
 
 var hero_id := ""
@@ -113,7 +114,7 @@ func generate_map() -> void:
 		var n := 1 if l == LAYERS - 1 else rng.randi_range(2, 4)
 		var layer: Array = []
 		for i in n:
-			layer.append({"type": _roll_type(l), "links": [],
+			layer.append({"type": "", "links": [],
 				"pos": Vector2(360 + (i - (n - 1) / 2.0) * 160 + rng.randf_range(-20, 20), 1190 - l * 122)})
 		map.append(layer)
 	for l in LAYERS - 1:
@@ -134,9 +135,43 @@ func generate_map() -> void:
 			if not linked:
 				var i := int(round(float(j) / maxf(1, nxt.size() - 1) * (cur.size() - 1)))
 				cur[i]["links"].append(j)
+	_assign_types()
 
 
-func _roll_type(l: int) -> String:
+## Places are rolled once the roads are in, so that no road leads from a place to another of the same
+## kind (the user, 2026-12-05) and no path has more than MAX_BATTLES battles in a row.
+func _assign_types() -> void:
+	var streak := {} ## place -> battles in a row ending there, the most over every road in
+	for l in map.size():
+		for i in map[l].size():
+			var banned: Array = []
+			var run := 0
+			for p in parents(l, i):
+				var pt: String = map[p.x][p.y]["type"]
+				if pt == "battle":
+					run = maxi(run, streak[p])
+				elif not banned.has(pt):
+					banned.append(pt)
+			if run >= MAX_BATTLES:
+				banned.append("battle")
+			var type := _roll_type(l, banned)
+			map[l][i]["type"] = type
+			streak[Vector2i(l, i)] = run + 1 if type == "battle" else 0
+
+
+## The places in the layer before with a road to place i of layer l.
+func parents(l: int, i: int) -> Array:
+	var out: Array = []
+	if l > 0:
+		for k in map[l - 1].size():
+			if map[l - 1][k]["links"].has(i):
+				out.append(Vector2i(l - 1, k))
+	return out
+
+
+## A kind of place for layer l, never one of banned. The layer before the camp never rolls a camp. If
+## every kind is banned, a battle.
+func _roll_type(l: int, banned: Array = []) -> String:
 	if l == 0:
 		return "battle"
 	if l == LAYERS - 1:
@@ -144,9 +179,14 @@ func _roll_type(l: int) -> String:
 	if l == LAYERS - 2:
 		return "rest"
 	var table := [["battle", 40], ["elite", 15 if l >= 2 else 0], ["recruit", 20], ["rest", 10], ["shrine", 15]]
+	if l == LAYERS - 3:
+		banned = banned + ["rest"]
+	table = table.filter(func(e): return e[1] > 0 and not banned.has(e[0]))
 	var total := 0
 	for e in table:
 		total += e[1]
+	if total == 0:
+		return "battle"
 	var roll := rng.randi_range(1, total)
 	for e in table:
 		roll -= e[1]
