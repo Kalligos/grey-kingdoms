@@ -92,6 +92,37 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   timer) are linked. A pair gains +25% power each, and every further banner adds a bit more
   (3 linked: +35%, 4: +45%). Linked banners show a gold chain instead of the hourglass, so you can
   plan links.
+- **Fusion** (the user's rule, 2026-12-05: "it doesn't happen much, but it's really satisfying when it
+  does"): a new core banner that forms right behind a charging core banner of its colour fuses into
+  it. The front banner keeps its timer, troop and skill and gains its own starting power once more, so
+  it fights as two banners of its troop (a gold band on the banner for each fusion). The new banner's
+  units join it and return to the reserve when it strikes; its rows free up, which can set off
+  cascades. Elites and champions don't fuse. Still open: double the front banner (now) or add the new
+  banner's power. Adding lets a Brute banner (5) fused into Archers strike for 7 after one turn,
+  which the user feared is too strong; the sims compare both (see What the sims say).
+- **Unit skills** (first draft, 2026-12-05). Every troop has one; a banner fights with its troop's
+  skill (militia has none). Tap any piece, yours or the enemy's, to read its skill in the status strip.
+  "x2" means each point of power counts double against that piece.
+
+  | Troop | Role | Skill |
+  |---|---|---|
+  | Archer | fast | **Volley:** flies over walls (skips them) |
+  | Spearman | special | **Pikes:** x2 vs charging banners |
+  | Shieldbearer | special | **Shield wall:** its walls +2 |
+  | Mystic | special | **Lore:** +6 hero meter when it strikes |
+  | Outrider | heavy | **Pursuit:** +2 when the strike reaches the hero |
+  | Brute | heavy | **Smash:** x2 vs walls |
+  | Warden (elite) | | **Brace:** takes half damage while charging |
+  | Knight (elite) | | **Lance:** x2 vs the first piece it hits |
+  | Wodewose (elite) | | **Regrowth:** heals 2 of its lost power a turn while charging |
+  | Castellan (champion) | | **Fortify:** every wall on its side +2 when it starts charging |
+  | Destrier (champion) | | **Trample:** x2 vs walls and idle pieces |
+  | Ettin (champion) | | **Two heads:** also strikes each neighbouring column for 1/4 of its power |
+
+  **Roles** (the user, from Clash of Heroes): each army should have one fast unit, one hard-hitting
+  unit and one special core unit (like CoH's Pixie or Spearman). Vesk (Brute, Spearman, Archer) and
+  Oro (Archer, Mystic, Outrider) have one of each. Ilsa (Spearman, Shieldbearer, Archer) has two
+  specials and no heavy hitter: open (see 8).
 - **3+ same colour horizontally → walls.** Each unit becomes a wall. Wall strength grows with the
   hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
   plus unit and hero bonuses (Shieldbearers +2). Walls can be dismissed like units (the soldier goes
@@ -108,7 +139,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
     side that was hit hard can start its turn with extra actions.
 - **Strike:** when the timer hits 0, the formation charges down its column. Each enemy piece absorbs
   power equal to its toughness (HP, or the remaining power of an enemy formation). Leftover power
-  hits the hero (a champion strikes both its columns). Units always return to the reserve, so armies
+  hits the hero (a champion strikes both its columns). Skills change what a piece costs (see Unit
+  skills): x2 against a piece of toughness 5 costs 3 power. Units always return to the reserve, so armies
   grind down but don't vanish. The pieces it breaks leave a gap that stays open until the struck
   side's turn (see Cascade).
 - **Meter:** the damage dealt, plus unit and relic bonuses.
@@ -117,7 +149,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Scale:** small numbers that upgrades will grow (2026-12-04). In the quick fight heroes have 28–32 HP
   (doubled when elites and champions got their Clash of Heroes numbers; campaign enemies 10+, elite
   fights 18+, the boss 36). Before that: heroes 14–16 HP (campaign
-  enemies 5+, elite fights 9+, the boss 18). Battles take about 10 rounds in the sims, close to the
+  enemies 5+, elite fights 9+, the boss 18). Battles take about 12 rounds between two AIs that plan
+  ahead (with skills, 2026-12-05; 14 before the skills), close to the
   10–12 rounds before rule D.
 
 ### What the sims say (tests/sim/run_sims.gd, 180 AI-vs-AI battles per option)
@@ -127,9 +160,20 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   relatively stronger. Hero HP 13 instead of 15 brings it back to 11.3 rounds.
 - **Links** happen on about 1 strike in 5 when the AI aims for them. The bonus shortens battles by
   about 8%.
-- **Fusion** (stacking a new formation behind a same-colour one in the same column) only comes up for
-  1–2% of formations, and almost never with the same troop. It isn't worth a rule unless a hero or
-  doctrine is built around it.
+- **Fusion** comes up about once in 5 battles between AIs (0.6% of formations; the AI takes one when
+  it sees it but doesn't set them up). That is too rare to move the win rates or battle length, so
+  "double the front banner" and "add the new banner's power" can't be told apart in the sims (270
+  battles each, 2026-12-05). The choice is about feel and the case the user worried about: Archers
+  (2) fused with Brutes strike after one turn for 4 if doubled, 7 if added. An earlier sim found the
+  same rarity (1–2% of formations, almost never the same troop) and judged it not worth a rule; the
+  user added it anyway because it is satisfying when it happens.
+- **Unit skills** (first draft, 270 battles each, 2026-12-05) make battles about 13% shorter (12.4
+  rounds instead of 14.2) and raise hero damage per side-turn from 1.9 to 2.1. Champions deal more per
+  strike (30 instead of 27: Trample, Two heads), and fewer elites are broken before they strike (10%
+  instead of 12%: Brace, Regrowth). The player-hero side wins as often (66%). Per hero: Ilsa 53%,
+  Vesk 70%, Oro 76% (without skills 56%, 68%, 76%; each about ±5 points). Ilsa, the army without a
+  heavy hitter, is the weakest with or without skills. With skills, the AI that plans ahead beats the
+  greedy AI in 71% of battles, over both seatings (75% before the skills, from 180 battles).
 - **Tiredness inside a battle** (troops that struck sit out 2 turns) doesn't add variety: the AI
   already repeats the same troop type only about 20% of the time. It only starves the board: empty
   turns go from about 15% to 28%. So tiredness lives between missions (see 3. Campaign).
@@ -229,9 +273,10 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 ### Next battle features (in rough priority order)
 - **Unit families:** more types per family as units are added (keep them well spread but not too
   spread); elites to recruit; Leadership.
-- **Special abilities per unit type.** No rock-paper-scissors between types, because the game will have
-  many of them. Ideas: pierce (ignores walls), splash (hits neighbouring columns), regen, ranged
-  (strikes the back row first), shields that counter, elites that guard what stands behind them.
+- **Special abilities per unit type:** a first draft is in (see Unit skills). No rock-paper-scissors
+  between types, because the game will have many of them. More ideas for later units: splash (hits
+  neighbouring columns), ranged (strikes the back row first), shields that counter, elites that guard
+  what stands behind them, spiked walls.
 - **Better AI:** the AI now plans two actions ahead and forecasts the coming strikes (see What the sims
   say). Still to do: abilities timed with the forecast, and plans that look at what the enemy can build
   on its next turn. Against a charging champion it should build walls in its path, put elites or
@@ -343,7 +388,8 @@ rules, not just numbers; a save system with 3 slots and suspend.
 
 ## 7. Milestones
 1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale, basic audio
-   elites and champions, the two-action AI (done); then unit special abilities, balance with the sims.
+   elites and champions, the two-action AI, fusion, a first draft of unit skills (done); then a
+   balance pass with the sims.
 2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.
@@ -361,6 +407,9 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
+- Unit skills: is the first draft right? Ilsa has no heavy hitter (Spearman and Shieldbearer are both
+  specials): swap one for a new heavy unit, or make one of hers hit harder?
+- Fusion: double the front banner (now) or add the new banner's power?
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).

@@ -119,6 +119,7 @@ func _init() -> void:
 	ca.resolve()
 	check(ca.columns[3][0]["full"] == 90 and ca.columns[3][0]["power"] == 45, "empowered Ettin: 60 x 1.5 = 90, half at first")
 	ca.columns[3][0]["power"] = 20
+	ca.columns[3][0]["skill"] = "" # Two heads is tested with the skills
 	var wall := cd._make_wall(cd.new_unit("spear", 0))
 	var near := cd.new_unit("brute", 0)
 	var far := cd.new_unit("spear", 1)
@@ -266,6 +267,7 @@ func _init() -> void:
 	s = BattleSide.new("A", {}, [], 10, 10, rng)
 	s.columns[0] = [s.new_unit("warden", 1), s.new_unit("archer", 1), s.new_unit("archer", 1)]
 	s.resolve()
+	s.columns[0][0]["skill"] = "" # without Brace (tested with the skills)
 	clog = hitter.strike(0, hitter.columns[0][0]["id"], s)
 	check(clog["kills"] == 1 and s.columns[0][0]["kind"] == "hole" and clog["hero_dmg"] == 1,
 		"empowered Brutes (8) break a fresh Warden (7) and hit the hero for 1")
@@ -358,6 +360,101 @@ func _init() -> void:
 				formed += 1
 	check(formed == 0, "reinforce avoids matches")
 
+	# Unit skills (GameData.SKILLS)
+	var ka := BattleSide.new("K", {}, [], 30, 30, rng)
+	var kd := BattleSide.new("D", {}, [], 30, 30, rng)
+	var bn := form_on(ka, ["spear", "spear", "archer"]) # Spearmen, power 3
+	check(bn["skill"] == "pikes", "a banner fights with its troop's skill")
+	check(form_on(BattleSide.new("M", {}, [], 9, 9, rng), ["spear", "archer", "brute"])["skill"] == "",
+		"militia has no skill")
+	var tgt := form_on(kd, ["brute", "brute", "spear"])
+	tgt["power"] = 6
+	var sr := ka.strike(0, bn["id"], kd)
+	check(sr["kills"] == 1 and sr["hits"][0]["cost"] == 3 and sr["hero_dmg"] == 0,
+		"Pikes: 3 power breaks a charging banner of 6")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd.columns[0] = [kd._make_wall(kd.new_unit("spear", 1)), kd.new_unit("spear", 2)]
+	bn = form_on(ka, ["archer", "archer", "spear"]) # power 2
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hits"].size() == 1 and sr["hits"][0]["kill"] and sr["hero_dmg"] == 1
+		and kd.columns[0][0]["hp"] == 2, "Volley: Archers fly over the wall, break the unit, hit the hero")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd.columns[0] = [kd._make_wall(kd.new_unit("spear", 1))]
+	kd.columns[0][0]["hp"] = 4
+	bn = form_on(ka, ["brute", "brute", "spear"]) # power 5
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hits"][0]["cost"] == 2 and sr["hero_dmg"] == 3, "Smash: a wall of 4 costs a Brute banner 2")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	bn = form_on(ka, ["rider", "rider", "spear"]) # power 4
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hero_dmg"] == 6 and kd.hp == 24, "Pursuit: Outriders that reach the hero deal 2 more")
+	var ward := form_on(kd, ["warden", "archer", "archer"]) # standard Warden, 7 growing to 13
+	bn = form_on(ka, ["spear", "archer", "brute"]) # militia, power 3
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hits"][0]["dmg"] == 1 and ward["power"] == 6 and sr["hero_dmg"] == 0,
+		"Brace: a charging Warden takes half (3 power deals 1)")
+	kd = BattleSide.new("D", {}, [], 30, 30, rng)
+	kd.columns[0] = [kd._make_wall(kd.new_unit("spear", 1))]
+	kd.columns[0][0]["hp"] = 4
+	bn = form_on(ka, ["knight", "spear", "brute"]) # a Knight at 6 of 12
+	sr = ka.strike(0, bn["id"], kd)
+	check(sr["hits"][0]["cost"] == 2 and sr["hero_dmg"] == 4, "Lance: double damage to the first piece")
+	var wode := form_on(kd, ["wodewose", "spear", "spear"]) # 8 growing to 16 over 4 turns
+	wode["power"] = 3 # it took 5
+	kd.tick_formations(1)
+	check(wode["power"] == 7, "Regrowth: grows to 10 - 5 and heals 2 of the damage")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	s.columns[2] = [s._make_wall(s.new_unit("spear", 1))]
+	s._drop(s.new_unit("castellan", 0), 0)
+	for k in [0, 0, 1, 1]:
+		s.columns[k].append(s.new_unit("spear", 0))
+	s.resolve()
+	check(s.columns[0][0]["kind"] == "formation" and s.columns[2][0]["hp"] == 4,
+		"Fortify: when the Castellan starts charging, every wall gains 2")
+	ka = BattleSide.new("K", {}, [], 30, 30, rng)
+	ka._drop(ka.new_unit("ettin", 0), 2)
+	for k in [2, 2, 3, 3]:
+		ka.columns[k].append(ka.new_unit("spear", 0))
+	ka.resolve()
+	var ettin: Dictionary = ka.columns[2][0]
+	ettin["power"] = 40
+	kd = BattleSide.new("D", {}, [], 100, 100, rng)
+	kd.columns[1] = [kd._make_wall(kd.new_unit("spear", 1))]
+	sr = ka.strike(2, ettin["id"], kd)
+	check(sr["sides"].size() == 2 and sr["hero_main"] == 40 and sr["hero_dmg"] == 40 + 8 + 10
+		and kd.columns[1][0]["kind"] == "hole", "Two heads: 10 down each side column (a wall soaks 2)")
+
+	# Fusion: a new core banner right behind a charging core banner of its colour fuses into it
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	var front := form_on(s, ["spear", "spear", "spear"]) # empowered: 5, 3 turns
+	s.tick_formations(1)
+	s.columns[0].append_array([s.new_unit("archer", 0), s.new_unit("archer", 0)])
+	s.columns[1] = [s.new_unit("brute", 0)]
+	r = s.move(1, 0)
+	check(r["fusions"] == 1 and s.columns[0].size() == 1 and front["power"] == 10 and front["turns"] == 2
+		and front["members"].size() == 6 and s.fusions == 1,
+		"fusion: the front banner doubles (5 -> 10), keeps its timer, and the rows behind it free up")
+	var fev: Array = r["events"].filter(func(e): return e["type"] == "fusion")
+	check(fev.size() == 1 and fev[0]["into"] == front["id"] and fev[0]["gain"] == 5 and fev[0]["from"].size() == 3,
+		"fusion: the view learns which units joined which banner")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	form_on(s, ["spear", "spear", "spear"])
+	s.columns[0].append_array([s.new_unit("archer", 1), s.new_unit("archer", 1)])
+	s.columns[1] = [s.new_unit("brute", 1)]
+	check(s.move(1, 0)["fusions"] == 0 and s.columns[0].size() == 2, "another colour doesn't fuse")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	form_on(s, ["warden", "archer", "archer"])
+	s.columns[0].append_array([s.new_unit("archer", 0), s.new_unit("archer", 0)])
+	s.columns[1] = [s.new_unit("brute", 0)]
+	check(s.move(1, 0)["fusions"] == 0, "elites don't fuse")
+	s = BattleSide.new("F", {}, [], 30, 30, rng)
+	for k in 5:
+		s.columns[0].append(s.new_unit("spear", 0))
+	s.columns[1] = [s.new_unit("spear", 0)]
+	r = s.move(1, 0)
+	check(r["formations"] == 2 and r["fusions"] == 1 and s.columns[0].size() == 1
+		and s.columns[0][0]["power"] == 10, "six of a colour in one move: two banners that fuse at once")
+
 	# AI forecast: every charging banner strikes in turn order (the foe first), no further actions
 	var me := BattleSide.new("M", {}, [], 30, 30, rng)
 	var foe := BattleSide.new("F", {}, [], 30, 30, rng)
@@ -368,8 +465,8 @@ func _init() -> void:
 		"forecast: my banner hits the open hero after the foe's turn")
 	var theirs := form_on(foe, ["spear", "spear", "archer"]) # power 3
 	theirs["turns"] = 1
-	check(is_equal_approx(BattleAI.forecast(me, foe, {}), 5 * D),
-		"forecast: the foe strikes first and wears down my banner in its path")
+	check(is_equal_approx(BattleAI.forecast(me, foe, {}), 2 * D),
+		"forecast: the foe strikes first and wears down my banner in its path (Pikes: 3 x2)")
 	me = BattleSide.new("M", {}, [], 30, 30, rng)
 	foe = BattleSide.new("F", {}, [], 30, 30, rng)
 	form_on(foe, ["knight", "spear", "brute"]) # a standard Knight: 6 growing to 12 over 3 turns

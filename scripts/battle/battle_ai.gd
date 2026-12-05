@@ -93,12 +93,14 @@ static func _option(action: Dictionary, s: BattleSide, r: Dictionary, foe: Battl
 		"forecast": fc}
 
 
-## What an action built: new formations (more for strong, empowered and linked ones), walls and the
-## bonus actions it earned.
+## What an action built: new formations (more for strong, empowered and linked ones; a fusion for what it
+## added), walls and the bonus actions it earned.
 static func _built(r: Dictionary, s: BattleSide) -> float:
 	var v: float = r["formations"] * 10.0 + r["walls"] * 2.0 + r["bonus"] * 6.0
 	for e in r["events"]:
-		if e["type"] == "formation":
+		if e["type"] == "fusion":
+			v += e["gain"]
+		elif e["type"] == "formation":
 			for p in s.columns[e["col"]]:
 				if p["id"] == e["id"]:
 					v += p.get("full", p["power"]) # empowered and strong troops are worth building
@@ -110,7 +112,8 @@ static func _built(r: Dictionary, s: BattleSide) -> float:
 ## strikes in turn order (the foe's next turn first; ready banners of a colour link), meeting the
 ## pieces in its path as they stand by then (charging elites and champions grow, see
 ## BattleSide.ramp_at). Returns the damage to the foe's hero minus the damage to ours, each side-turn
-## further ahead discounted, plus or minus "lethal" if a hero falls. Gaps closing and the matches they set
+## further ahead discounted, plus or minus "lethal" if a hero falls. Skills count (BattleSide.hit_rate,
+## Pursuit), except Two heads' side strikes and Regrowth. Gaps closing and the matches they set
 ## off are left out. ctx caches what only depends on the foe's board, which is the same for every plan
 ## (pass a new Dictionary for each foe board).
 static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
@@ -149,21 +152,30 @@ static func forecast(me: BattleSide, foe: BattleSide, ctx: Dictionary) -> float:
 			if n >= 2:
 				power = int(round(power * (1.0 + sides[k].link_bonus(n))))
 			var j := 1 - k
+			var skill: String = p.get("skill", "")
+			var first := true
 			for e in _path(sides[j], c[0], paths[j]):
 				if power <= 0:
 					break
 				var q: Dictionary = e[1]
 				if gone[j].has(q["id"]):
 					continue
+				var rate := BattleSide.hit_rate(skill, q, first)
+				if rate <= 0.0:
+					continue
+				first = false
 				var left := int(q["turns"]) - _ticks(j, step) if q["kind"] == "formation" else 0
 				var tough := _power_then(q, left) - int(hurt[j].get(q["id"], 0)) \
 					if q["kind"] == "formation" else int(q["hp"]) - int(hurt[j].get(q["id"], 0))
-				var hit := mini(power, tough)
-				power -= hit
-				if hit >= tough:
+				var cost := ceili(tough / rate)
+				if power >= cost:
+					power -= cost
 					gone[j][q["id"]] = true
 				else:
-					hurt[j][q["id"]] = int(hurt[j].get(q["id"], 0)) + hit
+					hurt[j][q["id"]] = int(hurt[j].get(q["id"], 0)) + floori(power * rate)
+					power = 0
+			if power > 0 and skill == "pursuit":
+				power += GameData.PURSUIT_DMG
 			if power > 0:
 				hp[j] -= power # a strike that fells the hero still counts in full, so soaking part of it pays
 				var sign := 1.0 if k == 1 else -1.0

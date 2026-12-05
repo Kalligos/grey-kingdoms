@@ -13,6 +13,9 @@ extends BattleSide
 ##   champ_family: a champion only charges with 4 units of its own family (the game takes any 4 of its
 ##                 colour, and 4 of its family make it empowered).
 ##   elite_scale / champ_scale: multiply elites' / champions' ATK.
+##   fusion:       "double" (the game: the front banner gains its own power again), "add" (it gains the
+##                 new banner's power) or "none".
+##   skills:       false turns off every unit skill (GameData.SKILLS).
 ##   rest_turns:   in-battle tiredness. Units of a formation that struck rest this many of their
 ##                 side's turns before they return to the reserve.
 
@@ -24,6 +27,8 @@ var champ_family := false
 var champ_hp := -1
 var elite_scale := 1.0
 var champ_scale := 1.0
+var fusion := "double"
+var skills := true
 var resting: Array = [] ## [unit id, turns left]
 
 
@@ -37,6 +42,8 @@ func clone() -> BattleSide:
 	s.champ_hp = champ_hp
 	s.elite_scale = elite_scale
 	s.champ_scale = champ_scale
+	s.fusion = fusion
+	s.skills = skills
 	s.resting = resting.duplicate(true)
 	return s
 
@@ -68,7 +75,10 @@ func _make_formation(members: Array) -> Dictionary:
 
 func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
 		rank: String) -> Dictionary:
-	return super._formation(color, atk * power_scale, charge, meter_bonus, ids, troop, rank)
+	var f := super._formation(color, atk * power_scale, charge, meter_bonus, ids, troop, rank)
+	if not skills:
+		f["skill"] = ""
+	return f
 
 
 func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
@@ -116,3 +126,11 @@ func stat(unit_id: String, key: String) -> float:
 	elif key == "atk" and GameData.is_champion(unit_id):
 		v = roundf(v * champ_scale)
 	return v
+
+
+func _can_fuse(a: Dictionary, b: Dictionary) -> bool:
+	return fusion != "none" and super._can_fuse(a, b)
+
+
+func _fuse_gain(a: Dictionary, b: Dictionary) -> int:
+	return int(b["base"]) if fusion == "add" else super._fuse_gain(a, b)

@@ -3,7 +3,7 @@ extends SceneTree
 ## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points (or the
 ## third argument).
 ##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
-##     [AI settings, e.g. discount=0.97,weight=1.5]
+##     [AI settings, e.g. discount=0.97,weight=1.5; from=90 starts at seed 90 (keep it a multiple of 9)]
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
@@ -27,6 +27,9 @@ const CONFIGS := [
 	["CHFAM", "D  champions charge only with 4 of their family", "D", {}, {"champ_family": true}],
 	["CHAMP2", "D  2 champions a side", "D", {}, {}, {"champions": 2}],
 	["CHHP2", "D  champions have toughness 2 while they wait", "D", {}, {"champ_hp": 2}],
+	["NOSKILL", "D  no unit skills", "D", {}, {"skills": false}],
+	["FADD", "D  fusion adds the new banner's power", "D", {}, {"fusion": "add"}],
+	["NOFUSE", "D  no fusion", "D", {}, {"fusion": "none"}],
 	# AI against AI: the player heroes' side wins about 2/3 with equal AIs, so play both seatings.
 	["VS", "D  two-action AI (player heroes' side) vs the greedy one", "D", {}, {}, {"ai": ["plan", "greedy"]}],
 	["SV", "D  greedy AI (player heroes' side) vs the two-action one", "D", {}, {}, {"ai": ["greedy", "plan"]}],
@@ -63,6 +66,7 @@ func _init() -> void:
 	var n := int(args[0]) if args.size() > 0 else 9
 	var only: String = args[1] if args.size() > 1 else ""
 	hp = int(args[2]) if args.size() > 2 else HP
+	var first := 0
 	if args.size() > 3: # BattleAI settings, e.g. discount=0.97,weight=1.5,beam=6,lethal=60
 		for kv in args[3].split(","):
 			var p := kv.split("=")
@@ -71,6 +75,7 @@ func _init() -> void:
 				"weight": BattleAI.forecast_weight = float(p[1])
 				"discount": BattleAI.discount = float(p[1])
 				"lethal": BattleAI.lethal = float(p[1])
+				"from": first = int(p[1])
 	print("%d battles per rule, %d HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f" % [
 		n, hp, BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount, BattleAI.lethal])
 	for cfg in CONFIGS:
@@ -80,11 +85,11 @@ func _init() -> void:
 		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
 			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "champs": 0, "champ_emp": 0, "champ_idle": 0,
-			"champ_power": 0, "fuse_colour": 0, "fuse_troop": 0, "elite_broken": 0, "champ_broken": 0,
+			"champ_power": 0, "elite_broken": 0, "champ_broken": 0,
 			"elite_strikes": 0, "elite_hero": 0, "champ_strikes": 0, "champ_hero": 0, "half_hits": 0,
-			"repeat": 0, "last": ["", ""],
+			"repeat": 0, "last": ["", ""], "fusions": 0, "hero_w": {}, "hero_n": {},
 			"charge": {}, "rank": {}, "troop": {}}
-		for g in n:
+		for g in range(first, first + n):
 			_battle(g, cfg, st)
 		_report(cfg[1], st, Time.get_ticks_msec() - t0)
 	quit()
@@ -150,7 +155,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 			cascades += _strike(me, foe, rd, st)
 		_scan(sides, seen, st, made)
 		if foe.hp <= 0:
-			_finish(st, turn, t)
+			_finish(st, turn, t, sides, h["name"])
 			return
 		var actions: int = me.actions_per_turn() + cascades
 		var guard := 0
@@ -181,12 +186,13 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					ended = true
 			_scan(sides, seen, st, made)
 			if foe.hp <= 0:
-				_finish(st, turn, t)
+				_finish(st, turn, t, sides, h["name"])
 				return
 		if made[turn] == 0:
 			st["dead"] += 1
 		turn = 1 - turn
 	st["capped"] += 1
+	_tally(st, -1, sides, h["name"])
 	st["battles"] += 1
 	st["turns"] += CAP
 	var desc: Array = []
@@ -242,7 +248,10 @@ func _strike(me: BattleSide, foe: BattleSide, rd: Array, st: Dictionary) -> int:
 	var res: Dictionary = me.strike(rd[0], rd[1], foe)
 	if res.is_empty():
 		return 0
-	for h in res["hits"]:
+	var met: Array = res["hits"].duplicate()
+	for sd in res.get("sides", []):
+		met.append_array(sd["hits"])
+	for h in met:
 		if h["kill"] and big.has(h["id"]):
 			st[big[h["id"]] + "_broken"] += 1
 	if tier != "":
@@ -259,7 +268,6 @@ func _strike(me: BattleSide, foe: BattleSide, rd: Array, st: Dictionary) -> int:
 
 
 ## Count each new formation and wall once, when it first appears on either board.
-## A formation forming right behind a same-colour formation is a chance to fuse them (not a rule yet).
 func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 	for s in 2:
 		for col in sides[s].columns:
@@ -290,10 +298,6 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 				if p["troop"] == st["last"][s]:
 					st["repeat"] += 1
 				st["last"][s] = p["troop"]
-				if i > 0 and col[i - 1]["kind"] == "formation" and col[i - 1]["color"] == p["color"]:
-					st["fuse_colour"] += 1
-					if col[i - 1]["troop"] == p["troop"]:
-						st["fuse_troop"] += 1
 
 
 ## Troop levels for every troop id from the army options.
@@ -312,11 +316,20 @@ func _inc(d: Dictionary, k: Variant) -> void:
 	d[k] = d.get(k, 0) + 1
 
 
-func _finish(st: Dictionary, winner: int, t: int) -> void:
+func _finish(st: Dictionary, winner: int, t: int, sides: Array, hero: String) -> void:
 	st["battles"] += 1
 	st["turns"] += t + 1
 	if winner == 0:
 		st["wins0"] += 1
+	_tally(st, winner, sides, hero)
+
+
+## Per battle: fusions on both sides, and the player hero's games and wins (winner -1: none).
+func _tally(st: Dictionary, winner: int, sides: Array, hero: String) -> void:
+	st["fusions"] += sides[0].fusions + sides[1].fusions
+	st["hero_n"][hero] = st["hero_n"].get(hero, 0) + 1
+	if winner == 0:
+		st["hero_w"][hero] = st["hero_w"].get(hero, 0) + 1
 
 
 func _pct(d: Dictionary, total: int) -> String:
@@ -341,9 +354,13 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("  side-turns with no new formation %d%%   avg formation power %.1f   strikes reaching the hero %d%%" % [
 		roundi(100.0 * st["dead"] / turns), float(st["power"]) / maxf(1, f),
 		roundi(100.0 * st["hero_hits"] / maxf(1, st["strikes"]))])
-	print("  strikes that were linked %d%%   new formation behind a same-colour one %d%% (same troop %d%%)   same troop as the side's previous formation %d%%" % [
-		roundi(100.0 * st["linked"] / maxf(1, st["strikes"])), roundi(100.0 * st["fuse_colour"] / maxf(1, f)),
-		roundi(100.0 * st["fuse_troop"] / maxf(1, f)), roundi(100.0 * st["repeat"] / maxf(1, f))])
+	print("  strikes that were linked %d%%   fusions per battle %.2f (%.1f%% of formations)   same troop as the side's previous formation %d%%" % [
+		roundi(100.0 * st["linked"] / maxf(1, st["strikes"])), st["fusions"] / maxf(1, b),
+		100.0 * st["fusions"] / maxf(1, f), roundi(100.0 * st["repeat"] / maxf(1, f))])
+	var hw: Array = []
+	for hero in st["hero_n"]:
+		hw.append("%s %d%%" % [hero, roundi(100.0 * st["hero_w"].get(hero, 0) / maxf(1, st["hero_n"][hero]))])
+	print("  player hero wins: %s" % ", ".join(hw))
 	print("  elite charges per side-turn %.2f (empowered %d%%)" % [st["elites"] / turns,
 		roundi(100.0 * st["elite_emp"] / maxf(1, st["elites"]))])
 	print("  champion charges per battle %.2f (empowered %d%%, avg power %.1f)   side-turns a champion stood idle per charge %.1f" % [

@@ -12,22 +12,24 @@ const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 ##   all different -> neutral: MILITIA
 ## atk IS the formation's power and charge its timer: what the stats say is what the banner shows.
 ## meter: hero meter its formation gives when it strikes. hp: toughness while idle.
-## wall: extra HP when this unit becomes a wall. family: see FAMILIES.
+## wall: extra HP when this unit becomes a wall. family: see FAMILIES. skill: see SKILLS.
+## role: as in Clash of Heroes, each hero's cores should have one "fast", one "heavy" (hard-hitting) and
+## one "special" type (the user, 2026-12-05).
 ## Charge times: mostly 2 or 3 turns, a few 4; Archers strike after 1.
 ## Numbers start small (2026-12-04, the user's call) so that upgrades can grow them later.
 const UNITS := {
 	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
-		"family": "foot", "desc": "Reliable line infantry."},
+		"family": "foot", "role": "special", "skill": "pikes", "desc": "Reliable line infantry."},
 	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
-		"family": "riders", "desc": "Fragile, but strikes after a single turn."},
+		"family": "riders", "role": "fast", "skill": "volley", "desc": "Fragile, but strikes after a single turn."},
 	"brute": {"name": "Brute", "glyph": "B", "atk": 5, "hp": 2, "charge": 4, "wall": 0, "meter": 0,
-		"family": "wild", "desc": "Slow to rouse, devastating when it lands."},
+		"family": "wild", "role": "heavy", "skill": "smash", "desc": "Slow to rouse, devastating when it lands."},
 	"shield": {"name": "Shieldbearer", "glyph": "H", "atk": 2, "hp": 2, "charge": 3, "wall": 2, "meter": 0,
-		"family": "foot", "desc": "Builds much sturdier walls."},
+		"family": "foot", "role": "special", "skill": "shield_wall", "desc": "Builds much sturdier walls."},
 	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
-		"family": "riders", "desc": "Strong all-rounder."},
+		"family": "riders", "role": "heavy", "skill": "pursuit", "desc": "Strong all-rounder."},
 	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 6,
-		"family": "wild", "desc": "Its formations feed your hero's ability meter."},
+		"family": "wild", "role": "special", "skill": "lore", "desc": "Its formations feed your hero's ability meter."},
 }
 
 ## Families group troop types that fight well together (first draft, 2026-12-04). Every family has
@@ -49,10 +51,13 @@ const FAMILIES := {
 ## core formation of the level it joins at (cores at level 2-3), a champion about 9x (cores at 3-4).
 const ELITES := {
 	"warden": {"name": "Warden", "atk": 13, "hp": 4, "charge": 4, "meter": 0, "family": "foot",
+		"skill": "brace",
 		"desc": "Armoured halberdier. Hard to break while it waits."},
 	"knight": {"name": "Knight", "atk": 12, "hp": 3, "charge": 3, "meter": 0, "family": "riders",
+		"skill": "lance",
 		"desc": "A lance at full tilt."},
 	"wodewose": {"name": "Wodewose", "atk": 16, "hp": 3, "charge": 4, "meter": 0, "family": "wild",
+		"skill": "regrowth",
 		"desc": "The wild man of the woods. Slow, and crushing."},
 }
 
@@ -64,12 +69,37 @@ const ELITES := {
 ## The rule sims also try "only 4 of its family" (CHFAM in run_sims.gd).
 const CHAMPIONS := {
 	"castellan": {"name": "Castellan", "atk": 50, "hp": 12, "charge": 5, "meter": 0, "family": "foot",
+		"skill": "fortify",
 		"desc": "A commander in full plate behind a tower shield: a keep on two legs."},
 	"destrier": {"name": "Destrier", "atk": 45, "hp": 9, "charge": 4, "meter": 0, "family": "riders",
+		"skill": "trample",
 		"desc": "A barded warhorse and its rider. Nothing stands in front of it for long."},
 	"ettin": {"name": "Ettin", "atk": 60, "hp": 11, "charge": 6, "meter": 0, "family": "wild",
+		"skill": "two_heads",
 		"desc": "A two-headed giant of the hills. Slow to agree with itself, terrible when it does."},
 }
+
+## Special abilities of troop types (first draft, 2026-12-05; hero abilities are ABILITIES). A banner
+## fights with its troop's skill (militia has none); see BattleSide.hit_rate and strike for how they
+## work. "short" fits the status line (about 34 characters).
+const SKILLS := {
+	"pikes": {"name": "Pikes", "short": "x2 vs charging banners"},
+	"volley": {"name": "Volley", "short": "flies over walls"},
+	"smash": {"name": "Smash", "short": "x2 vs walls"},
+	"shield_wall": {"name": "Shield wall", "short": "its walls +2"},
+	"pursuit": {"name": "Pursuit", "short": "+2 to the hero"},
+	"lore": {"name": "Lore", "short": "feeds the hero meter"},
+	"brace": {"name": "Brace", "short": "half damage while charging"},
+	"lance": {"name": "Lance", "short": "x2 vs the first piece hit"},
+	"regrowth": {"name": "Regrowth", "short": "heals 2 a turn charging"},
+	"fortify": {"name": "Fortify", "short": "walls +2 when it charges"},
+	"trample": {"name": "Trample", "short": "x2 vs walls and units"},
+	"two_heads": {"name": "Two heads", "short": "1/4 power to each side"},
+}
+const PURSUIT_DMG := 2 ## Pursuit: extra damage when the strike reaches the hero
+const REGROWTH := 2 ## Regrowth: damage healed each turn while charging
+const FORTIFY_HP := 2 ## Fortify: HP for each of your walls when the champion starts charging
+const TWO_HEADS_SHARE := 0.25 ## Two heads: share of its power that strikes each neighbouring column
 
 ## A charging elite or champion starts at this share of its power and grows evenly each turn.
 const BIG_START := 0.5
@@ -99,6 +129,13 @@ static func is_elite(id: String) -> bool:
 
 static func is_champion(id: String) -> bool:
 	return CHAMPIONS.has(id)
+
+
+## The skill a banner of this troop fights with ("" for militia or anything unknown).
+static func skill_of(troop: String) -> String:
+	if UNITS.has(troop) or ELITES.has(troop) or CHAMPIONS.has(troop):
+		return unit(troop).get("skill", "")
+	return ""
 
 
 static func tier(id: String) -> String:

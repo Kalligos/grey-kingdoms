@@ -34,6 +34,7 @@ var ability := ""
 var level := 1 ## hero level: wall strength (GameData.wall_hp)
 var levels: Dictionary = {} ## troop id -> level (1 if missing): GameData.stat
 var rng: RandomNumberGenerator
+var fusions := 0 ## fusions this side made (for the sims)
 var _next_id := 0
 
 
@@ -435,7 +436,8 @@ func gain_meter(n: int) -> void:
 ## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike (a
 ## champion's col is its left column). Ready formations of the same colour strike together as a linked
 ## charge: each one's power grows by link_bonus(size), and "link" records the link's size.
-## A charging elite or champion grows toward its full power on each tick (see _start_ramp).
+## A charging elite or champion grows toward its full power on each tick (see _start_ramp); one with
+## Regrowth also heals up to GameData.REGROWTH of the damage it took, each tick.
 func tick_formations(amount: int = 1) -> Array:
 	var ready: Array = []
 	var by_color := {}
@@ -445,7 +447,11 @@ func tick_formations(amount: int = 1) -> Array:
 			var before: int = p["turns"]
 			p["turns"] -= amount
 			if p.has("full"):
-				p["power"] += ramp_at(p, p["turns"]) - ramp_at(p, before)
+				var was := ramp_at(p, before)
+				var hurt := was - int(p["power"])
+				p["power"] += ramp_at(p, p["turns"]) - was
+				if hurt > 0 and p.get("skill", "") == "regrowth":
+					p["power"] += mini(hurt, GameData.REGROWTH * amount)
 			if p["turns"] <= 0:
 				ready.append([e[0], p["id"]])
 				by_color[p["color"]] = by_color.get(p["color"], []) + [p]
@@ -485,10 +491,12 @@ func link_partners(p: Dictionary) -> int:
 
 
 ## A formation charges straight down its column into the enemy's same column (a champion down both of
-## its columns, with one pool of power). Each piece it meets, nearest first, soaks up power equal to its
-## toughness; leftovers hit the hero. The pieces it destroys leave holes that only close on the enemy's
+## its columns, with one pool of power). Each piece it meets, nearest first, soaks up power (see
+## _charge); leftovers hit the hero. The pieces it destroys leave holes that only close on the enemy's
 ## turn (settle); the gap the formation itself leaves closes at once, so matches it sets off are the
-## striker's cascades. "hits" logs each piece it met: {id, dmg, kill}.
+## striker's cascades. "hits" logs each piece it met: {id, dmg (toughness it lost), cost (power that
+## took), kill}. Skills: Pursuit adds to the damage that reaches the hero ("hero_main"); Two heads also
+## strikes the columns either side ("sides": [{col, hits, hero_dmg}]). "hero_dmg" is the total.
 func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	var idx := _index_of(columns[c], pid)
 	if idx == -1:
@@ -497,32 +505,93 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	var cols := span(c, f)
 	_take(c, f)
 	return_members(f)
-	var power: int = f["power"]
-	var dealt := 0
-	var kills := 0
-	var hits: Array = []
-	for e in enemy.in_path(cols):
-		if power <= 0:
-			break
-		var t: Dictionary = e[1]
-		var tough := toughness(t)
-		var hit := mini(power, tough)
-		power -= hit
-		dealt += hit
-		hits.append({"id": t["id"], "dmg": hit, "kill": hit >= tough})
-		if hit >= tough:
-			kills += 1
-			enemy.knock_out(e[0], t)
-		else:
-			damage(t, hit)
-	var hero_dmg := power
+	var skill: String = f.get("skill", "")
+	var main := _charge(cols, f["power"], skill, enemy)
+	var dealt: int = main["dealt"]
+	var kills: int = main["kills"]
+	var hero_main: int = main["left"]
+	if hero_main > 0 and skill == "pursuit":
+		hero_main += GameData.PURSUIT_DMG
+	var hero_dmg := hero_main
+	var sides: Array = []
+	var share := int(f["power"] * GameData.TWO_HEADS_SHARE) if skill == "two_heads" else 0
+	if share > 0:
+		for k in [cols[0] - 1, cols.back() + 1]:
+			if k < 0 or k >= COLS:
+				continue
+			var r := _charge([k], share, "", enemy)
+			dealt += r["dealt"]
+			kills += r["kills"]
+			hero_dmg += r["left"]
+			sides.append({"col": k, "hits": r["hits"], "hero_dmg": r["left"]})
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
 	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
-	return {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills, "hits": hits,
-		"hero_dmg": hero_dmg, "color": f["color"], "events": own_r["events"], "bonus": own_r["bonus"]}
+	return {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
+		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg,
+		"color": f["color"], "skill": skill, "events": own_r["events"], "bonus": own_r["bonus"]}
+
+
+## One charge down these columns of the enemy's board: each piece it meets, nearest first, takes damage
+## at hit_rate per point of power, so breaking it costs its toughness / rate (rounded up) and a weaker
+## hit deals power x rate (rounded down). Returns {left (power that reaches the hero), dealt, kills, hits}.
+func _charge(cols: Array, power: int, skill: String, enemy: BattleSide) -> Dictionary:
+	var dealt := 0
+	var kills := 0
+	var hits: Array = []
+	var first := true
+	for e in enemy.in_path(cols):
+		if power <= 0:
+			break
+		var t: Dictionary = e[1]
+		var rate := hit_rate(skill, t, first)
+		if rate <= 0.0:
+			continue # Volley flies over walls
+		first = false
+		var tough := toughness(t)
+		var cost := ceili(tough / rate)
+		if power >= cost:
+			power -= cost
+			dealt += tough
+			kills += 1
+			hits.append({"id": t["id"], "dmg": tough, "cost": cost, "kill": true})
+			enemy.knock_out(e[0], t)
+		else:
+			var dmg := floori(power * rate)
+			hits.append({"id": t["id"], "dmg": dmg, "cost": power, "kill": false})
+			if dmg > 0:
+				damage(t, dmg)
+				dealt += dmg
+			power = 0
+	return {"left": power, "dealt": dealt, "kills": kills, "hits": hits}
+
+
+## How hard a banner with this skill hits a piece: damage per point of power. 2 = double (Pikes against
+## charging banners, Smash against walls, Trample against walls and idle pieces, Lance against the first
+## piece it meets), 0 = passes it by (Volley over walls). A charging banner with Brace takes half.
+static func hit_rate(skill: String, t: Dictionary, first: bool) -> float:
+	var kind: String = t["kind"]
+	if skill == "volley" and kind == "wall":
+		return 0.0
+	var rate := 1.0
+	match skill:
+		"pikes":
+			if kind == "formation":
+				rate = 2.0
+		"smash":
+			if kind == "wall":
+				rate = 2.0
+		"trample":
+			if kind != "formation":
+				rate = 2.0
+		"lance":
+			if first:
+				rate = 2.0
+	if kind == "formation" and t.get("skill", "") == "brace":
+		rate *= 0.5
+	return rate
 
 
 ## A piece found in column c is destroyed. The pieces behind it stay where they are: in each column it
@@ -608,15 +677,25 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 ## "bonus" = extra actions earned: every match group beyond the first in the first wave (a combo), plus
 ## every group in later waves ("cascades": matches set off by pieces sliding after earlier matches).
 ## "events" tells the view what merged: {type, col, id (the new piece), from: [ids of the units it replaced]}.
+## A new banner that fused (see _fuse) has type "fusion", "into" (the banner it joined) and "gain".
 func resolve() -> Dictionary:
 	var result := {"formations": 0, "walls": 0, "groups": 0, "waves": 0, "cascades": 0, "form_cols": [],
-		"wall_cols": [], "events": []}
+		"wall_cols": [], "events": [], "fusions": 0}
 	var first := 0
+	var fresh: Array = []
 	for safety in 20:
 		for c in COLS:
 			_sort_column(c)
 			_merge_walls(c)
+		for fz in _fuse(fresh): # the rows it frees close at once, so what that sets off is a cascade
+			result["fusions"] += 1
+			for e in result["events"]:
+				if e["id"] == fz[1]["id"] and e["type"] == "formation":
+					e["type"] = "fusion"
+					e["into"] = fz[0]["id"]
+					e["gain"] = fz[2]
 		var found := _apply_matches()
+		fresh = found["fresh"]
 		if found["groups"] == 0:
 			break
 		if result["waves"] == 0:
@@ -632,6 +711,50 @@ func resolve() -> Dictionary:
 		result["waves"] += 1
 	result["bonus"] = maxi(0, first - 1) + result["cascades"]
 	return result
+
+
+## Fusion (the user's rule, 2026-12-05): a new core banner that stands right behind a charging core banner
+## of its colour fuses into it. The front banner keeps its timer, troop and skill, and gains
+## _fuse_gain(); the new banner's units join it (they return to the reserve when it strikes) and its rows
+## free up. fresh: ids of the banners made in the last wave. Returns [[front, new banner, gain], ...].
+func _fuse(fresh: Array) -> Array:
+	var out: Array = []
+	if fresh.is_empty():
+		return out
+	for c in COLS:
+		var col: Array = columns[c]
+		var i := 1
+		while i < col.size():
+			var a: Dictionary = col[i - 1]
+			var b: Dictionary = col[i]
+			if not (fresh.has(b["id"]) and _can_fuse(a, b)):
+				i += 1
+				continue
+			var gain := _fuse_gain(a, b)
+			a["power"] += gain
+			a["max_power"] += gain
+			a["meter"] += int(b["meter"])
+			a["members"] = a["members"] + b["members"]
+			a["fused"] = int(a.get("fused", 0)) + 1
+			col.remove_at(i)
+			fusions += 1
+			out.append([a, b, gain])
+	return out
+
+
+## Core banners only (not elites or champions), of the same colour. (The rule sims override this.)
+func _can_fuse(a: Dictionary, b: Dictionary) -> bool:
+	for p in [a, b]:
+		if p["kind"] != "formation" or p.has("full") or is_wide(p):
+			return false
+	return a["color"] == b["color"]
+
+
+## What fusing adds to the front banner: its own power once more, so it fights as twice its troop. (Adding
+## the new banner's power would let a Brute banner strike with an Archer's timer.) The rule sims also try
+## that ("add").
+func _fuse_gain(a: Dictionary, _b: Dictionary) -> int:
+	return int(a["base"])
 
 
 ## A wall right behind another wall merges into it, up to double a single wall's strength. Its stones
@@ -813,8 +936,10 @@ func _apply_matches() -> Dictionary:
 	var found := _find_matches()
 	var events: Array = []
 	var form_cols: Array = []
+	var champs: Array = []
 	for grp in found["cgroups"]:
 		var f := _make_champion(grp)
+		champs.append(f)
 		var from := _merge_into(f["col"], grp, f)
 		form_cols.append(f["col"])
 		events.append({"type": "formation", "col": f["col"], "id": f["id"], "from": from, "champion": true})
@@ -838,9 +963,21 @@ func _apply_matches() -> Dictionary:
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
 
+	# Fortify: a champion that starts charging strengthens every wall of its side (those just made too).
+	for f in champs:
+		if f.get("skill", "") == "fortify":
+			for e in pieces():
+				if e[1]["kind"] == "wall":
+					e[1]["hp"] += GameData.FORTIFY_HP
+					e[1]["max_hp"] += GameData.FORTIFY_HP
+
 	var forms: int = found["cgroups"].size() + found["vgroups"].size() + found["egroups"].size()
+	var fresh: Array = [] # new core banners, which fuse if they stand right behind one of their colour
+	for e in events:
+		if e["type"] == "formation" and not e.get("elite", false) and not e.get("champion", false):
+			fresh.append(e["id"])
 	return {"formations": forms, "walls": wall_cols.size(), "groups": forms + found["hgroups"].size(),
-		"form_cols": form_cols, "wall_cols": wall_cols, "events": events}
+		"form_cols": form_cols, "wall_cols": wall_cols, "events": events, "fresh": fresh}
 
 
 ## Replace a match's members with the new piece f where the front member stood (in every column f
@@ -954,8 +1091,8 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0))))) + int(mod("power_plus"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "formation", "color": color, "power": power, "max_power": power,
-		"turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,
-		"troop": troop, "rank": rank, "meter": meter_bonus}
+		"base": power, "turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,
+		"troop": troop, "rank": rank, "meter": meter_bonus, "skill": GameData.skill_of(troop)}
 
 
 ## A wall's strength grows with the hero's level (GameData.wall_hp).

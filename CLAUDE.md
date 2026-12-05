@@ -89,7 +89,16 @@ is installed).
 - Linking = same colour + same timer: they strike on the same turn. A pair gets +25% each, and each
   further banner a little more (+10%). The user defined this; fusion (stacking in one column) is not
   the link.
+- Fusion (user, 2026-12-05: rare but satisfying): a new core banner right behind a charging core banner
+  of the same colour fuses into it; the front keeps its timer. Elites and champions don't fuse. Power:
+  the front gains its own starting power again (doubles). The user worried that adding the new banner's
+  power makes a Brute fused into Archers too strong; "add" is a sim variant (FADD), and the final choice
+  is the user's (`BattleSide._fuse`, `_fuse_gain`). Fusion is too rare between AIs (once in 5 battles) for
+  the sims to tell the two apart.
 - No rock-paper-scissors between unit types (there will be many types); give them special abilities.
+  A first draft of one skill per troop is in (2026-12-05, not yet confirmed by the user; `GameData.SKILLS`,
+  `BattleSide.hit_rate`). Each army should have one fast, one hard-hitting and one special core unit, as
+  in CoH (user; `"role"` in `GameData.UNITS`). Ilsa has no heavy hitter yet (open, DESIGN.md 8).
 - Mobile-first portrait with touch only; a desktop/landscape port maybe later.
 - Formation rule "D" (2026-12-03, chosen after AI-vs-AI sims of four rules). Colour alone decides the
   match, and the formation fights as one troop type:
@@ -149,7 +158,8 @@ is installed).
 1. M1 battle depth.
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
      basic audio, elites (1x2) with a first draft of families, champions (2x2), the AI that plans two
-     actions ahead with a strike forecast.
-   - Next: special abilities, a balance pass.
+     actions ahead with a strike forecast, fusion, a first draft of unit skills (one per troop).
+   - Next: the user confirms the skills and the fusion power (double or add) and picks a heavy unit
+     for Ilsa; then a balance pass.
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.

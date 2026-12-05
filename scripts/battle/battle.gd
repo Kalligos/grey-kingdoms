@@ -40,8 +40,8 @@ const INK := PixelArt.INK
 ## Animation timings in ms ("Balanced"). anim_speed scales them all.
 ## "aim": how long the enemy shows its next action (the piece and where it goes) before doing it.
 const T := {"select": 80, "move": 150, "land": 70, "flash": 140, "unfurl": 200, "slide": 140,
-	"think": 250, "aim": 320, "banner": 600, "tick": 110, "windup": 100, "travel": 230, "hitstop": 60,
-	"shake": 160, "number": 700, "drain": 360, "dissolve": 150}
+	"think": 250, "aim": 320, "fuse": 260, "banner": 600, "tick": 110, "windup": 100, "travel": 230,
+	"hitstop": 60, "shake": 160, "number": 700, "drain": 360, "dissolve": 150}
 ## Art pixels between the touch point and the bottom of a dragged piece, so the thumb doesn't hide it.
 const HOLD_GAP := 12
 
@@ -347,7 +347,10 @@ func _touch(pressed: bool, pos: Vector2) -> void:
 		press_pos = pos
 		pressed_btn = _button_at(pos)
 		if pressed_btn < 0:
+			var foe_piece := _enemy_piece_at(pos)
 			_on_press(_player_cell(pos))
+			if not foe_piece.is_empty():
+				_say_skill(foe_piece)
 	elif pressed_btn >= 0:
 		var b := pressed_btn
 		pressed_btn = -1
@@ -423,10 +426,32 @@ func _on_press(cell: Vector2i) -> void:
 			return
 	if me.can_delete(cell.x, i):
 		_select(cell.x, i)
+		_say_skill(me.columns[cell.x][i])
 	elif selected != NONE and _sel_is_back() and cell.x != selected.x:
 		_flash("No room in that column")
 	else:
 		_clear_selection()
+		if i >= 0:
+			_say_skill(me.columns[cell.x][i])
+
+
+## Tapping a piece (yours or the enemy's) names its troop's special ability in the status line.
+func _say_skill(p: Dictionary) -> void:
+	var skill: String = p.get("skill", GameData.skill_of(p.get("unit", "")))
+	if skill == "":
+		return
+	var d: Dictionary = GameData.SKILLS[skill]
+	_flash("%s: %s" % [d["name"], d["short"]])
+
+
+## The enemy's piece under an art-pixel position, or an empty Dictionary.
+func _enemy_piece_at(pos: Vector2) -> Dictionary:
+	var c := floori((pos.x - BX) / CELL)
+	var r := floori((EF - pos.y) / CELL) # its rows count up from its front edge
+	if c < 0 or c >= BattleSide.COLS or r < 0 or r >= BattleSide.ROWS:
+		return {}
+	var i: int = sides[ENEMY].piece_index_at(c, r)
+	return sides[ENEMY].columns[c][i] if i >= 0 else {}
 
 
 ## Dropping a dragged unit: on another of your columns it moves there (back units only); on the enemy's
@@ -727,9 +752,17 @@ func _play_changes(hint: Dictionary = {}) -> void:
 	# Matches: the units flash, then a banner unfurls (or a wall sets) over them.
 	var members: Array = []
 	var born: Array = []
+	var fusers: Array = [] ## [unit view, key of the banner it fuses into]
+	var fused: Array = [] ## [banner key, power it gained]
 	for se in hint.get("events", []):
 		var side: int = se[0]
 		var e: Dictionary = se[1]
+		if e["type"] == "fusion":
+			for id in e["from"]:
+				if vis.has(_key(side, id)):
+					fusers.append([vis[_key(side, id)], _key(side, e["into"])])
+			fused.append([_key(side, e["into"]), int(e["gain"])])
+			continue
 		var nk := _key(side, e["id"])
 		if not lay.has(nk) or vis.has(nk):
 			continue
@@ -756,9 +789,12 @@ func _play_changes(hint: Dictionary = {}) -> void:
 			Sound.play("form", 0.8 if v["p"].get("elite", false) else 1.0)
 		else:
 			Sound.play("wall")
-	if not members.is_empty():
+	var flashing: Array = members.duplicate()
+	for fu in fusers:
+		flashing.append(fu[0])
+	if not flashing.is_empty():
 		var flash_fn := func(k: float) -> void:
-			for m in members:
+			for m in flashing:
 				m["flash"] = 0.85 * sin(k * PI / 2.0)
 		await _anim(T["flash"], flash_fn, "out_quad")
 	if not born.is_empty():
@@ -780,6 +816,43 @@ func _play_changes(hint: Dictionary = {}) -> void:
 					v["flash"] = 0.85 * (1.0 - k)
 		await _anim(T["unfurl"], unfurl_fn, "out_quad")
 		loose.clear()
+
+	# Fusion: the new banner's units fly into the banner they join, which flashes with what it gained.
+	if not fusers.is_empty():
+		var flights: Array = [] ## [view, from, to]
+		for fu in fusers:
+			var m: Dictionary = fu[0]
+			vis.erase(_key(m["side"], m["id"]))
+			loose.append(m)
+			if vis.has(fu[1]):
+				var to: Dictionary = vis[fu[1]]
+				flights.append([m, Vector2(m["x"], m["y"]), Vector2(to["x"], to["y"] + CELL)])
+		Sound.play("link", 0.8)
+		var fly_fn := func(k: float) -> void:
+			for fl in flights:
+				var pos: Vector2 = (fl[1] as Vector2).lerp(fl[2], k)
+				fl[0]["x"] = pos.x
+				fl[0]["y"] = pos.y
+				fl[0]["alpha"] = 1.0 - k * k
+		await _anim(T["fuse"], fly_fn, "in_quad")
+		loose.clear()
+		var fronts: Array = []
+		var total := 0
+		for fz in fused:
+			if not vis.has(fz[0]):
+				continue
+			var v: Dictionary = vis[fz[0]]
+			if lay.has(fz[0]):
+				v["p"] = (lay[fz[0]][3] as Dictionary).duplicate()
+			_number(v["x"] + _pw(v["p"]) / 2.0, v["y"] + 14.0, "+%d" % fz[1], true)
+			fronts.append(v)
+			total += fz[1]
+		_flash("Fusion! +%d power" % total)
+		Sound.play("form", 1.3)
+		var glow_fn := func(k: float) -> void:
+			for v in fronts:
+				v["flash"] = 0.8 * sin(k * PI)
+		await _anim(T["flash"] * 2.0, glow_fn)
 
 	# Pieces that left the board fade out; changed strengths and timers flash.
 	var gone: Array = []
@@ -916,7 +989,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		await _glide(f, stop, speed, first)
 		first = false
 		var hit: int = h["dmg"]
-		left -= hit
+		left -= int(h.get("cost", hit)) # skills can make a hit cost less (or more) power than it deals
 		f["p"]["power"] = left
 		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 4.0, "-%d" % hit, false)
 		if h["kill"]:
@@ -934,7 +1007,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		t["flash"] = 0.0
 	if left > 0:
 		await _glide(f, hero_y, speed, first)
-		_number(f["x"] + fw / 2.0, 22.0 if up else 210.0, "-%d" % left, true)
+		_number(f["x"] + fw / 2.0, 22.0 if up else 210.0, "-%d" % int(res.get("hero_main", left)), true)
 		_shake(T["shake"], 2.0 if fw <= 15 else 3.0)
 		Sound.play("hero")
 		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12 if fw <= 15 else 20,
@@ -942,6 +1015,8 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		_drain(1 - who)
 		f["flash"] = 0.8
 		await _wait(T["hitstop"] * 2)
+	for sd in res.get("sides", []):
+		await _play_side(who, sd, f["p"]["color"])
 	_drain(who)
 	var fl0: float = f["flash"]
 	var fade_fn := func(k: float) -> void:
@@ -950,6 +1025,40 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 	await _anim(T["dissolve"], fade_fn)
 	vis.erase(fkey)
 	await _play_changes({"events": evs})
+
+
+## Two heads: the champion's blow also lands down a column beside it. A shock runs from the front of that
+## column through what it hits and into the hero if any power is left.
+func _play_side(who: int, sd: Dictionary, color: int) -> void:
+	var up := who == PLAYER
+	var x := float(BX + int(sd["col"]) * CELL)
+	_burst_at(x, EF - 8.0 if up else PF + 2.0, 6.0, 10, PixelArt.TEAM[color])
+	Sound.play("charge", 1.3)
+	await _wait(T["hitstop"])
+	for h in sd["hits"]:
+		var tk := _key(1 - who, h["id"])
+		if not vis.has(tk):
+			continue
+		var t: Dictionary = vis[tk]
+		_number(t["x"] + _pw(t["p"]) / 2.0, t["y"] + 4.0, "-%d" % h["dmg"], false)
+		if h["kill"]:
+			vis.erase(tk)
+			_burst(t, 10)
+			Sound.play("break", 1.1)
+		else:
+			BattleSide.damage(t["p"], h["dmg"])
+			t["flash"] = 0.6
+			Sound.play("hit", 1.1)
+		_shake(T["shake"] * 0.5, 1.0)
+		await _wait(T["hitstop"])
+		t["flash"] = 0.0
+	if int(sd["hero_dmg"]) > 0:
+		_number(x + 7.0, 22.0 if up else 210.0, "-%d" % sd["hero_dmg"], true)
+		_burst_at(x, 12.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 10, PixelArt.TEAM[color])
+		Sound.play("hero", 1.1)
+		_shake(T["shake"], 2.0)
+		_drain(1 - who)
+		await _wait(T["hitstop"] * 2)
 
 
 func _glide(f: Dictionary, to_y: float, speed: float, first: bool) -> void:
@@ -1218,6 +1327,9 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim, shape), dst, src, Color(1, 1, 1, a))
 	if rows < cloth - 5:
 		_rect(x, y + rows, cw, 1, _a(INK, a)) # the hem while it unrolls
+	for k in mini(int(p.get("fused", 0)), 2): # a gold band across the top for each fusion
+		if rows >= 2 + 2 * k:
+			_rect(x + 1, y + 1 + 2 * k, cw - 2, 1, _a(PixelArt.GOLD, a))
 	if rows >= ty + 4:
 		if linked:
 			_tex(PixelArt.chain_tex(), x + 3, y + ty, _a(PixelArt.GOLD, a))
