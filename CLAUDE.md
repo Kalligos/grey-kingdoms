@@ -183,18 +183,18 @@ is installed).
     - Knight: "B", unchanged (user: "looks cool as is"). A winged great helm and a greatsword held
       point down; the user rejected wider blades.
 
-    The Ettin in the game is still "STUDDED": two pale, scowling ogre heads (one bald, one with dark hair
-    and beard), a tunic with a gold belt, a black iron-studded club raised. The user prefers the round 7
-    "Swing" (the club swung flat overhead) but asked for better proportions. The refined Swing A (grin)
-    and B (roar) are in `.previews/round7_ettin.png`, awaiting the user. `install7.js` in
-    `.previews/drafts/round7` installs from `round7_figures.txt`; its `ettin` entry is ready.
+    - Ettin: the round 7 "Swing", refined to "A grin". Two pale, scowling ogre heads (one bald, one with
+      dark hair and beard) bare their teeth on a barrel body with a gold belt, and the studded club is
+      swung flat overhead in an arc. The heads were made smaller and the body bigger at the user's request.
+
+    `install7.js` in `.previews/drafts/round7` installs figures from `round7_figures.txt`.
 
     Figures the user liked but hasn't placed, and the replaced ones, are kept in
     `scripts/battle/spare_art.gd`:
     - the first Brute and a maul Brute;
     - an antlered Wodewose meant for a future elite;
     - the first Warden, Wodewose, Knight, Castellan, Destrier and Ettin;
-    - the second-generation figures: `warden_heater`, `wodewose_raging`, `castellan_b` and
+    - the second-generation figures: `warden_heater`, `wodewose_raging`, `castellan_b`, `ettin_studded` and
       `destrier_gallop`.
 
     Don't give units oddly spread legs.
