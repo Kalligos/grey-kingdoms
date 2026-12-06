@@ -15,7 +15,18 @@ and README.md for how to run, test and deploy.
 - Web export is single-threaded (`variant/thread_support=false`), so no COOP/COEP headers are needed.
 
 ## Architecture
-- `scripts/game_data.gd`: `GameData`, all static content (units, heroes, abilities, relics, enemies).
+- `scripts/game_data.gd`: `GameData`, all static content (units, heroes, abilities, relics, enemies),
+  written as literal tables (`UNIT_DATA`, `HERO_DATA`, `RELIC_DATA`...) and read only through typed
+  definitions in `scripts/defs/`: `GameData.unit(id)` gives a `UnitDef`, `hero(id)` a `HeroDef`,
+  `item(id)` an `ItemDef` (`unit_ids()`, `hero_ids()`, `enemy_heroes()`, `boss()`, `relic_ids()`). A key
+  a def doesn't have is an error (`ContentDef.fill`). Abilities and skills are still plain tables.
+- Effects (`scripts/battle/effect.gd`, `effects.gd`): a hero's or relic's `mods` hold plain numbers
+  (summed, read by the rules) and keys that switch on a rule `Effect` (`Effects.make`), the value being
+  its parameter: `wall_thorns` and `free_reinforce` so far. `BattleSide` calls the hooks an effect
+  lists (`on_turn_start`, `reinforce_cost`, `on_reinforce`, `on_formation`, `on_wall`, `on_strike`,
+  `on_struck`, `on_lost`, `on_dismiss`; add more as content needs them). Effects are shared by clones and
+  keep their battle state in `side.state` (cloned and saved). `BattleAI.forecast` still models
+  `wall_thorns` from the mod: a new effect that changes strikes may need a line there.
 - `scripts/battle/battle_side.gd`: `BattleSide`, the pure battle rules. No nodes; cloneable for the AI.
   A champion is one Dictionary in two columns ("width" 2, "col" = its left column) at the same rows in
   both: use `pieces()` to visit each piece once, `rows()`/`heights()` for positions (not a sum of
@@ -244,6 +255,6 @@ is installed).
      the campaign exists (user, 2026-12-06). Done;
    - a settings page (volumes, animation speed and the player's name are in; palettes and the
      colour-blind marks are not);
-   - effect hooks;
+   - effect hooks. Done (the sims play out the same as before);
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
-     `.tres` files (user, 2026-12-06).
+     `.tres` files (user, 2026-12-06). Done.

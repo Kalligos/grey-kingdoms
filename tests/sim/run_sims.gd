@@ -139,7 +139,7 @@ func _init() -> void:
 				"discount": BattleAI.discount = float(p[1])
 				"lethal": BattleAI.lethal = float(p[1])
 				"from": first = int(p[1])
-				"hero": only_hero = GameData.HEROES.keys().find(p[1])
+				"hero": only_hero = GameData.hero_ids().find(p[1])
 	print("%d battles per rule, %d HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f" % [
 		n, hp, BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount, BattleAI.lethal])
 	for cfg in CONFIGS:
@@ -167,29 +167,29 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	seed(seed_value)
 	var opts: Dictionary = cfg[5] if cfg.size() > 5 else {}
 	var ais: Array = opts.get("ai", ["plan", "plan"])
-	var hkey: String = GameData.HEROES.keys()[seed_value % 3]
-	var h: Dictionary = GameData.HEROES[hkey]
-	var hslots: Array = (opts.get("hero_slots", {}) as Dictionary).get(hkey, h["slots"])
-	var hability: String = (opts.get("hero_ability", {}) as Dictionary).get(hkey, h["ability"])
-	var hbig: Dictionary = h["big"].duplicate()
+	var hkey: String = GameData.hero_ids()[seed_value % 3]
+	var h := GameData.hero(hkey)
+	var hslots: Array = (opts.get("hero_slots", {}) as Dictionary).get(hkey, h.slots)
+	var hability: String = (opts.get("hero_ability", {}) as Dictionary).get(hkey, h.ability)
+	var hbig: Dictionary = h.big.duplicate()
 	for uid in hbig:
 		if GameData.is_champion(uid):
 			hbig[uid] = opts.get("champions", hbig[uid])
 		if GameData.is_elite(uid):
 			hbig[uid] = opts.get("elites", hbig[uid])
 	var army: Array = GameData.army_list(hslots, hbig)
-	var e: Dictionary = GameData.ENEMY_HEROES[(seed_value / 3) % 3]
-	var earmy: Array = GameData.army_list(e["pool"], {})
+	var e: HeroDef = GameData.enemy_heroes()[(seed_value / 3) % 3]
+	var earmy: Array = GameData.army_list(e.slots, {})
 	for i in opts.get("champions", 1):
-		earmy.append(e["champion"])
+		earmy.append(e.champion)
 	for i in opts.get("elites", 2):
-		earmy.append(e["elite"])
-	var hmods: Dictionary = (opts.get("hero_mods", {}) as Dictionary).get(hkey, h["mods"]).duplicate()
+		earmy.append(e.elite)
+	var hmods: Dictionary = (opts.get("hero_mods", {}) as Dictionary).get(hkey, h.mods).duplicate()
 	hmods.merge(cfg[3])
-	var emods: Dictionary = e["mods"].duplicate()
+	var emods: Dictionary = e.mods.duplicate()
 	emods.merge(cfg[3])
 	var sides := [Side.new("P", hmods, army, hp, hp, rng, hability),
-		Side.new("E", emods, earmy, hp, hp, rng, e["ability"])]
+		Side.new("E", emods, earmy, hp, hp, rng, e.ability)]
 	sides[0].slots = (opts.get("hero_slot_counts", {}) as Dictionary).get(hkey, GameData.slot_counts(hslots))
 	for s in sides:
 		s.rule = cfg[2]
@@ -223,7 +223,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 			cascades += _strike(me, foe, rd, st)
 		_scan(sides, seen, st, made)
 		if foe.hp <= 0 or me.hp <= 0: # a striker can fall to walls that hit back
-			_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h["name"])
+			_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h.name)
 			return
 		var actions: int = me.actions_per_turn() + cascades
 		var guard := 0
@@ -255,13 +255,13 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					ended = true
 			_scan(sides, seen, st, made)
 			if foe.hp <= 0 or me.hp <= 0:
-				_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h["name"])
+				_finish(st, turn if foe.hp <= 0 else 1 - turn, t, sides, h.name)
 				return
 		if made[turn] == 0:
 			st["dead"] += 1
 		turn = 1 - turn
 	st["capped"] += 1
-	_tally(st, -1, sides, h["name"])
+	_tally(st, -1, sides, h.name)
 	st["battles"] += 1
 	st["turns"] += CAP
 	var desc: Array = []
@@ -293,7 +293,7 @@ func _board_text(s: BattleSide) -> String:
 				cells.append("..")
 				continue
 			match p["kind"]:
-				"unit": cells.append("%s%d" % [GameData.UNITS[p["unit"]]["glyph"], p["color"]])
+				"unit": cells.append("%s%d" % [GameData.unit(p["unit"]).glyph, p["color"]])
 				"elite": cells.append("E%d" % p["color"])
 				"champion": cells.append("C%d" % p["color"])
 				"wall": cells.append("W%d" % p["hp"])
@@ -372,11 +372,11 @@ func _scan(sides: Array, seen: Array, st: Dictionary, made: Array) -> void:
 ## Troop levels for every troop id from the army options.
 func _levels(opts: Dictionary) -> Dictionary:
 	var lv := {}
-	for id in GameData.UNITS:
+	for id in GameData.unit_ids():
 		lv[id] = opts.get("core_level", 1)
-	for id in GameData.ELITES:
+	for id in GameData.unit_ids("elite"):
 		lv[id] = opts.get("elite_level", 1)
-	for id in GameData.CHAMPIONS:
+	for id in GameData.unit_ids("champion"):
 		lv[id] = opts.get("champ_level", 1)
 	return lv
 

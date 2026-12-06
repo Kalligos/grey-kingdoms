@@ -9,7 +9,7 @@ extends BattleSide
 ##   D: the game's own rule (BattleSide._make_formation): the formation fights as one troop type.
 ## Extras that can be tried on top:
 ##   power_scale:  multiplies every formation's attack before hero bonuses.
-##   champ_hp:     if 0 or more, every champion's toughness while it waits (GameData.CHAMPIONS hp).
+##   champ_hp:     if 0 or more, every champion's toughness while it waits (GameData.CHAMPION_DATA hp).
 ##   champ_family: a champion only charges with 4 units of its own family (the game takes any 4 of its
 ##                 colour, and 4 of its family make it empowered).
 ##   elite_scale / champ_scale: multiply elites' / champions' ATK.
@@ -65,10 +65,10 @@ func _make_formation(members: Array) -> Dictionary:
 	var charge := 0
 	var meter_bonus := 0
 	for u in ids:
-		var d: Dictionary = GameData.UNITS[u]
-		atk += d["atk"]
-		charge = maxi(charge, d["charge"])
-		meter_bonus += d["meter"]
+		var d := GameData.unit(u)
+		atk += d.atk
+		charge = maxi(charge, d.charge)
+		meter_bonus += d.meter
 	var pure: bool = ids.count(ids[0]) == 3
 	if rule == "C" and pure:
 		atk *= 1.0 + pure_bonus
@@ -112,7 +112,7 @@ func _joins_champion(champ: Dictionary, q: Variant) -> bool:
 	if not super._joins_champion(champ, q):
 		return false
 	return not champ_family \
-		or GameData.UNITS[q["unit"]]["family"] == GameData.CHAMPIONS[champ["unit"]]["family"]
+		or GameData.unit(q["unit"]).family == GameData.unit(champ["unit"]).family
 
 
 func new_unit(unit_id: String, color: int) -> Dictionary:

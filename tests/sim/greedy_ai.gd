@@ -78,14 +78,14 @@ static func _potential(s: BattleSide) -> float:
 					v += 0.5
 			elif a["kind"] == "elite" and BattleSide._is_unit(col[i], a["color"]):
 				v += 1.5
-				if _family(col[i]) == GameData.ELITES[a["unit"]]["family"]:
+				if _family(col[i]) == GameData.unit(a["unit"]).family:
 					v += 0.5
 			elif a["kind"] == "champion":
 				if not s._joins_champion(a, col[i]):
 					v -= 0.75 # blocks it: only units of its colour right behind it make it charge
 					continue
 				v += 1.5 # per half; the second unit behind it is counted below
-				if _family(col[i]) == GameData.CHAMPIONS[a["unit"]]["family"]:
+				if _family(col[i]) == GameData.unit(a["unit"]).family:
 					v += 0.25
 				if i + 1 < col.size() and s._joins_champion(a, col[i + 1]):
 					v += 1.5
@@ -99,7 +99,7 @@ static func _potential(s: BattleSide) -> float:
 
 
 static func _family(p: Dictionary) -> String:
-	return GameData.UNITS[p["unit"]]["family"]
+	return GameData.unit(p["unit"]).family
 
 
 ## A new formation that will strike before an enemy elite or champion charging in its path, with enough

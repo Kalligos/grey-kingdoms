@@ -308,8 +308,8 @@ func _draw_panel() -> void:
 	var h := RunState.hero
 	PixelArt.menu_mark(self, Vector2.ZERO, x + 4, y)
 	var tx := x + 4 + PixelArt.MENU_MARK_W
-	_text(str(h.get("name", "")).left(17), tx, y + 4, INK, PixelArt.RUBRIC)
-	_text(str(h.get("title", "")).left(17), tx, y + 11, PixelArt.RUBRIC)
+	_text(h.name.left(17), tx, y + 4, INK, PixelArt.RUBRIC)
+	_text(h.title.left(17), tx, y + 11, PixelArt.RUBRIC)
 	var bw := 70
 	var bx := x + w - 6 - bw
 	var fill := roundi(bw * clampf(float(RunState.hp) / maxf(1.0, RunState.max_hp), 0.0, 1.0))
@@ -327,7 +327,7 @@ func _draw_army() -> void:
 	for k in ids.size():
 		var uid: String = ids[k]
 		PixelArt.portrait(self, Vector2.ZERO, uid, k % 3, x0 + k * pitch, ARMY_Y, RunState.army[uid])
-	var names: Array = RunState.relics.map(func(r): return GameData.RELICS[r]["name"])
+	var names: Array = RunState.relics.map(func(r): return GameData.item(r).name)
 	var line := "RELICS: " + (", ".join(names) if names.size() > 0 else "NONE")
 	if line.length() > 44:
 		line = line.left(41) + "..."

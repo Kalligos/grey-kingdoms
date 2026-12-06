@@ -47,8 +47,25 @@ func _init() -> void:
 		and al.count("rider") == GameData.SLOT_SIZE and al.count("knight") == 2,
 		"3 core slots of the same size, then the elites and the champion")
 	check(GameData.slot_counts(["archer", "archer", "mystic"]) == {"archer": 2, "mystic": 1}, "slot counts")
-	for hid in GameData.HEROES:
-		check(GameData.HEROES[hid]["slots"].size() == GameData.SLOTS, "%s fills 3 core slots" % hid)
+	for hid in GameData.hero_ids():
+		check(GameData.hero(hid).slots.size() == GameData.SLOTS, "%s fills 3 core slots" % hid)
+
+	# Typed content definitions, built from GameData's tables
+	check(GameData.unit_ids().size() == 7 and GameData.unit_ids("elite").size() == 3
+		and GameData.unit_ids("champion").size() == 3, "7 core troops, 3 elites, 3 champions")
+	check(GameData.unit("shield").wall == 0.5 and GameData.unit("spear").wall == 0.0
+		and GameData.unit("knight").tier == "elite" and GameData.unit("ettin").skill == "two_heads",
+		"units keep their stats and tier")
+	check(GameData.hero("ilsa").full_name() == "Marshal Ilsa the Unbending" and GameData.hero("oro").mods["free_reinforce"] == 2,
+		"heroes keep their names and passives")
+	check(GameData.enemy_heroes().size() == 3 and GameData.boss().slots.size() == 4
+		and GameData.enemy_heroes()[1].elite == "warden", "enemy heroes and the boss")
+	check(GameData.relic_ids().size() == 7 and GameData.item("whetstone").mods == {"power_plus": 1},
+		"relics are items with their mods")
+	for id in GameData.unit_ids() + GameData.unit_ids("elite") + GameData.unit_ids("champion"):
+		var ud := GameData.unit(id)
+		check(ud.name != "" and ud.atk > 0 and ud.charge > 0 and GameData.SKILLS.has(ud.skill),
+			"%s is complete" % id)
 	var f2 := form(["brute", "brute", "brute"], {}, {"brute": 2})
 	check(f2["rank"] == "empowered" and f2["power"] == 6, "Brutes in 2 slots: +25% (6.25 rounds to 6)")
 	var f3 := form(["brute", "brute", "brute"], {}, {"brute": 3})
@@ -66,9 +83,9 @@ func _init() -> void:
 	var ef: Dictionary = s.columns[0][0]
 	check(r["formations"] == 1 and ef["kind"] == "formation" and ef.get("elite", false) and ef["height"] == 2,
 		"elite + 2 units of its colour = a charging elite, still 2 rows tall")
-	check(ef["troop"] == "knight" and ef["rank"] == "standard" and ef["full"] == GameData.ELITES["knight"]["atk"]
-		and ef["power"] == roundi(GameData.ELITES["knight"]["atk"] * GameData.BIG_START)
-		and ef["turns"] == GameData.ELITES["knight"]["charge"], "it fights as the elite")
+	check(ef["troop"] == "knight" and ef["rank"] == "standard" and ef["full"] == GameData.unit("knight").atk
+		and ef["power"] == roundi(GameData.unit("knight").atk * GameData.BIG_START)
+		and ef["turns"] == GameData.unit("knight").charge, "it fights as the elite")
 	check(ef["members"] == ["knight", "spear", "brute"], "the units that joined it are its members")
 	var ke := form(["knight", "rider", "archer"])
 	check(ke["rank"] == "standard" and ke["full"] == 12 and ke["power"] == 6,
@@ -127,11 +144,11 @@ func _init() -> void:
 	check(r["formations"] == 1 and cf.get("champion", false) and is_same(cf, s.columns[1][0])
 		and cf["width"] == 2 and cf["height"] == 2,
 		"2 units of its colour behind each half: it charges, one 2x2 piece in both columns")
-	check(cf["full"] == GameData.CHAMPIONS["castellan"]["atk"] and cf["rank"] == "standard"
+	check(cf["full"] == GameData.unit("castellan").atk and cf["rank"] == "standard"
 		and cf["members"].size() == 5, "it fights as the champion")
 	check(s.heights().slice(0, 3) == [3, 3, 0], "the 4 units joined the banner")
 	s.tick_formations(1)
-	check(cf["turns"] == GameData.CHAMPIONS["castellan"]["charge"] - 1, "it ticks once, not once per column")
+	check(cf["turns"] == GameData.unit("castellan").charge - 1, "it ticks once, not once per column")
 	var cfam := champ("castellan", ["spear", "shield", "shield", "spear"])
 	check(cfam["rank"] == "standard" and cfam["full"] == 50 and cfam["power"] == 25,
 		"4 of its own family: never empowered (50), starting at half")
@@ -165,7 +182,7 @@ func _init() -> void:
 	cd = BattleSide.new("D", {}, [], 20, 20, rng)
 	ca.columns[1] = [ca.new_unit("spear", 2), ca.new_unit("spear", 2), ca.new_unit("spear", 2)]
 	ca.resolve()
-	ca.columns[1][0]["power"] = GameData.CHAMPIONS["destrier"]["hp"]
+	ca.columns[1][0]["power"] = GameData.unit("destrier").hp
 	cd.columns[0] = [cd.new_unit("spear", 1)]
 	cd._drop(cd.new_unit("destrier", 0), 0)
 	cd.columns[1].append(cd.new_unit("spear", 2))
@@ -391,7 +408,7 @@ func _init() -> void:
 	def = BattleSide.new("D", {}, [], 20, 20, rng)
 	atk.columns[0] = [atk.new_unit("spear", 2), atk.new_unit("spear", 2), atk.new_unit("spear", 2)]
 	atk.resolve()
-	atk.columns[0][0]["power"] = GameData.UNITS["spear"]["hp"] # just enough to break the front unit
+	atk.columns[0][0]["power"] = GameData.unit("spear").hp # just enough to break the front unit
 	def.columns[0] = [def.new_unit("spear", 1), def.new_unit("spear", 0)]
 	def.columns[1] = [def.new_unit("spear", 0)]
 	def.columns[2] = [def.new_unit("spear", 0)]
@@ -509,6 +526,33 @@ func _init() -> void:
 	sr = ka.strike(0, bn["id"], kd)
 	check(sr["thorns"] == 1 and ka.hp == 29 and sr["hero_dmg"] == 1,
 		"wall_thorns 50%: the wall took 2, so the striking hero takes 1")
+
+	# Effect hooks: a mod key switches on an effect, and each hook fires where it should
+	Effects.register("hook_log", HookLog)
+	check(Effects.make("power_plus") == null and Effects.make("wall_thorns") != null,
+		"plain number mods make no effect; rule mods do")
+	var ha := BattleSide.new("HA", {"hook_log": 1, "power_plus": 1}, [], 30, 30, rng)
+	var hd := BattleSide.new("HD", {"hook_log": 1}, ["spear", "spear"], 30, 30, rng)
+	check(ha.effects.size() == 1 and ha.effects[0].key == "hook_log" and int(ha.mod("power_plus")) == 1,
+		"a side gets an effect for its rule mod and keeps its numbers")
+	ha.start_turn()
+	var hf := form_on(ha, ["spear", "spear", "archer"]) # power 3 + 1
+	for c in 3:
+		hd.columns[c] = [hd.new_unit("archer", 1)]
+	hd.resolve() # three walls of 2
+	ha.strike(0, hf["id"], hd) # breaks the wall in column 0, 2 power reaches the hero
+	hd.delete(1, 0)
+	hd.call_reinforcements()
+	check(ha.state["log"] == ["on_turn_start", "on_formation", "on_strike"],
+		"the striker's hooks: turn start, formation, strike (%s)" % [ha.state["log"]])
+	check(hd.state["log"] == ["on_wall", "on_wall", "on_wall", "on_lost", "on_struck", "on_dismiss",
+		"reinforce_cost", "on_reinforce"], "the struck side's hooks: walls, lost, struck, dismiss, reinforce (%s)"
+		% [hd.state["log"]])
+	var hc := hd.clone()
+	hc.state["log"].append("x")
+	var hr := BattleSide.from_dict(hd.to_dict(), rng)
+	check(hc.effects.size() == 1 and hd.state["log"].size() == 8 and hr.effects.size() == 1
+		and hr.state["log"] == hd.state["log"], "clones and saves keep the effects and their own copy of the state")
 
 	# Fusion: a new core banner right behind a charging core banner of its colour fuses into it
 	s = BattleSide.new("F", {}, [], 30, 30, rng)
@@ -712,14 +756,14 @@ func sim(seed_value: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	seed(seed_value)
-	var h: Dictionary = GameData.HEROES.values()[seed_value % 3]
-	var army: Array = GameData.army_list(h["slots"], h["big"])
-	var e: Dictionary = GameData.ENEMY_HEROES[seed_value % 3]
-	var earmy: Array = GameData.army_list(e["pool"], {})
-	earmy.append_array([e["elite"], e["elite"], e["champion"]])
-	var sides := [BattleSide.new("P", h["mods"], army, 30, 30, rng, h["ability"]),
-		BattleSide.new("E", e["mods"], earmy, 30, 30, rng, e["ability"])]
-	sides[0].slots = GameData.slot_counts(h["slots"])
+	var h := GameData.hero(GameData.hero_ids()[seed_value % 3])
+	var army: Array = GameData.army_list(h.slots, h.big)
+	var e: HeroDef = GameData.enemy_heroes()[seed_value % 3]
+	var earmy: Array = GameData.army_list(e.slots, {})
+	earmy.append_array([e.elite, e.elite, e.champion])
+	var sides := [BattleSide.new("P", h.mods, army, 30, 30, rng, h.ability),
+		BattleSide.new("E", e.mods, earmy, 30, 30, rng, e.ability)]
+	sides[0].slots = GameData.slot_counts(h.slots)
 	for s in sides:
 		s.reinforce()
 	var turn := 0
@@ -806,6 +850,30 @@ func board_ok(s: BattleSide) -> bool:
 
 
 ## form() on a given side (its levels and mods): what stands in front of column 0 afterwards.
+## A test effect that logs every hook it gets in side.state["log"].
+class HookLog extends Effect:
+	func hooks() -> Array:
+		return ["on_turn_start", "reinforce_cost", "on_reinforce", "on_formation", "on_wall", "on_strike",
+			"on_struck", "on_lost", "on_dismiss"]
+
+	func _log(side, h: String) -> void:
+		if not side.state.has("log"):
+			side.state["log"] = []
+		side.state["log"].append(h)
+
+	func on_turn_start(side) -> void: _log(side, "on_turn_start")
+	func reinforce_cost(side, cost: int) -> int:
+		_log(side, "reinforce_cost")
+		return cost
+	func on_reinforce(side, _cost: int) -> void: _log(side, "on_reinforce")
+	func on_formation(side, _f: Dictionary) -> void: _log(side, "on_formation")
+	func on_wall(side, _w: Dictionary) -> void: _log(side, "on_wall")
+	func on_strike(side, _foe, _r: Dictionary) -> void: _log(side, "on_strike")
+	func on_struck(side, _attacker, _r: Dictionary) -> void: _log(side, "on_struck")
+	func on_lost(side, _p: Dictionary) -> void: _log(side, "on_lost")
+	func on_dismiss(side, _p: Dictionary) -> void: _log(side, "on_dismiss")
+
+
 func form_on(s: BattleSide, units: Array) -> Dictionary:
 	s.columns[0] = []
 	for u in units:

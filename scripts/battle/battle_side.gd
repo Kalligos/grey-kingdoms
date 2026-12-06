@@ -5,8 +5,8 @@ extends RefCounted
 ## Each column is a stack of pieces ordered front (index 0, toward the enemy) to back.
 ## A piece is a Dictionary with a "kind":
 ##   "unit"      idle 1-cell unit
-##   "elite"     idle elite, 2 cells tall (GameData.ELITES)
-##   "champion"  idle champion, 2 columns wide and 2 rows tall (GameData.CHAMPIONS)
+##   "elite"     idle elite, 2 cells tall (GameData.ELITE_DATA)
+##   "champion"  idle champion, 2 columns wide and 2 rows tall (GameData.CHAMPION_DATA)
 ##   "formation" charging an attack: 3 same-colour units stacked vertically (3 cells tall, fights as one
 ##               troop type: "troop", "rank", see _make_formation), an elite with the 2 units of its
 ##               colour that stood behind it ("elite": true, 2 cells tall, see _make_elite), or a
@@ -26,7 +26,9 @@ const METER_MAX := 12
 var columns: Array = []
 var reserve: Array = [] ## unit ids not on the board
 var name := ""
-var mods: Dictionary = {}
+var mods: Dictionary = {} ## numbers summed from the hero and relics, and the keys that switch on effects
+var effects: Array = [] ## the rule effects its mods switch on (Effect, Effects), shared by its clones
+var state: Dictionary = {} ## what those effects remember during the battle (cloned and saved)
 var hp := 0
 var max_hp := 0
 var meter := 0
@@ -37,8 +39,10 @@ var slots: Dictionary = {} ## troop id -> core slots it fills (1 if missing): Ga
 var rng: RandomNumberGenerator
 var fusions := 0 ## fusions this side made (for the sims)
 var side_turns := 0 ## turns this side has started (start_turn)
-var free_at := 0 ## the turn from which reinforcing is free again ("free_reinforce" above 1)
 var _next_id := 0
+var _hooks: Dictionary = {} ## hook name -> the effects that use it
+
+const NONE := [] ## no effects use a hook
 
 
 func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int,
@@ -53,6 +57,17 @@ func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int
 	for c in COLS:
 		columns.append([])
 	meter = mini(int(mods.get("start_meter", 0)), METER_MAX)
+	effects = Effects.from_mods(mods)
+	for e in effects:
+		for h in e.hooks():
+			if not _hooks.has(h):
+				_hooks[h] = []
+			_hooks[h].append(e)
+
+
+## The effects that use a hook (see Effect), in the order of the mods.
+func hooked(hook: String) -> Array:
+	return _hooks.get(hook, NONE)
 
 
 func clone() -> BattleSide:
@@ -67,7 +82,7 @@ func clone() -> BattleSide:
 	s.levels = levels
 	s.slots = slots
 	s.side_turns = side_turns
-	s.free_at = free_at
+	s.state = state.duplicate(true)
 	s._next_id = _next_id
 	return s
 
@@ -78,7 +93,7 @@ func to_dict() -> Dictionary:
 	return {"name": name, "mods": mods.duplicate(true), "hp": hp, "max_hp": max_hp, "meter": meter,
 		"ability": ability, "level": level, "levels": levels.duplicate(), "slots": slots.duplicate(),
 		"reserve": reserve.duplicate(), "columns": columns.duplicate(true), "fusions": fusions,
-		"side_turns": side_turns, "free_at": free_at, "next_id": _next_id}
+		"side_turns": side_turns, "state": state.duplicate(true), "next_id": _next_id}
 
 
 static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
@@ -91,7 +106,9 @@ static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
 	s.slots = d["slots"]
 	s.fusions = d["fusions"]
 	s.side_turns = d["side_turns"]
-	s.free_at = d["free_at"]
+	s.state = d.get("state", {}).duplicate(true)
+	if int(d.get("free_at", 0)) > 0: # saved before effects (2026-12-06)
+		s.state["free_at"] = d["free_at"]
 	s._next_id = d["next_id"]
 	return s
 
@@ -114,19 +131,20 @@ func actions_per_turn() -> int:
 	return 3 + int(mod("actions"))
 
 
-## Calling reinforcements costs an action, or none with "free_reinforce": N (1: always free; more: free
-## once every N of this side's turns, see call_reinforcements).
+## Calling reinforcements costs an action, unless an effect says otherwise (free_reinforce).
 func reinforce_cost() -> int:
-	return 0 if int(mod("free_reinforce")) > 0 and side_turns >= free_at else 1
+	var cost := 1
+	for e in hooked("reinforce_cost"):
+		cost = e.reinforce_cost(self, cost)
+	return cost
 
 
-## Reinforce as an action: returns the actions it cost, and starts the cooldown of a free reinforce.
+## Reinforce as an action: returns the actions it cost.
 func call_reinforcements() -> int:
 	var cost := reinforce_cost()
 	reinforce()
-	var every := int(mod("free_reinforce"))
-	if cost == 0 and every > 1:
-		free_at = side_turns + every
+	for e in hooked("on_reinforce"):
+		e.on_reinforce(self, cost)
 	return cost
 
 
@@ -134,6 +152,8 @@ func call_reinforcements() -> int:
 ## ones ready to strike).
 func start_turn() -> Array:
 	side_turns += 1
+	for e in hooked("on_turn_start"):
+		e.on_turn_start(self)
 	return tick_formations(1)
 
 
@@ -144,7 +164,7 @@ func stat(unit_id: String, key: String) -> float:
 
 # ---------------------------------------------------------------- queries
 
-## A new idle unit, elite or champion (GameData.ELITES / CHAMPIONS). A champion's "col" is set when it
+## A new idle unit, elite or champion (GameData.unit). A champion's "col" is set when it
 ## is placed. "max_hp" is its toughness when unhurt.
 func new_unit(unit_id: String, color: int) -> Dictionary:
 	_next_id += 1
@@ -415,6 +435,8 @@ func delete(c: int, i: int) -> Dictionary:
 	var p: Dictionary = columns[c][i]
 	_take(c, p)
 	return_members(p)
+	for e in hooked("on_dismiss"):
+		e.on_dismiss(self, p)
 	return _all_cascades(resolve())
 
 
@@ -576,26 +598,16 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
-	# The enemy hero's "wall_thorns" (Ilsa's passive): its walls strike back at this hero for that share
-	# of the damage they took, unless this strike felled that hero.
-	var thorns := 0
-	var tshare := float(enemy.mod("wall_thorns", 0.0))
-	if tshare > 0.0 and enemy.hp > 0:
-		var soaked := 0
-		for h in main["hits"]:
-			if h["wall"]:
-				soaked += int(h["dmg"])
-		for sd in sides:
-			for h in sd["hits"]:
-				if h["wall"]:
-					soaked += int(h["dmg"])
-		thorns = int(soaked * tshare)
-		hp = maxi(0, hp - thorns)
 	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
-	return {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
-		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg, "thorns": thorns,
+	var r := {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
+		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg, "thorns": 0,
 		"color": f["color"], "skill": skill, "events": own_r["events"], "bonus": own_r["bonus"]}
+	for e in enemy.hooked("on_struck"): # wall_thorns: "thorns", the damage the struck walls hit back with
+		e.on_struck(enemy, self, r)
+	for e in hooked("on_strike"):
+		e.on_strike(self, enemy, r)
+	return r
 
 
 ## One charge down these columns of the enemy's board: each piece it meets, nearest first, takes damage
@@ -683,6 +695,8 @@ func knock_out(c: int, p: Dictionary) -> void:
 		var start: int = 0 if i == 0 else rw[k][i - 1] + col[i - 1]["height"]
 		col[i] = {"id": 0, "kind": "hole", "height": rw[k][i] + p["height"] - start, "members": []}
 	return_members(p)
+	for e in hooked("on_lost"):
+		e.on_lost(self, p)
 
 
 ## Start of this side's turn, after its timers tick: the holes the enemy left close and every match that
@@ -1110,16 +1124,19 @@ func _apply_matches() -> Dictionary:
 		var from := _merge_into(f["col"], grp, f)
 		form_cols.append(f["col"])
 		events.append({"type": "formation", "col": f["col"], "id": f["id"], "from": from, "champion": true})
+		_formed(f)
 	for vg in found["vgroups"]:
 		var f := _make_formation(vg[1])
 		var from := _merge_into(vg[0], vg[1], f)
 		form_cols.append(vg[0])
 		events.append({"type": "formation", "col": vg[0], "id": f["id"], "from": from})
+		_formed(f)
 	for eg in found["egroups"]:
 		var f := _make_elite(eg[1])
 		var from := _merge_into(eg[0], eg[1], f)
 		form_cols.append(eg[0])
 		events.append({"type": "formation", "col": eg[0], "id": f["id"], "from": from, "elite": true})
+		_formed(f)
 
 	var wall_cols: Array = []
 	for hg in found["hgroups"]:
@@ -1129,6 +1146,8 @@ func _apply_matches() -> Dictionary:
 			col[_index_of(col, entry[1]["id"])] = w
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
+			for e in hooked("on_wall"):
+				e.on_wall(self, w)
 
 	# Fortify: a champion that starts charging strengthens every wall of its side (those just made too).
 	for f in champs:
@@ -1146,6 +1165,12 @@ func _apply_matches() -> Dictionary:
 			fresh.append(e["id"])
 	return {"formations": forms, "walls": wall_cols.size(), "groups": forms + found["hgroups"].size(),
 		"form_cols": form_cols, "wall_cols": wall_cols, "events": events, "fresh": fresh}
+
+
+## Tells the effects that a banner of this side started charging.
+func _formed(f: Dictionary) -> void:
+	for e in hooked("on_formation"):
+		e.on_formation(self, f)
 
 
 ## Replace a match's members with the new piece f where the front member stood (in every column f
@@ -1188,16 +1213,16 @@ func _make_formation(members: Array) -> Dictionary:
 			lv += float(levels.get(u, 1)) / ids.size()
 		var matk := float(mil["atk"]) + floorf(float(GameData.GROWTH["unit"]["atk"]) * (roundi(lv) - 1))
 		return _formation(color, matk, int(mil["charge"]), int(mil["meter"]), ids, "militia", "neutral")
-	var d: Dictionary = GameData.UNITS[troop]
+	var d := GameData.unit(troop)
 	var atk := stat(troop, "atk")
-	var meter_bonus := int(d["meter"])
+	var meter_bonus := d.meter
 	var rank := "standard"
 	var share: float = GameData.EMPOWERED_BY_SLOTS[clampi(int(slots.get(troop, 1)), 1, GameData.SLOTS) - 1]
 	if n == 3 and share > 0.0:
 		rank = "empowered"
 		atk *= 1.0 + (GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))) * share
 		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS * share)))
-	return _formation(color, atk, int(d["charge"]), meter_bonus, ids, troop, rank)
+	return _formation(color, atk, d.charge, meter_bonus, ids, troop, rank)
 
 
 ## A charging elite: the elite with the two units that stood behind it (members[0] is the elite). It
@@ -1205,10 +1230,10 @@ func _make_formation(members: Array) -> Dictionary:
 ## with families, an army of one family made them empowered almost every time).
 func _make_elite(members: Array) -> Dictionary:
 	var e: Dictionary = members[0]
-	var d: Dictionary = GameData.ELITES[e["unit"]]
+	var d := GameData.unit(e["unit"])
 	var ids: Array = [e["unit"], members[1]["unit"], members[2]["unit"]]
 	var atk := stat(e["unit"], "atk")
-	var f := _formation(e["color"], atk, int(d["charge"]), int(d["meter"]), ids, e["unit"], "standard")
+	var f := _formation(e["color"], atk, d.charge, d.meter, ids, e["unit"], "standard")
 	f["height"] = 2
 	f["elite"] = true
 	return _start_ramp(f)
@@ -1218,12 +1243,12 @@ func _make_elite(members: Array) -> Dictionary:
 ## It fights as the champion, 2 columns wide and 2 rows tall (never empowered, see _make_elite).
 func _make_champion(members: Array) -> Dictionary:
 	var ch: Dictionary = members[0]
-	var d: Dictionary = GameData.CHAMPIONS[ch["unit"]]
+	var d := GameData.unit(ch["unit"])
 	var ids: Array = [ch["unit"]]
 	for m in members.slice(1):
 		ids.append(m["unit"])
 	var atk := stat(ch["unit"], "atk")
-	var f := _formation(ch["color"], atk, int(d["charge"]), int(d["meter"]), ids, ch["unit"], "standard")
+	var f := _formation(ch["color"], atk, d.charge, d.meter, ids, ch["unit"], "standard")
 	f["height"] = 2
 	f["width"] = 2
 	f["col"] = ch["col"]
@@ -1252,9 +1277,9 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 
 
 ## A wall's strength grows with the hero's level (GameData.wall_hp), plus the hero's bonus; a unit with
-## Shield wall (UNITS.wall) and the hero's "wall_share" make it a share stronger (added, rounded down).
+## Shield wall (UnitDef.wall) and the hero's "wall_share" make it a share stronger (added, rounded down).
 func _make_wall(u: Dictionary) -> Dictionary:
-	var share := float(GameData.UNITS[u["unit"]]["wall"]) + float(mod("wall_share", 0.0))
+	var share := GameData.unit(u["unit"]).wall + float(mod("wall_share", 0.0))
 	var hp_ := int((GameData.wall_hp(level) + int(mod("wall_hp"))) * (1.0 + share))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,

@@ -1,7 +1,9 @@
 class_name GameData
 extends RefCounted
-## All static content lives here for now: units, heroes, abilities, relics, enemies.
-## Later this is a good candidate to move into .tres Resources so you can edit it in the inspector.
+## All static content: units, heroes, abilities, relics, enemies. The content is written as literal
+## tables (the *_DATA consts) and read through typed definitions (the user, 2026-12-06: classes in code,
+## not .tres files): unit() gives a UnitDef, hero() a HeroDef, item() an ItemDef. Read the tables only
+## through those.
 
 const COLORS := [Color(0.85, 0.33, 0.31), Color(0.29, 0.56, 0.85), Color(0.36, 0.72, 0.36)]
 const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
@@ -18,7 +20,7 @@ const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 ## one "special" type (the user, 2026-12-05).
 ## Charge times: mostly 2 or 3 turns, a few 4; Archers strike after 1.
 ## Numbers start small (2026-12-04, the user's call) so that upgrades can grow them later.
-const UNITS := {
+const UNIT_DATA := {
 	"spear": {"name": "Spearman", "glyph": "S", "atk": 3, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
 		"family": "foot", "role": "special", "skill": "pikes", "desc": "Reliable line infantry."},
 	"archer": {"name": "Archer", "glyph": "A", "atk": 2, "hp": 1, "charge": 1, "wall": 0, "meter": 0,
@@ -47,13 +49,13 @@ const FAMILIES := {
 ## Elites are 1 column wide and 2 rows tall. An idle elite charges when two units of its colour stand
 ## right behind it: they join it, and the charging elite stays 2 rows tall. Any two units work. Elites
 ## and champions are never empowered.
-## atk, charge, meter and hp mean the same as in UNITS. Never become walls.
+## atk, charge, meter and hp mean the same as in UNIT_DATA. Never become walls.
 ## Elites and champions start charging at BIG_START of their power and grow to all of it by the time
 ## they strike (the user's rule, 2026-12-04: bonk them early). Charge times follow Clash of Heroes:
 ## elites mostly 4, a few 2-3; champions 4-6.
 ## Draft numbers (2026-12-04), scaled from Clash of Heroes at about 0.8x: an elite hits about 3x a
 ## core formation of the level it joins at (cores at level 2-3), a champion about 9x (cores at 3-4).
-const ELITES := {
+const ELITE_DATA := {
 	"warden": {"name": "Warden", "atk": 13, "hp": 4, "charge": 4, "meter": 0, "family": "foot",
 		"skill": "brace",
 		"desc": "Armoured halberdier. Hard to break while it waits."},
@@ -71,7 +73,7 @@ const ELITES := {
 ## both its columns with one pool of power, meeting the nearest enemy piece in either column first.
 ## Any four units work (never empowered). Never become walls.
 ## The rule sims also try "only 4 of its family" (CHFAM in run_sims.gd).
-const CHAMPIONS := {
+const CHAMPION_DATA := {
 	"castellan": {"name": "Castellan", "atk": 50, "hp": 12, "charge": 5, "meter": 0, "family": "foot",
 		"skill": "fortify",
 		"desc": "A commander in full plate behind a tower shield: a keep on two legs."},
@@ -127,48 +129,115 @@ const GROWTH := {
 }
 
 
-## A unit's, an elite's or a champion's stats.
-static func unit(id: String) -> Dictionary:
-	if UNITS.has(id):
-		return UNITS[id]
-	return ELITES[id] if ELITES.has(id) else CHAMPIONS[id]
+# ---------------------------------------------------------------- typed definitions
+
+static var _units := {} ## id -> UnitDef: cores, then elites, then champions
+static var _heroes := {} ## id -> HeroDef, the heroes the player can lead
+static var _enemies: Array = [] ## HeroDef, the enemy heroes met on the road
+static var _boss: HeroDef = null
+static var _items := {} ## id -> ItemDef
+
+
+## Builds the definitions from the tables, once.
+static func _load() -> void:
+	if not _units.is_empty():
+		return
+	for tbl in [[UNIT_DATA, "unit"], [ELITE_DATA, "elite"], [CHAMPION_DATA, "champion"]]:
+		for id in tbl[0]:
+			var u := UnitDef.new().fill(id, tbl[0][id]) as UnitDef
+			u.tier = tbl[1]
+			_units[id] = u
+	for id in HERO_DATA:
+		_heroes[id] = HeroDef.new().fill(id, HERO_DATA[id])
+	for id in ENEMY_DATA:
+		_enemies.append(HeroDef.new().fill(id, ENEMY_DATA[id]))
+	_boss = HeroDef.new().fill("emperor", BOSS_DATA) as HeroDef
+	for id in RELIC_DATA:
+		_items[id] = ItemDef.new().fill(id, RELIC_DATA[id])
+
+
+## A core unit's, an elite's or a champion's definition.
+static func unit(id: String) -> UnitDef:
+	_load()
+	return _units[id]
+
+
+static func has_unit(id: String) -> bool:
+	_load()
+	return _units.has(id)
+
+
+## Troop ids of a tier ("unit" for the core troops, "elite", "champion"), in the tables' order.
+static func unit_ids(tier_: String = "unit") -> Array:
+	_load()
+	return _units.keys().filter(func(id: String) -> bool: return _units[id].tier == tier_)
 
 
 static func is_elite(id: String) -> bool:
-	return ELITES.has(id)
+	return has_unit(id) and _units[id].tier == "elite"
 
 
 static func is_champion(id: String) -> bool:
-	return CHAMPIONS.has(id)
+	return has_unit(id) and _units[id].tier == "champion"
 
 
 ## The skill a banner of this troop fights with ("" for militia or anything unknown).
 static func skill_of(troop: String) -> String:
-	if UNITS.has(troop) or ELITES.has(troop) or CHAMPIONS.has(troop):
-		return unit(troop).get("skill", "")
-	return ""
+	return _units[troop].skill if has_unit(troop) else ""
 
 
 static func tier(id: String) -> String:
-	return "elite" if is_elite(id) else ("champion" if is_champion(id) else "unit")
+	return unit(id).tier
+
+
+static func hero(id: String) -> HeroDef:
+	_load()
+	return _heroes[id]
+
+
+## The heroes the player can lead, in the tables' order.
+static func hero_ids() -> Array:
+	_load()
+	return _heroes.keys()
+
+
+static func enemy_heroes() -> Array:
+	_load()
+	return _enemies
+
+
+static func boss() -> HeroDef:
+	_load()
+	return _boss
+
+
+static func item(id: String) -> ItemDef:
+	_load()
+	return _items[id]
+
+
+## Every relic, in the tables' order.
+static func relic_ids() -> Array:
+	_load()
+	return _items.keys().filter(func(id: String) -> bool: return _items[id].kind == "relic")
 
 
 ## A troop's atk or hp at a level (1 = the base stats above). Growth rounds down, so a +0.25 a level
 ## stat gains its first point at level 5.
 static func stat(id: String, key: String, level: int = 1) -> float:
-	var v := float(unit(id)[key])
+	var v := float(unit(id).get(key))
 	if level > 1:
 		v += floorf(float(GROWTH[tier(id)][key]) * (level - 1))
 	return v
 
 
-## A wall's strength before unit (UNITS.wall) and hero (wall_hp) bonuses: WALL_HP at hero level 1,
+## A wall's strength before unit (UnitDef.wall) and hero (wall_hp) bonuses: WALL_HP at hero level 1,
 ## WALL_HP_MAX at MAX_LEVEL (the user's numbers, 2026-12-04), evenly in between, rounded down.
 static func wall_hp(level: int = 1) -> int:
 	var l := clampi(level, 1, MAX_LEVEL)
 	return WALL_HP + (WALL_HP_MAX - WALL_HP) * (l - 1) / (MAX_LEVEL - 1)
 
-## What three different troops fight as. Never recruited, so not in UNITS.
+## What three different troops fight as. Never recruited, so not in UNIT_DATA.
 const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
 	"desc": "Three different troops fight as a plain levy."}
 ## Empowered formations (3 of a type): power and meter x (1 + this).
@@ -205,7 +274,7 @@ static func slot_counts(slots: Array) -> Dictionary:
 ## each; every further banner in the link adds LINK_STEP more (3 linked: +35% each, 4: +45%).
 const LINK_BONUS := 0.25
 const LINK_STEP := 0.1
-## A wall's HP at hero level 1 and at MAX_LEVEL, before unit (UNITS.wall) and hero (wall_hp) bonuses.
+## A wall's HP at hero level 1 and at MAX_LEVEL, before unit (UnitDef.wall) and hero (wall_hp) bonuses.
 const WALL_HP := 2
 const WALL_HP_MAX := 7
 ## Firebrand's damage to each enemy front piece, and Bulwark's HP for each wall.
@@ -219,18 +288,20 @@ const ABILITIES := {
 	"bulwark": {"name": "Bulwark", "desc": "Every wall you own gains +2 HP."},
 }
 
-## Mods are summed from hero + relics. Known keys:
+## Mods are summed from hero + relics. Most keys are plain numbers the rules read:
 ## wall_hp, wall_share (fraction added to wall strength), wall_merge (walls merge up to 2 + this x a
-## single wall), wall_thorns (walls hit the striking hero for this share of the damage they
-## take), power_bonus (fraction), power_plus (flat, added to every formation),
+## single wall), power_bonus (fraction), power_plus (flat, added to every formation),
 ## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
-## free_reinforce (1: reinforcing costs no action; N: free once every N turns), meter_gain, heal_after
+## meter_gain, heal_after (after a won battle, outside the rules).
+## Others switch on a rule effect, the value being its parameter (Effects; see Effect for the hooks):
+## wall_thorns (walls hit the striking hero for this share of the damage they take), free_reinforce
+## (1: reinforcing costs no action; N: free once every N turns).
 ## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)
 ## needs about 30 per side for battles of about 10.5 rounds (2026-12-04, after elites and champions
 ## got their Clash of Heroes numbers; it was 14-16 before). See DESIGN.md, Levels, for the curve.
 ## Each hero fills its 3 core slots (SLOTS) and brings 2 of a signature elite and 1 champion ("big";
 ## Leadership will set how many, see DESIGN.md).
-const HEROES := {
+const HERO_DATA := {
 	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 32,
 		"slots": ["man_at_arms", "shield", "archer"], "big": {"warden": 2, "castellan": 1},
 		"mods": {"wall_thorns": 0.5}, "passive_desc": "Walls hit back for half the damage they take.",
@@ -245,22 +316,22 @@ const HEROES := {
 		"ability": "tide"},
 }
 
-## pool: their core slots, all the same size (the Grey Emperor has 4); elite, champion: the ones they
+## slots: their core slots, all the same size (the Grey Emperor has 4); elite, champion: the ones they
 ## field (see RunState.enemy_for for how many).
-const ENEMY_HEROES := [
-	{"name": "Gorran Mudjaw", "mods": {}, "pool": ["spear", "brute", "archer"], "elite": "wodewose",
+const ENEMY_DATA := {
+	"gorran": {"name": "Gorran Mudjaw", "mods": {}, "slots": ["spear", "brute", "archer"], "elite": "wodewose",
 		"champion": "ettin", "ability": "firebrand"},
-	{"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "pool": ["shield", "mystic", "spear"], "elite": "warden",
-		"champion": "castellan", "ability": "bulwark"},
-	{"name": "Captain Rusk", "mods": {"charge_minus": 1}, "pool": ["rider", "archer", "spear"], "elite": "knight",
-		"champion": "destrier", "ability": "rally"},
-]
+	"abbess": {"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "slots": ["shield", "mystic", "spear"],
+		"elite": "warden", "champion": "castellan", "ability": "bulwark"},
+	"rusk": {"name": "Captain Rusk", "mods": {"charge_minus": 1}, "slots": ["rider", "archer", "spear"],
+		"elite": "knight", "champion": "destrier", "ability": "rally"},
+}
 
-const BOSS := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
-	"pool": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
+const BOSS_DATA := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
+	"slots": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
 	"ability": "tide"}
 
-const RELICS := {
+const RELIC_DATA := {
 	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},
 	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}},
 	"whetstone": {"name": "Whetstone", "desc": "Formations hit +1 harder.", "mods": {"power_plus": 1}},

@@ -437,13 +437,15 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 ## 6. Architecture (current code)
 ```
 scripts/
-  game_data.gd          static content (units, heroes, abilities, relics, enemies)
+  game_data.gd          static content (units, heroes, abilities, relics, enemies) as literal tables
+  defs/                 typed definitions read from those tables: UnitDef, HeroDef, ItemDef
   run_state.gd          autoload: the run in progress, its slot and stage (to_dict/load_dict)
   save_game.gd          the 3 save slots (files in user://saves)
   profile.gd            the player across runs: name, id and settings (user://profile.cfg)
   main.gd               screen flow: every screen of a run is a saved stage
   battle/battle_side.gd pure rules for one side (cloneable, testable)
   battle/battle_ai.gd   AI: plans two actions ahead on cloned boards, forecasts the coming strikes
+  battle/effect.gd      rule effects switched on by mods (effects.gd), with hooks BattleSide calls
   battle/battle.gd      battle view, input, animation, turn sequencing
   battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
   audio/synth.gd        sound effects and music synthesized in code
@@ -460,10 +462,11 @@ tests/
 Rules are kept separate from the view on purpose. The AI, tests and balancing sims all reuse
 `BattleSide` with no scene running. Auto-resolved missions will too.
 
-**Refactors needed for the campaign:** typed definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript
-classes in code, not `.tres` files (the user, 2026-12-06: one source of truth, readable diffs); replace mod dictionaries with an effect/hook system
-(`on_formation_created`, `on_strike`, `on_wall_hit`...) so relics, talents and doctrines can change
-rules, not just numbers; a save system with 3 slots and suspend.
+**Refactors for the campaign (done in M2, 2026-12-06):** typed definitions (`UnitDef`, `HeroDef`,
+`ItemDef`) as GDScript classes in code, not `.tres` files (the user: one source of truth, readable
+diffs); effect hooks, so relics, talents and doctrines can change rules, not just numbers (a mod key
+either adds a number or switches on an `Effect`; hooks: turn start, reinforce, formation, wall, strike,
+struck, piece lost, dismiss); a save system with 3 slots and suspend.
 
 ## 7. Milestones
 1. **M1 — Battle depth:** rule D, charge times, linked charges, the damage scale, basic audio

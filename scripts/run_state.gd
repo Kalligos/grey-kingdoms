@@ -6,7 +6,7 @@ const MAX_BATTLES := 2 ## battles in a row on any path, at most
 const ARMY_CAP := 36
 
 var hero_id := ""
-var hero: Dictionary = {}
+var hero: HeroDef = null
 var hp := 0
 var max_hp := 0
 var slots: Array = [] ## the army's core slots: a troop id each (GameData.SLOTS)
@@ -30,12 +30,12 @@ func new_run(id: String, seed_value: int = 0) -> void:
 		rng.seed = seed_value
 		seed(seed_value) # the AI's tie-breaking uses the global RNG
 	hero_id = id
-	hero = GameData.HEROES[id]
-	max_hp = hero["max_hp"]
+	hero = GameData.hero(id)
+	max_hp = hero.max_hp
 	hp = max_hp
-	slots = hero["slots"].duplicate()
+	slots = hero.slots.duplicate()
 	per_slot = GameData.SLOT_SIZE
-	big = hero["big"].duplicate()
+	big = hero.big.duplicate()
 	_rebuild_army()
 	relics = []
 	pos = Vector2i(-1, -1)
@@ -54,7 +54,7 @@ func to_dict() -> Dictionary:
 
 func load_dict(d: Dictionary) -> void:
 	hero_id = d["hero_id"]
-	hero = GameData.HEROES[hero_id]
+	hero = GameData.hero(hero_id)
 	hp = d["hp"]
 	max_hp = d["max_hp"]
 	slots = d["slots"].duplicate()
@@ -84,7 +84,7 @@ func save_meta() -> Dictionary:
 	var ports: Array = []
 	for uid in army:
 		ports.append([uid, army[uid]])
-	return {"hero": "%s %s" % [hero.get("name", ""), hero.get("title", "")], "where": where, "hp": hp,
+	return {"hero": hero.full_name(), "where": where, "hp": hp,
 		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports,
 		"player": Profile.player_name(), "player_id": Profile.player_id()} # who played, for playtests
 
@@ -99,9 +99,10 @@ func save() -> void:
 
 func mods() -> Dictionary:
 	var m := {}
-	_add_mods(m, hero.get("mods", {}))
+	if hero != null:
+		_add_mods(m, hero.mods)
 	for r in relics:
-		_add_mods(m, GameData.RELICS[r]["mods"])
+		_add_mods(m, GameData.item(r).mods)
 	return m
 
 
@@ -146,13 +147,13 @@ func heal(n: int) -> void:
 
 
 func unit_offers(n: int) -> Array:
-	var keys: Array = GameData.UNITS.keys()
+	var keys: Array = GameData.unit_ids()
 	_shuffle(keys)
 	return keys.slice(0, n)
 
 
 func relic_offers(n: int) -> Array:
-	var keys: Array = GameData.RELICS.keys().filter(func(k): return not relics.has(k))
+	var keys: Array = GameData.relic_ids().filter(func(k): return not relics.has(k))
 	_shuffle(keys)
 	return keys.slice(0, n)
 
@@ -266,13 +267,14 @@ func reachable() -> Array:
 
 
 func enemy_for(type: String, layer: int) -> Dictionary:
-	var e: Dictionary
+	var d: HeroDef
 	if type == "boss":
-		e = GameData.BOSS.duplicate(true)
+		d = GameData.boss()
 	else:
-		e = GameData.ENEMY_HEROES[rng.randi() % GameData.ENEMY_HEROES.size()].duplicate(true)
+		d = GameData.enemy_heroes()[rng.randi() % GameData.enemy_heroes().size()]
+	var e := {"name": d.name, "mods": d.mods.duplicate(true), "ability": d.ability}
 	var size := 12 + layer
-	var hp_ := 10 + int(layer * 1.7) # in step with hero HP (see GameData.HEROES)
+	var hp_ := 10 + int(layer * 1.7) # in step with hero HP (see GameData.HERO_DATA)
 	match type:
 		"elite":
 			size = 16 + layer
@@ -282,12 +284,12 @@ func enemy_for(type: String, layer: int) -> Dictionary:
 			size = 26
 			hp_ = 36
 	# core slots of the same size, like the player's (GameData.SLOTS)
-	var army_: Array = GameData.army_list(e["pool"], {}, maxi(1, roundi(float(size) / e["pool"].size())))
+	var army_: Array = GameData.army_list(d.slots, {}, maxi(1, roundi(float(size) / d.slots.size())))
 	var elites: int = {"elite": 2, "boss": 3}.get(type, 1 if layer >= 2 else 0) # Leadership, later
 	for i in elites:
-		army_.append(e["elite"])
+		army_.append(d.elite)
 	if type == "elite" or type == "boss":
-		army_.append(e["champion"])
+		army_.append(d.champion)
 	e["army"] = army_
 	e["hp"] = hp_
 	return e

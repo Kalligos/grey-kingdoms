@@ -158,15 +158,15 @@ func _resume(i: int) -> void:
 
 func _hero_select() -> void:
 	var opts: Array = []
-	for id in GameData.HEROES:
-		var h: Dictionary = GameData.HEROES[id]
-		var ab: Dictionary = GameData.ABILITIES[h["ability"]]
-		var counts := GameData.slot_counts(h["slots"])
+	for id in GameData.hero_ids():
+		var h := GameData.hero(id)
+		var ab: Dictionary = GameData.ABILITIES[h.ability]
+		var counts := GameData.slot_counts(h.slots)
 		var army: Array = counts.keys().map(func(u): return [u, counts[u] * GameData.SLOT_SIZE])
-		for b in h["big"]:
-			army.append([b, h["big"][b]])
-		opts.append(["%s %s" % [h["name"], h["title"]],
-			"HP %d. Passive: %s Ability - %s: %s" % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"]],
+		for b in h.big:
+			army.append([b, h.big[b]])
+		opts.append([h.full_name(),
+			"HP %d. Passive: %s Ability - %s: %s" % [h.max_hp, h.passive_desc, ab["name"], ab["desc"]],
 			_start_run.bind(id), army])
 	opts.append(["Back", "", _slots])
 	_menu("Choose your hero", "", opts)
@@ -283,8 +283,8 @@ func _show_battle(st: Dictionary) -> void:
 	var snap: Dictionary = st.get("snapshot", {})
 	if snap.is_empty():
 		var e: Dictionary = st["enemy"]
-		var player := BattleSide.new(RunState.hero["name"], RunState.mods(), RunState.army_list(),
-			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero["ability"])
+		var player := BattleSide.new(RunState.hero.name, RunState.mods(), RunState.army_list(),
+			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero.ability)
 		player.slots = GameData.slot_counts(RunState.slots)
 		var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
 		b.setup(player, enemy, label)
@@ -352,9 +352,9 @@ func _show_units(st: Dictionary) -> void:
 			"%d more of each troop you lead." % count, _muster.bind(count),
 			RunState.slots.map(func(u): return [u, 0])])
 	for uid in st["offers"]:
-		var d: Dictionary = GameData.UNITS[uid]
-		opts.append(["Retrain a slot as %s" % d["name"],
-			"%s  (ATK %d, HP %d, charge %d)" % [d["desc"], d["atk"], d["hp"], d["charge"]],
+		var d := GameData.unit(uid)
+		opts.append(["Retrain a slot as %s" % d.name,
+			"%s  (ATK %d, HP %d, charge %d)" % [d.desc, d.atk, d.hp, d.charge],
 			_go.bind({"screen": "pick_slot", "uid": uid, "from": st}), [[uid, 0]]])
 	opts.append(["Bind wounds", "Heal 5 HP instead.", _bind_wounds])
 	_menu(st["title"], st["body"] + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
@@ -368,7 +368,7 @@ func _bind_wounds() -> void:
 func _show_pick_slot(st: Dictionary) -> void:
 	var uid: String = st["uid"]
 	var opts: Array = []
-	var name_: String = GameData.unit(uid)["name"]
+	var name_ := GameData.unit(uid).name
 	for i in RunState.slots.size():
 		var old: String = RunState.slots[i]
 		var after: Array = RunState.slots.duplicate()
@@ -377,8 +377,8 @@ func _show_pick_slot(st: Dictionary) -> void:
 		match after.count(uid):
 			2: note = " In two slots, %s get only half the empowered bonus." % name_
 			3: note = " In every slot, %s can't be empowered." % name_
-		opts.append(["Replace your %s" % GameData.unit(old)["name"],
-			"%d %s become %s.%s" % [RunState.per_slot, GameData.unit(old)["name"], name_, note],
+		opts.append(["Replace your %s" % GameData.unit(old).name,
+			"%d %s become %s.%s" % [RunState.per_slot, GameData.unit(old).name, name_, note],
 			_retrain.bind(i, uid), [[old, RunState.per_slot]]])
 	if st.has("from"):
 		opts.append(["Back", "", _go.bind(st["from"])])
@@ -398,8 +398,8 @@ func _retrain(slot: int, uid: String) -> void:
 func _show_relics(st: Dictionary) -> void:
 	var opts: Array = []
 	for r in st["offers"]:
-		var d: Dictionary = GameData.RELICS[r]
-		opts.append([d["name"], d["desc"], _take_relic.bind(r, 0)])
+		var d := GameData.item(r)
+		opts.append([d.name, d.desc, _take_relic.bind(r, 0)])
 	_menu(st["title"], st["body"], opts)
 
 
@@ -412,8 +412,8 @@ func _take_relic(r: String, cost: int) -> void:
 func _show_shrine(st: Dictionary) -> void:
 	var opts: Array = []
 	for r in st["offers"]:
-		var d: Dictionary = GameData.RELICS[r]
-		opts.append(["Take the %s (costs 6 HP)" % d["name"], d["desc"], _take_relic.bind(r, 6)])
+		var d := GameData.item(r)
+		opts.append(["Take the %s (costs 6 HP)" % d.name, d.desc, _take_relic.bind(r, 6)])
 	opts.append(["Leave it be", "", _march_on])
 	_menu("Forgotten Shrine", "An old altar hums. Its gifts are paid for in blood.", opts)
 
