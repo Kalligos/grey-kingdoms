@@ -13,8 +13,8 @@ extends BattleSide
 ##   champ_family: a champion only charges with 4 units of its own family (the game takes any 4 of its
 ##                 colour, and 4 of its family make it empowered).
 ##   elite_scale / champ_scale: multiply elites' / champions' ATK.
-##   fusion:       "double" (the game: the front banner gains its own power again), "add" (it gains the
-##                 new banner's power) or "none".
+##   fusion:       "add" (the game: the front banner gains the new banner's power), "double" (it gains
+##                 its own power again) or "none".
 ##   skills:       false turns off every unit skill (GameData.SKILLS).
 ##   atk_plus:     troop id -> ATK added to it (e.g. {"brute": -1}).
 ##   rest_turns:   in-battle tiredness. Units of a formation that struck rest this many of their
@@ -28,7 +28,7 @@ var champ_family := false
 var champ_hp := -1
 var elite_scale := 1.0
 var champ_scale := 1.0
-var fusion := "double"
+var fusion := "add"
 var skills := true
 var atk_plus := {}
 var resting: Array = [] ## [unit id, turns left]
@@ -138,4 +138,4 @@ func _can_fuse(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _fuse_gain(a: Dictionary, b: Dictionary) -> int:
-	return int(b["base"]) if fusion == "add" else super._fuse_gain(a, b)
+	return int(a["base"]) if fusion == "double" else super._fuse_gain(a, b)

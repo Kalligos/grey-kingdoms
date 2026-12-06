@@ -33,7 +33,7 @@ const CONFIGS := [
 	["CHAMP2", "D  2 champions a side", "D", {}, {}, {"champions": 2}],
 	["CHHP2", "D  champions have toughness 2 while they wait", "D", {}, {"champ_hp": 2}],
 	["NOSKILL", "D  no unit skills", "D", {}, {"skills": false}],
-	["FADD", "D  fusion adds the new banner's power", "D", {}, {"fusion": "add"}],
+	["FDBL", "D  fusion doubles the front banner", "D", {}, {"fusion": "double"}],
 	["NOFUSE", "D  no fusion", "D", {}, {"fusion": "none"}],
 	["BRUTE4", "D  Brutes ATK 4", "D", {}, {"atk_plus": {"brute": -1}}],
 	["MAA4", "D  Men-at-arms ATK 4", "D", {}, {"atk_plus": {"man_at_arms": -1}}],

@@ -99,15 +99,15 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   plan links.
 - **Fusion** (the user's rule, 2026-12-05: "it doesn't happen much, but it's really satisfying when it
   does"): a new banner that forms right behind a charging banner of its colour and size fuses into
-  it. The front banner keeps its timer, troop and skill and gains its own starting power once more, so
-  it fights as two banners of its troop (a gold band on the banner for each fusion). The new banner's
-  units join it and return to the reserve when it strikes; its rows free up, which can set off
-  cascades. An elite fuses into an elite and a champion into a champion in the same two columns (the
-  user, 2026-12-05); a growing one doubles what it grows to (a Warden growing 7 to 13 becomes 14
-  growing to 26). Still open: double the front banner (now) or add the new
-  banner's power. Adding lets a Brute banner (5) fused into Archers strike for 7 after one turn,
-  which the user feared is too strong; the sims compare both (see What the sims say).
-- **Unit skills** (first draft, 2026-12-05). Every troop has one; a banner fights with its troop's
+  it. The front banner keeps its timer, troop and skill and **gains the new banner's power** but not
+  its skill (the user, 2026-12-06, "for now"; doubling the front banner was the rule before). A gold
+  band on the banner marks each fusion. The new banner's units join it and return to the reserve when
+  it strikes; its rows free up, which can set off cascades. An elite fuses into an elite and a
+  champion into a champion in the same two columns (the user, 2026-12-05); a growing one adds what the
+  new one would grow to (a Warden growing 7 to 13 that takes in another Warden becomes 14 growing to
+  26). A Brute banner (5) fused into Archers (2) strikes for 7 after one turn, which the user had
+  feared was too strong; the sims keep "double" as a variant (FDBL).
+- **Unit skills** (first draft, 2026-12-05; the user kept it "for now", 2026-12-06). Every troop has one; a banner fights with its troop's
   skill (militia has none). Tap any piece, yours or the enemy's, to read its skill in the status strip.
   "x2" means each point of power counts double against that piece. **Every skill must work at every
   level** (the user, 2026-12-05, after a flat +2 doubled a level-1 wall): a share or multiplier,
@@ -420,7 +420,12 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   home. No permadeath for loved characters (to be discussed).
 
 ## 5. Saves, platform, legal
-- **3 campaign save slots**, autosaved, and the game can be suspended at any moment.
+- **3 save slots**, autosaved, and the game can be suspended at any moment (mid-battle too). Built in
+  M2 (the user, 2026-12-06): until the campaign exists, each slot holds a quick-fight run. Saves
+  happen at every screen change and in battle at the start of each turn and whenever you may act; tap
+  your hero panel (the three bars) for the pause menu: Resume, or Save and quit. The title offers
+  Continue (the newest save) and the slot list, where a run can be continued or abandoned. A finished
+  run frees its slot.
 - Made for fun for now; it may become commercial later. Keep everything legal and ethical: original,
   public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
 - Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation
@@ -430,8 +435,9 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 ```
 scripts/
   game_data.gd          static content (units, heroes, abilities, relics, enemies)
-  run_state.gd          autoload: run persistence + map generation + enemy generation
-  main.gd               screen flow / state machine
+  run_state.gd          autoload: the run in progress, its slot and stage (to_dict/load_dict)
+  save_game.gd          the 3 save slots (files in user://saves)
+  main.gd               screen flow: every screen of a run is a saved stage
   battle/battle_side.gd pure rules for one side (cloneable, testable)
   battle/battle_ai.gd   AI: plans two actions ahead on cloned boards, forecasts the coming strikes
   battle/battle.gd      battle view, input, animation, turn sequencing
@@ -442,23 +448,23 @@ scripts/
   screens/map_screen.gd woodcut route map (quick fight)
 tests/
   test_rules.gd         unit tests + 16 AI-vs-AI battles
-  smoke_flow.gd         drives a whole run through the real screens
+  smoke_flow.gd         drives a whole run through the real screens, suspending and resuming on the way
   sim/run_sims.gd       AI-vs-AI balance sims per rule variant (sim/rule_variants.gd)
   sim/greedy_ai.gd      the old one-action AI, a baseline for the sims
 ```
 Rules are kept separate from the view on purpose. The AI, tests and balancing sims all reuse
 `BattleSide` with no scene running. Auto-resolved missions will too.
 
-**Refactors needed for the campaign:** move `GameData` into custom `Resource` types (`UnitDef`,
-`HeroDef`, `ItemDef`) as `.tres` files; replace mod dictionaries with an effect/hook system
+**Refactors needed for the campaign:** typed definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript
+classes in code, not `.tres` files (the user, 2026-12-06: one source of truth, readable diffs); replace mod dictionaries with an effect/hook system
 (`on_formation_created`, `on_strike`, `on_wall_hit`...) so relics, talents and doctrines can change
 rules, not just numbers; a save system with 3 slots and suspend.
 
 ## 7. Milestones
-1. **M1 — Battle depth (now):** rule D, charge times, linked charges, the damage scale, basic audio
+1. **M1 — Battle depth:** rule D, charge times, linked charges, the damage scale, basic audio
    elites and champions, the two-action AI, fusion, a first draft of unit skills (done); then a
    balance pass with the sims.
-2. **M2 — Foundations:** content as Resources, 3 save slots with suspend, effect hooks, settings page.
+2. **M2 — Foundations (now, from 2026-12-06):** typed content definitions in code, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.
 4. **M4 — Chapter 1 slice:** the road map with days, a town, the barracks and drafting, tired troops,
@@ -475,10 +481,11 @@ rules, not just numbers; a save system with 3 slots and suspend.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
-- Unit skills: is the first draft right (including the Man-at-arms and its Poleaxe)? Is the Brute too
+- Unit skills: the first draft stays for now (the user, 2026-12-06); revisit after play. Is the Brute too
   strong? Hero abilities and relics still use flat numbers (Firebrand 2, Bulwark +2, Whetstone +1,
   the Pale Abbess's walls +1): M3 should make them follow the "works at every level" rule too.
-- Fusion: double the front banner (now) or add the new banner's power?
+- Fusion: adding the new banner's power is the rule "for now" (the user, 2026-12-06); revisit after
+  play.
 - Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
   about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
 - Dungeon rules (stakes without permadeath of loved characters).

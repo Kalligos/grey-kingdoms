@@ -14,8 +14,15 @@ extends Node2D
 ##   shows where it will land. Dropped on the enemy's side, it is dismissed.
 ##   The enemy shows each move first: the piece lifts in a frame and where it will land lights up.
 ##   Tapping while something animates finishes it at once; on your turn the tap then still counts.
+##   Tapping your hero panel opens the pause menu (menu_requested), at any moment.
+##
+## Saving: at the start of every turn and whenever the player may act, the battle sends a checkpoint
+## (both sides' rules state, whose turn, the actions left) for main.gd to save. A battle set up with
+## `resume` = a checkpoint picks up from it (see _ready).
 
 signal finished(won: bool, hp_left: int)
+signal checkpoint(snap: Dictionary)
+signal menu_requested
 
 const PX := PixelArt.SCALE ## design units per art pixel
 const AW := 180 ## art pixels across
@@ -83,6 +90,9 @@ var shake_dur := 1.0
 var shake_mag := 0.0
 var shake_off := Vector2i.ZERO
 var fx_rng := RandomNumberGenerator.new() ## effects only, so the game's own RNG is untouched
+var resume: Dictionary = {} ## a checkpoint to pick up from (set before the battle enters the tree)
+var paused := false ## the pause menu is open: animations and input wait
+var menu_press := false ## a touch went down on the player's hero panel
 
 
 func setup(player: BattleSide, enemy: BattleSide, label_: String = "Battle") -> void:
@@ -96,6 +106,15 @@ func _ready() -> void:
 	_center()
 	for s in 2:
 		disp[s] = Vector2(sides[s].hp, sides[s].meter)
+	if not resume.is_empty():
+		_sync()
+		if resume["phase"] == "ready":
+			turn = PLAYER
+			actions = resume["actions"]
+			_set_ready()
+		else:
+			_start_turn(resume["turn"], resume["turn_seed"])
+		return
 	for s in sides:
 		s.reinforce()
 	_flash(label if label == "Battle" else label + " battle")
@@ -112,13 +131,20 @@ func _center() -> void:
 
 # ---------------------------------------------------------------- turn flow
 
-func _start_turn(who: int) -> void:
+## turn_seed: from a resumed checkpoint; otherwise a new one is drawn from the run's RNG.
+func _start_turn(who: int, turn_seed: int = -1) -> void:
 	busy = true
 	turn = who
 	actions = 0
 	skipping = false
 	queued = []
 	_clear_selection()
+	# Checkpoint before anything moves. The AI breaks ties with the global RNG, so it is seeded here from
+	# the run's RNG and the seed is saved too: a resumed turn plays out the same way.
+	if turn_seed < 0:
+		turn_seed = sides[who].rng.randi()
+	seed(turn_seed)
+	checkpoint.emit(_snapshot({"turn": who, "phase": "start", "turn_seed": turn_seed}))
 	var ready: Array = sides[who].start_turn()
 	await _play_changes() # timers tick (linked formations gain their bonus here)
 	var cascades: int = await _settle(who)
@@ -172,6 +198,8 @@ func _after_action(r: Dictionary, cost: int = 1, hint: Dictionary = {}) -> void:
 func _set_ready() -> void:
 	skipping = false
 	busy = false
+	if turn == PLAYER and not over:
+		checkpoint.emit(_snapshot({"turn": PLAYER, "phase": "ready", "actions": actions}))
 	_drain(PLAYER)
 	_drain(ENEMY)
 	queue_redraw()
@@ -295,6 +323,20 @@ func _use_ability(who: int) -> void:
 		_set_ready()
 
 
+## Both sides' rules state plus where the turn stands (see checkpoint).
+func _snapshot(at: Dictionary) -> Dictionary:
+	var snap := at.duplicate()
+	snap["sides"] = [sides[PLAYER].to_dict(), sides[ENEMY].to_dict()]
+	return snap
+
+
+func set_paused(p: bool) -> void:
+	paused = p
+	menu_press = false
+	pressed_btn = -1
+	queue_redraw()
+
+
 func _check_over() -> bool:
 	if over:
 		return true
@@ -322,6 +364,8 @@ func _my_turn() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if paused:
+		return
 	if event is InputEventMouseMotion:
 		pointer = (make_input_local(event) as InputEventMouseMotion).position / PX
 		if dragging or pressed_btn >= 0:
@@ -332,6 +376,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pos := (make_input_local(mb) as InputEventMouseButton).position / PX
 	pointer = pos
+	if _menu_tap(mb.pressed, pos):
+		return
 	if not _my_turn():
 		# Busy: a tap finishes the running animation. On your own turn it still counts afterwards.
 		if mb.pressed:
@@ -342,6 +388,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			queued.append([false, pos])
 		return
 	_touch(mb.pressed, pos)
+
+
+## A press and release on the player's hero panel opens the pause menu (also during the enemy's turn).
+func _menu_tap(pressed: bool, pos: Vector2) -> bool:
+	var on := Rect2(BX - 1, PANEL_Y[PLAYER], BOARD_W + 2, PANEL_H).has_point(pos)
+	if pressed:
+		menu_press = on and not dragging
+		return menu_press
+	if not menu_press:
+		return false
+	menu_press = false
+	if on:
+		Sound.play("tap", 0.8)
+		menu_requested.emit()
+	return true
 
 
 func _touch(pressed: bool, pos: Vector2) -> void:
@@ -607,6 +668,8 @@ func _wait(ms: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	var live := dragging or pressed_btn >= 0 or banner_t > 0.0 or shake_t > 0.0 \
 		or not tweens.is_empty() or not parts.is_empty() or not nums.is_empty()
 	if not tweens.is_empty():
@@ -1363,9 +1426,13 @@ func _draw_panel(side: int) -> void:
 	var w := BOARD_W + 2
 	_rect(x, y, w, PANEL_H, PixelArt.PANEL)
 	_frame(x, y, w, PANEL_H, PixelArt.RUBRIC if turn == side and not over else INK)
-	_text(s.name.left(18), x + 4, y + 4, INK, {"first": PixelArt.RUBRIC})
+	var tx := x + 4
+	if side == PLAYER: # tap your panel for the pause menu
+		PixelArt.menu_mark(self, Vector2.ZERO, tx, y)
+		tx += PixelArt.MENU_MARK_W
+	_text(s.name.left(17), tx, y + 4, INK, {"first": PixelArt.RUBRIC})
 	if s.ability != "":
-		_text(str(GameData.ABILITIES[s.ability]["name"]).left(18), x + 4, y + 11, PixelArt.RUBRIC)
+		_text(str(GameData.ABILITIES[s.ability]["name"]).left(17), tx, y + 11, PixelArt.RUBRIC)
 	var bw := 70
 	var bx := x + w - 6 - bw
 	var hp: float = disp[side].x

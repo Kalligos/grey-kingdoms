@@ -801,6 +801,17 @@ static func frame(ci: CanvasItem, o: Vector2, x: float, y: float, w: float, h: f
 	rect(ci, o, x + w - 1, y + 1, 1, h - 2, c)
 
 
+## Width of the menu mark plus its gap: a hero panel's text starts this far to the right.
+const MENU_MARK_W := 10
+
+
+## The menu mark at the left of a hero panel (tapping the panel opens the pause menu): three ink bars, 7x5,
+## centred in a 20-pixel panel whose top is y.
+static func menu_mark(ci: CanvasItem, o: Vector2, x: float, y: float) -> void:
+	for k in 3:
+		rect(ci, o, x, y + 8 + k * 2, 7, 1, INK)
+
+
 static func tex(ci: CanvasItem, o: Vector2, t: Texture2D, x: float, y: float, mod: Color = Color.WHITE,
 		sc: int = 1) -> void:
 	ci.draw_texture_rect(t, Rect2(o.x + x * SCALE, o.y + y * SCALE, t.get_width() * SCALE * sc,

@@ -517,11 +517,11 @@ func _init() -> void:
 	s.columns[0].append_array([s.new_unit("archer", 0), s.new_unit("archer", 0)])
 	s.columns[1] = [s.new_unit("brute", 0)]
 	r = s.move(1, 0)
-	check(r["fusions"] == 1 and s.columns[0].size() == 1 and front["power"] == 10 and front["turns"] == 2
-		and front["members"].size() == 6 and s.fusions == 1,
-		"fusion: the front banner doubles (5 -> 10), keeps its timer, and the rows behind it free up")
+	check(r["fusions"] == 1 and s.columns[0].size() == 1 and front["power"] == 7 and front["turns"] == 2
+		and front["skill"] == "pikes" and front["members"].size() == 6 and s.fusions == 1,
+		"fusion: the front banner gains the new banner's power (5 + 2 Archers = 7) but keeps its timer and skill, and the rows behind it free up")
 	var fev: Array = r["events"].filter(func(e): return e["type"] == "fusion")
-	check(fev.size() == 1 and fev[0]["into"] == front["id"] and fev[0]["gain"] == 5 and fev[0]["from"].size() == 3,
+	check(fev.size() == 1 and fev[0]["into"] == front["id"] and fev[0]["gain"] == 2 and fev[0]["from"].size() == 3,
 		"fusion: the view learns which units joined which banner")
 	s = BattleSide.new("F", {}, [], 30, 30, rng)
 	form_on(s, ["spear", "spear", "spear"])
@@ -629,6 +629,44 @@ func _init() -> void:
 	check(repeats == 0, "no road joins two places of the same kind (%d found)" % repeats)
 	check(long_runs == 0, "no path has more than 2 battles in a row (%d found)" % long_runs)
 	check(kinds.size() == 6, "all six kinds of place still turn up: %s" % [kinds.keys()])
+
+	# Saves: a battle side survives the round trip, through a slot file too, and a champion stays one piece
+	var sv := BattleSide.new("S", {"power_bonus": 0.2}, ["spear", "archer"], 20, 30, rng, "rally")
+	sv._drop(sv.new_unit("castellan", 1), 2)
+	for k in [2, 2, 3, 3]:
+		sv.columns[k].append(sv.new_unit("archer", 1))
+	sv.resolve()
+	sv.columns[0] = [sv.new_unit("spear", 0), sv.new_unit("shield", 2)]
+	sv.meter = 5
+	sv.side_turns = 4
+	var back := BattleSide.from_dict(sv.to_dict(), rng)
+	check(var_to_str(back.to_dict()) == var_to_str(sv.to_dict()), "a battle side survives a save round trip")
+	var wide: Dictionary = back.columns[2][0]
+	check(wide["kind"] == "formation" and wide.get("champion", false)
+		and is_same(wide, back.columns[3][BattleSide._index_of(back.columns[3], wide["id"])]),
+		"a charging champion is still one piece in both its columns")
+	SaveGame.dir = "user://test_saves"
+	for i in SaveGame.SLOTS:
+		SaveGame.erase(i)
+	check(SaveGame.latest() == -1, "no saves to begin with")
+	check(SaveGame.write(1, {"hero": "T"}, {"side": sv.to_dict()}), "a slot is written")
+	var rd := SaveGame.read(1)
+	check(not rd.is_empty() and rd["meta"]["hero"] == "T" and SaveGame.latest() == 1
+		and var_to_str(BattleSide.from_dict(rd["data"]["side"], rng).to_dict()) == var_to_str(sv.to_dict()),
+		"and read back from its file")
+	var rs2: Node = load("res://scripts/run_state.gd").new()
+	rs2.new_run("vesk", 99)
+	rs2.relics = ["whetstone"]
+	rs2.pos = Vector2i(2, 1)
+	rs2.stage = {"screen": "units", "offers": ["rider", "mystic"]}
+	var rs3: Node = load("res://scripts/run_state.gd").new()
+	rs3.load_dict(rs2.to_dict())
+	check(var_to_str(rs3.to_dict()) == var_to_str(rs2.to_dict()) and rs3.army == rs2.army
+		and rs3.rng.randi() == rs2.rng.randi(), "a run survives a save round trip, its RNG too")
+	rs2.free()
+	rs3.free()
+	SaveGame.erase(1)
+	check(SaveGame.read(1).is_empty() and SaveGame.latest() == -1, "an erased slot is empty")
 
 	# AI vs AI full battles terminate
 	var wins := [0, 0]

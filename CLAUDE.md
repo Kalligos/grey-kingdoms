@@ -35,14 +35,21 @@ and README.md for how to run, test and deploy.
 - `scripts/audio/synth.gd`: `Synth`, every sound effect and both music loops synthesized in code (a
   Karplus-Strong pluck read at any pitch, shaped noise, tones). `scripts/audio/sound.gd`: autoload
   `Sound` (`Sound.play("hit")`, `Sound.music("battle")`). No audio files.
-- `scripts/run_state.gd`: autoload `RunState`, the run persistence, map and enemy generation.
-- `scripts/main.gd`: screen flow. `scripts/screens/`: menu and map screens.
+- `scripts/run_state.gd`: autoload `RunState`, the run in progress (map, enemies, offers), its save slot and
+  its stage, the screen it is on as plain data (`to_dict`/`load_dict`, `save()`).
+- `scripts/main.gd`: screen flow. Every screen of a run is a stage with its random picks made, saved as it
+  changes (`_go`), so Continue resumes on the same screen with the same choices. `scripts/screens/`: menu
+  and map screens.
+- `scripts/save_game.gd`: `SaveGame`, the 3 save slots (`store_var` files under `user://saves`, written
+  through a temporary file). The battle sends a checkpoint at the start of every turn and whenever the
+  player may act (`Battle.checkpoint`, `BattleSide.to_dict`/`from_dict`), with a seed for the AI's ties,
+  so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu.
 
 ## Commands
 ```
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
-godot --headless --path . -s tests/smoke_flow.gd    # plays a full run through the UI
+godot --headless --path . -s tests/smoke_flow.gd    # a full run through the UI, with suspend/resume; SMOKE PASSED
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 VS,SV 30 weight=2   # BattleAI vs the greedy AI
 ```
@@ -91,13 +98,13 @@ is installed).
   the link.
 - Fusion (user, 2026-12-05: rare but satisfying): a new banner right behind a charging banner of the same
   colour and size fuses into it (core into core, elite into elite, champion into champion in the same
-  columns; user, 2026-12-05); the front keeps its timer. Power: the front gains its own power again
-  (doubles; a growing elite or champion doubles what it grows to). The user worried that adding the new banner's
-  power makes a Brute fused into Archers too strong; "add" is a sim variant (FADD), and the final choice
-  is the user's (`BattleSide._fuse`, `_fuse_gain`). Fusion is too rare between AIs (once in 5 battles) for
-  the sims to tell the two apart.
+  columns; user, 2026-12-05); the front keeps its timer, troop and skill. Power (user, 2026-12-06, "for
+  now"): the front gains the new banner's power, but not its skill. A growing elite or champion adds what
+  the new one grows to (`BattleSide._fuse`, `_fuse_gain`). Doubling the front banner, the rule before,
+  is a sim variant (FDBL). Fusion is too rare between AIs (once in 5 battles) for the sims to tell the
+  two apart.
 - No rock-paper-scissors between unit types (there will be many types); give them special abilities.
-  A first draft of one skill per troop is in (2026-12-05, not yet confirmed by the user; `GameData.SKILLS`,
+  A first draft of one skill per troop is in (2026-12-05; the user kept it "for now", 2026-12-06; `GameData.SKILLS`,
   `BattleSide.hit_rate`). Each army should have one fast, one hard-hitting and one special core unit, as
   in CoH (user; `"role"` in `GameData.UNITS`). Ilsa's heavy unit is the Man-at-arms (Poleaxe), which
   replaced her Spearmen (user agreed, 2026-12-05); the user thinks the Brute may still be too strong.
@@ -223,8 +230,13 @@ is installed).
    - Done: woodcut art and animation, rule D, charge times of 2–4, linked charges, damage/HP scale,
      basic audio, elites (1x2) with a first draft of families, champions (2x2), the AI that plans two
      actions ahead with a strike forecast, fusion, a first draft of unit skills (one per troop).
-   - Next: the user confirms the skills (now all scaling with level) and the fusion power (double or
-     add). The balance pass (the Brute; Archers in several slots) waits until after the hero update
-     (user, 2026-12-06).
-2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
-   heroes and the M4 Chapter 1 slice.
+   - The user kept the first-draft skills and fusion adding the new banner's power "for now"
+     (2026-12-06). The balance pass (the Brute; Archers in several slots) waits
+     until after the hero update (user, 2026-12-06).
+2. **Now (from 2026-12-06): M2 foundations**, then M3 heroes and the M4 Chapter 1 slice. M2 is:
+   - 3 save slots with suspend at any moment (mid-battle too); each slot holds a quick-fight run until
+     the campaign exists (user, 2026-12-06);
+   - a settings page;
+   - effect hooks;
+   - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
+     `.tres` files (user, 2026-12-06).

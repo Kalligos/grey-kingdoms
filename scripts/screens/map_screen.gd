@@ -9,6 +9,7 @@ extends Node2D
 ## never move).
 
 signal node_selected(p: Vector2i)
+signal menu_requested ## the hero panel was tapped: the pause menu
 
 const PX := PixelArt.SCALE ## design units per art pixel
 const AW := 180
@@ -92,6 +93,10 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Rect2(PANEL).has_point(get_local_mouse_position() / PX):
+			Sound.play("tap", 0.8)
+			menu_requested.emit()
+			return
 		var p := _node_at(get_local_mouse_position() / PX)
 		if p.x >= 0 and RunState.reachable().has(p):
 			Sound.play("tap", 0.8)
@@ -301,8 +306,10 @@ func _draw_panel() -> void:
 	_rect(x, y, w, PANEL.size.y, PixelArt.PANEL)
 	_frame(x, y, w, PANEL.size.y, INK)
 	var h := RunState.hero
-	_text(str(h.get("name", "")).left(20), x + 4, y + 4, INK, PixelArt.RUBRIC)
-	_text(str(h.get("title", "")).left(20), x + 4, y + 11, PixelArt.RUBRIC)
+	PixelArt.menu_mark(self, Vector2.ZERO, x + 4, y)
+	var tx := x + 4 + PixelArt.MENU_MARK_W
+	_text(str(h.get("name", "")).left(17), tx, y + 4, INK, PixelArt.RUBRIC)
+	_text(str(h.get("title", "")).left(17), tx, y + 11, PixelArt.RUBRIC)
 	var bw := 70
 	var bx := x + w - 6 - bw
 	var fill := roundi(bw * clampf(float(RunState.hp) / maxf(1.0, RunState.max_hp), 0.0, 1.0))

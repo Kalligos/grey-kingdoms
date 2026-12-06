@@ -1,9 +1,16 @@
 extends Node
-## Top-level flow: title -> hero select -> map <-> (battle | event) -> reward -> ... -> boss.
+## Top-level flow: title -> save slot -> hero select -> map <-> (battle | event) -> reward -> ... -> boss.
+##
+## A run moves through stages (RunState.stage): plain data for the screen it is on, with every random pick
+## already made (the enemy, the offers), so a saved run resumes on the same screen with the same choices.
+## Every stage change autosaves the run's slot (_go), and a battle also saves at each checkpoint: the
+## start of every turn and whenever the player may act (Battle.checkpoint). So the game can be closed at
+## any moment and Continue picks up from the last checkpoint. The end of a run frees its slot.
 
 const BattleScreen := preload("res://scripts/battle/battle.gd")
 
 var current: Node = null
+var overlay: Node = null ## the pause menu over a battle or the map
 
 
 func _ready() -> void:
@@ -11,6 +18,7 @@ func _ready() -> void:
 
 
 func _swap(n: Node) -> void:
+	_close_overlay()
 	if current:
 		current.queue_free()
 	current = n
@@ -23,10 +31,74 @@ func _menu(title: String, body: String, options: Array, art: String = "") -> voi
 	_swap(MenuScreen.new().setup(title, body, options, art))
 
 
+# ---------------------------------------------------------------- title and save slots
+
 func _title() -> void:
+	RunState.slot = -1
+	var opts: Array = []
+	var last := SaveGame.latest()
+	if last >= 0:
+		var m := SaveGame.meta(last)
+		opts.append(["Continue", "Slot %d: %s. %s" % [last + 1, m["hero"], _describe(m)], _resume.bind(last)])
+	opts.append(["Save slots", "Start a new run, or carry on with another.", _slots])
 	_menu("Records of the\nGrey Kingdoms",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.",
-		[["New Run", "", _hero_select]], "banners")
+		opts, "banners")
+
+
+## "In battle, place 4 of 9. HP 22/28. Saved 5 min ago."
+func _describe(m: Dictionary) -> String:
+	return "%s, place %d of %d. HP %d/%d. Saved %s." % [m["where"], maxi(1, int(m["place"])), m["places"],
+		m["hp"], m["max_hp"], SaveGame.age(int(m.get("saved_at", 0)))]
+
+
+func _slots() -> void:
+	var opts: Array = []
+	for i in SaveGame.SLOTS:
+		var m := SaveGame.meta(i)
+		if m.is_empty():
+			opts.append(["Slot %d: empty" % (i + 1), "Start a new quick fight here.", _new_run_in.bind(i)])
+		else:
+			opts.append(["Slot %d: %s" % [i + 1, m["hero"]], _describe(m), _slot_menu.bind(i), m.get("army", [])])
+	opts.append(["Back", "", _title])
+	_menu("Save slots", "", opts)
+
+
+func _slot_menu(i: int) -> void:
+	var m := SaveGame.meta(i)
+	if m.is_empty():
+		_slots()
+		return
+	_menu("Slot %d" % (i + 1), "%s. %s" % [m["hero"], _describe(m)], [
+		["Continue", "", _resume.bind(i)],
+		["Abandon this run", "The run is lost and the slot is free again.", _confirm_abandon.bind(i)],
+		["Back", "", _slots]])
+
+
+func _confirm_abandon(i: int) -> void:
+	_menu("Abandon the run?", "This can't be undone.", [
+		["Keep it", "", _slot_menu.bind(i)],
+		["Abandon it", "", _abandon.bind(i)]])
+
+
+func _abandon(i: int) -> void:
+	SaveGame.erase(i)
+	_slots()
+
+
+func _new_run_in(i: int) -> void:
+	RunState.slot = i
+	_hero_select()
+
+
+func _resume(i: int) -> void:
+	var save := SaveGame.read(i)
+	if save.is_empty():
+		_slots()
+		return
+	RunState.load_dict(save["data"])
+	RunState.slot = i
+	_show_stage()
 
 
 func _hero_select() -> void:
@@ -41,18 +113,85 @@ func _hero_select() -> void:
 		opts.append(["%s %s" % [h["name"], h["title"]],
 			"HP %d. Passive: %s Ability - %s: %s" % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"]],
 			_start_run.bind(id), army])
+	opts.append(["Back", "", _slots])
 	_menu("Choose your hero", "", opts)
 
 
 func _start_run(id: String) -> void:
+	if RunState.slot < 0:
+		RunState.slot = 0
 	RunState.new_run(id, _url_seed())
-	_show_map()
+	_go({"screen": "map"})
+
+
+# ---------------------------------------------------------------- pause
+
+## The hero panel on the map and in battle opens this over the screen. Progress is already saved.
+func _pause() -> void:
+	if overlay != null:
+		return
+	if current.has_method("set_paused"):
+		current.set_paused(true)
+	overlay = MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
+		["Resume", "", _unpause],
+		["Save and quit", "Back to the title. Continue from the same moment later.", _title]])
+	add_child(overlay)
+
+
+func _unpause() -> void:
+	_close_overlay()
+	if current != null and current.has_method("set_paused"):
+		current.set_paused(false)
+
+
+func _close_overlay() -> void:
+	if overlay != null:
+		overlay.queue_free()
+		overlay = null
+
+
+# ---------------------------------------------------------------- stages
+
+## Every screen of a run goes through here: the stage is saved, then shown.
+func _go(stage: Dictionary) -> void:
+	RunState.stage = stage
+	if stage.get("screen") == "end":
+		SaveGame.erase(RunState.slot) # the run is over: its slot is free again
+	else:
+		RunState.save()
+	_show_stage()
+
+
+func _show_stage() -> void:
+	var st: Dictionary = RunState.stage
+	match str(st.get("screen", "map")):
+		"battle":
+			_show_battle(st)
+		"units":
+			_show_units(st)
+		"pick_slot":
+			_show_pick_slot(st)
+		"relics":
+			_show_relics(st)
+		"shrine":
+			_show_shrine(st)
+		"camp":
+			_menu("Campfire", "Your company rests. You recover %d HP." % st["amount"], [["March on", "", _march_on]])
+		"end":
+			_show_end(st)
+		_:
+			_show_map()
+
+
+func _march_on() -> void:
+	_go({"screen": "map"})
 
 
 func _show_map() -> void:
 	Sound.music("camp")
 	var m := MapScreen.new()
 	m.node_selected.connect(_on_node)
+	m.menu_requested.connect(_pause)
 	_swap(m)
 
 
@@ -61,64 +200,108 @@ func _on_node(p: Vector2i) -> void:
 	var type: String = RunState.map[p.x][p.y]["type"]
 	match type:
 		"battle", "elite", "boss":
-			_battle(type, p.x)
+			_go({"screen": "battle", "type": type, "enemy": RunState.enemy_for(type, p.x)})
 		"recruit":
-			_offer_units("Recruiting Post", "Fresh volunteers gather under your banner.", 2)
+			_go(_units_stage("Recruiting Post", "Fresh volunteers gather under your banner.", 2))
 		"rest":
 			var amount := int(RunState.max_hp * 0.35)
 			RunState.heal(amount)
-			_menu("Campfire", "Your company rests. You recover %d HP." % amount, [["March on", "", _show_map]])
+			_go({"screen": "camp", "amount": amount})
 		"shrine":
-			_shrine()
+			_go({"screen": "shrine", "offers": RunState.relic_offers(2)})
 
 
-func _battle(type: String, layer: int) -> void:
-	var e := RunState.enemy_for(type, layer)
-	var player := BattleSide.new(RunState.hero["name"], RunState.mods(), RunState.army_list(),
-		RunState.hp, RunState.max_hp, RunState.rng, RunState.hero["ability"])
-	player.slots = GameData.slot_counts(RunState.slots)
-	var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
+## A battle starts fresh from its enemy, or resumes from its last checkpoint.
+func _show_battle(st: Dictionary) -> void:
 	var b := BattleScreen.new()
-	b.setup(player, enemy, type.capitalize())
-	b.finished.connect(func(won: bool, hp_left: int): _battle_done(type, won, hp_left))
+	var label: String = str(st["type"]).capitalize()
+	var snap: Dictionary = st.get("snapshot", {})
+	if snap.is_empty():
+		var e: Dictionary = st["enemy"]
+		var player := BattleSide.new(RunState.hero["name"], RunState.mods(), RunState.army_list(),
+			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero["ability"])
+		player.slots = GameData.slot_counts(RunState.slots)
+		var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
+		b.setup(player, enemy, label)
+	else:
+		b.setup(BattleSide.from_dict(snap["sides"][0], RunState.rng),
+			BattleSide.from_dict(snap["sides"][1], RunState.rng), label)
+		b.resume = snap
+	# Bound to this battle: one that was left (Save and quit) may still finish an animation before it is
+	# freed, and must not save over the run or end it.
+	b.finished.connect(_battle_done.bind(str(st["type"]), b))
+	b.checkpoint.connect(_on_checkpoint.bind(b))
+	b.menu_requested.connect(_pause)
 	Sound.music("battle")
 	_swap(b)
 
 
-func _battle_done(type: String, won: bool, hp_left: int) -> void:
+func _on_checkpoint(snap: Dictionary, b: Node) -> void:
+	if b != current:
+		return
+	RunState.stage["snapshot"] = snap
+	RunState.save()
+
+
+func _battle_done(won: bool, hp_left: int, type: String, b: Node) -> void:
+	if b != current:
+		return
 	RunState.hp = hp_left
 	if not won:
-		_menu("Defeat", "Your banner falls. The run is over.", [["Back to title", "", _title]])
+		_go({"screen": "end", "won": false})
 		return
 	RunState.heal(int(RunState.mods().get("heal_after", 0)))
 	match type:
 		"boss":
-			_menu("Victory!", "The Grey Emperor is broken. The march is won.", [["Back to title", "", _title]],
-				"banners")
+			_go({"screen": "end", "won": true})
 		"elite":
-			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
+			var offers := RunState.relic_offers(3)
+			if offers.is_empty():
+				_go(_units_stage("Elite defeated!", "Among the spoils you find something of power.", 2))
+			else:
+				_go({"screen": "relics", "title": "Elite defeated!",
+					"body": "Among the spoils you find something of power.", "offers": offers})
 		_:
-			_offer_units("Victory!", "Survivors of the field ask to join you.", 1)
+			_go(_units_stage("Victory!", "Survivors of the field ask to join you.", 1))
+
+
+func _show_end(st: Dictionary) -> void:
+	if st.get("won", false):
+		_menu("Victory!", "The Grey Emperor is broken. The march is won.", [["Back to title", "", _title]],
+			"banners")
+	else:
+		_menu("Defeat", "Your banner falls. The run is over.", [["Back to title", "", _title]])
 
 
 ## Every core slot gives the same number of units (GameData.SLOTS), so troops join as a Muster (count
-## more in every slot) or retrain one slot as a new troop.
-func _offer_units(title: String, body: String, count: int) -> void:
+## more in every slot) or retrain one slot as a new troop. The offers are rolled here, once.
+func _units_stage(title: String, body: String, count: int) -> Dictionary:
+	return {"screen": "units", "title": title, "body": body, "count": count, "offers": RunState.unit_offers(2)}
+
+
+func _show_units(st: Dictionary) -> void:
+	var count: int = st["count"]
 	var opts: Array = []
 	if RunState.can_muster(count):
 		opts.append(["Muster: +%d in every slot" % count,
 			"%d more of each troop you lead." % count, _muster.bind(count),
 			RunState.slots.map(func(u): return [u, 0])])
-	for uid in RunState.unit_offers(2):
+	for uid in st["offers"]:
 		var d: Dictionary = GameData.UNITS[uid]
 		opts.append(["Retrain a slot as %s" % d["name"],
 			"%s  (ATK %d, HP %d, charge %d)" % [d["desc"], d["atk"], d["hp"], d["charge"]],
-			_pick_slot.bind(uid), [[uid, 0]]])
-	opts.append(["Bind wounds", "Heal 5 HP instead.", func(): RunState.heal(5); _show_map()])
-	_menu(title, body + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
+			_go.bind({"screen": "pick_slot", "uid": uid, "from": st}), [[uid, 0]]])
+	opts.append(["Bind wounds", "Heal 5 HP instead.", _bind_wounds])
+	_menu(st["title"], st["body"] + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
 
 
-func _pick_slot(uid: String) -> void:
+func _bind_wounds() -> void:
+	RunState.heal(5)
+	_march_on()
+
+
+func _show_pick_slot(st: Dictionary) -> void:
+	var uid: String = st["uid"]
 	var opts: Array = []
 	var name_: String = GameData.unit(uid)["name"]
 	for i in RunState.slots.size():
@@ -132,39 +315,41 @@ func _pick_slot(uid: String) -> void:
 		opts.append(["Replace your %s" % GameData.unit(old)["name"],
 			"%d %s become %s.%s" % [RunState.per_slot, GameData.unit(old)["name"], name_, note],
 			_retrain.bind(i, uid), [[old, RunState.per_slot]]])
+	if st.has("from"):
+		opts.append(["Back", "", _go.bind(st["from"])])
 	_menu("Retrain", "Which troop makes way for the %s?" % name_, opts)
 
 
 func _muster(count: int) -> void:
 	RunState.muster(count)
-	_show_map()
+	_march_on()
 
 
 func _retrain(slot: int, uid: String) -> void:
 	RunState.retrain(slot, uid)
-	_show_map()
+	_march_on()
 
 
-func _offer_relics(title: String, body: String) -> void:
-	var offers := RunState.relic_offers(3)
-	if offers.is_empty():
-		_offer_units(title, body, 2)
-		return
+func _show_relics(st: Dictionary) -> void:
 	var opts: Array = []
-	for r in offers:
+	for r in st["offers"]:
 		var d: Dictionary = GameData.RELICS[r]
-		opts.append([d["name"], d["desc"], func(): RunState.relics.append(r); _show_map()])
-	_menu(title, body, opts)
+		opts.append([d["name"], d["desc"], _take_relic.bind(r, 0)])
+	_menu(st["title"], st["body"], opts)
 
 
-func _shrine() -> void:
-	var offers := RunState.relic_offers(2)
+func _take_relic(r: String, cost: int) -> void:
+	RunState.hp = maxi(1, RunState.hp - cost)
+	RunState.relics.append(r)
+	_march_on()
+
+
+func _show_shrine(st: Dictionary) -> void:
 	var opts: Array = []
-	for r in offers:
+	for r in st["offers"]:
 		var d: Dictionary = GameData.RELICS[r]
-		opts.append(["Take the %s (costs 6 HP)" % d["name"], d["desc"],
-			func(): RunState.hp = maxi(1, RunState.hp - 6); RunState.relics.append(r); _show_map()])
-	opts.append(["Leave it be", "", _show_map])
+		opts.append(["Take the %s (costs 6 HP)" % d["name"], d["desc"], _take_relic.bind(r, 6)])
+	opts.append(["Leave it be", "", _march_on])
 	_menu("Forgotten Shrine", "An old altar hums. Its gifts are paid for in blood.", opts)
 
 

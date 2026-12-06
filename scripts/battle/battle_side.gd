@@ -72,6 +72,30 @@ func clone() -> BattleSide:
 	return s
 
 
+## Everything a save needs to rebuild this side (plain values only; see from_dict). The RNG is the run's
+## and is saved with it.
+func to_dict() -> Dictionary:
+	return {"name": name, "mods": mods.duplicate(true), "hp": hp, "max_hp": max_hp, "meter": meter,
+		"ability": ability, "level": level, "levels": levels.duplicate(), "slots": slots.duplicate(),
+		"reserve": reserve.duplicate(), "columns": columns.duplicate(true), "fusions": fusions,
+		"side_turns": side_turns, "free_at": free_at, "next_id": _next_id}
+
+
+static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
+	var s := BattleSide.new(d["name"], d["mods"], d["reserve"], d["hp"], d["max_hp"], rng_, d["ability"])
+	s.columns = d["columns"].duplicate(true)
+	s._relink()
+	s.meter = d["meter"]
+	s.level = d["level"]
+	s.levels = d["levels"]
+	s.slots = d["slots"]
+	s.fusions = d["fusions"]
+	s.side_turns = d["side_turns"]
+	s.free_at = d["free_at"]
+	s._next_id = d["next_id"]
+	return s
+
+
 ## A deep copy gives each column its own copy of a wide piece: make both columns share one again.
 func _relink() -> void:
 	for c in COLS - 1:
@@ -770,7 +794,7 @@ func resolve() -> Dictionary:
 ## Fusion (the user's rule, 2026-12-05): a new banner that stands right behind a charging banner of its
 ## colour and size fuses into it (a core banner into a core banner, an elite into an elite, a champion
 ## into a champion in both its columns). The front banner keeps its timer, troop and skill and gains
-## power (_fuse_into); the new banner's units join it (they return to the reserve when it strikes) and
+## the new banner's power, but not its skill (_fuse_into); the new banner's units join it (they return to the reserve when it strikes) and
 ## its rows free up. fresh: ids of the banners made in the last wave. Returns [[front, new banner,
 ## power gained now], ...].
 func _fuse(fresh: Array) -> Array:
@@ -814,7 +838,7 @@ func _can_fuse(a: Dictionary, b: Dictionary) -> bool:
 
 ## Front banner a takes in b: it gains _fuse_gain() power, b's units and b's meter. A growing elite or
 ## champion gains it on the power it grows to (and half on where it started), so it still grows evenly,
-## to twice as much. Returns the power it gained now.
+## to both banners' power together. Returns the power it gained now.
 func _fuse_into(a: Dictionary, b: Dictionary) -> int:
 	var gain := _fuse_gain(a, b)
 	if a.has("full"):
@@ -830,11 +854,11 @@ func _fuse_into(a: Dictionary, b: Dictionary) -> int:
 	return gain
 
 
-## What fusing adds to the front banner: its own power once more (an elite's or champion's full power), so
-## it fights as twice its troop. (Adding the new banner's power would let a Brute banner strike with an
-## Archer's timer.) The rule sims also try that ("add").
-func _fuse_gain(a: Dictionary, _b: Dictionary) -> int:
-	return int(a["base"])
+## What fusing adds to the front banner: the new banner's power (an elite's or champion's full power), not
+## its skill (the user, 2026-12-06, "for now": a Brute banner fused into Archers strikes for 7 after one
+## turn). The rule sims also try doubling the front banner instead ("double").
+func _fuse_gain(_a: Dictionary, b: Dictionary) -> int:
+	return int(b["base"])
 
 
 ## A wall right behind another wall merges into it, up to double a single wall's strength. Its stones

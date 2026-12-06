@@ -17,6 +17,10 @@ var relics: Array = []
 var map: Array = [] ## Array of layers; each layer is an Array of node Dictionaries
 var pos := Vector2i(-1, -1)
 var rng := RandomNumberGenerator.new()
+var slot := -1 ## the save slot this run lives in (SaveGame), -1 for none
+## The screen the run is on, as plain data with every random pick made (see main.gd), so a saved run
+## resumes on the same screen with the same choices. A battle adds its last checkpoint ("snapshot").
+var stage: Dictionary = {}
 
 
 func new_run(id: String, seed_value: int = 0) -> void:
@@ -35,8 +39,62 @@ func new_run(id: String, seed_value: int = 0) -> void:
 	_rebuild_army()
 	relics = []
 	pos = Vector2i(-1, -1)
+	stage = {}
 	generate_map()
 
+
+# ---------------------------------------------------------------- saving
+
+## Everything a save needs (plain values; the hero and the army are rebuilt from hero_id and the slots).
+func to_dict() -> Dictionary:
+	return {"hero_id": hero_id, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
+		"big": big.duplicate(), "relics": relics.duplicate(), "map": map.duplicate(true), "pos": pos,
+		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true)}
+
+
+func load_dict(d: Dictionary) -> void:
+	hero_id = d["hero_id"]
+	hero = GameData.HEROES[hero_id]
+	hp = d["hp"]
+	max_hp = d["max_hp"]
+	slots = d["slots"].duplicate()
+	per_slot = d["per_slot"]
+	big = d["big"].duplicate()
+	relics = d["relics"].duplicate()
+	map = d["map"].duplicate(true)
+	pos = d["pos"]
+	rng.seed = d["rng_seed"]
+	rng.state = d["rng_state"] # after the seed, which resets the state
+	stage = d["stage"].duplicate(true)
+	_rebuild_army()
+
+
+## What the slot list shows: the hero, where the run stands and its army.
+func save_meta() -> Dictionary:
+	var where := "On the march"
+	match str(stage.get("screen", "map")):
+		"battle":
+			where = {"elite": "Fighting an elite", "boss": "Storming the keep"}.get(stage.get("type"), "In battle")
+		"units", "pick_slot", "relics":
+			where = "Taking the spoils"
+		"camp":
+			where = "At camp"
+		"shrine":
+			where = "At a shrine"
+	var ports: Array = []
+	for uid in army:
+		ports.append([uid, army[uid]])
+	return {"hero": "%s %s" % [hero.get("name", ""), hero.get("title", "")], "where": where, "hp": hp,
+		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports}
+
+
+## Autosave into this run's slot (main.gd calls it whenever the run moves on, and at battle checkpoints).
+func save() -> void:
+	if slot >= 0 and not hero_id.is_empty():
+		SaveGame.write(slot, save_meta(), to_dict())
+
+
+# ---------------------------------------------------------------- run
 
 func mods() -> Dictionary:
 	var m := {}
