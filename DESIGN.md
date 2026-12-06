@@ -432,6 +432,10 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   milestone. The settings page (title and pause menu) has music and effects volume and the animation
   speed, and a colour-blind mode (Off, Deuteranopia, Protanopia, Tritanopia): the team colours best
   told apart by that type, with heraldic hatching on tiles and banners as well.
+- **How to play** (the user, 2026-12-06: a tutorial with animated examples): 9 short pages (moving,
+  banners, the charge, walls, cascades, linked charges, fusion, elites and champions, your hero), each
+  with a demo the real battle plays by itself. A new player sees it after choosing a name; it opens from
+  the title and the pause menu too. A guided first battle could come with the campaign.
 - **Player name** (the user, 2026-12-06): asked on first launch and kept with every save (with a random
   player id), so human playtests can tell who did what. It can be changed in the settings.
 
@@ -451,8 +455,10 @@ scripts/
   battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
   audio/synth.gd        sound effects and music synthesized in code
   audio/sound.gd        autoload "Sound": plays effects, switches music
-  screens/menu_screen.gd generic choice screen (menus, rewards, events, settings), with a text field
-                        and sliders
+  screens/menu_screen.gd generic choice screen (menus, rewards, events, settings), with a text field,
+                        sliders and a live demo (How to play)
+  screens/lessons.gd    the How to play pages: text, starting boards and moves of each demo
+  battle/demo_battle.gd a battle that plays a lesson by itself, through the real view and touch code
   screens/map_screen.gd woodcut route map (quick fight)
 tests/
   test_rules.gd         unit tests + 16 AI-vs-AI battles

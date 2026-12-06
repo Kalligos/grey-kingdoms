@@ -8,6 +8,7 @@ extends Node
 ## any moment and Continue picks up from the last checkpoint. The end of a run frees its slot.
 
 const BattleScreen := preload("res://scripts/battle/battle.gd")
+const DemoScreen := preload("res://scripts/battle/demo_battle.gd")
 
 var current: Node = null
 var overlay: Node = null ## the pause menu over a battle or the map
@@ -18,7 +19,7 @@ func _ready() -> void:
 	if Profile.has_name():
 		_title()
 	else:
-		_ask_name(_title)
+		_ask_name(_how_to.bind(0, _title)) # a new player sees How to play first
 
 
 func _swap(n: Node) -> void:
@@ -45,6 +46,7 @@ func _title() -> void:
 		var m := SaveGame.meta(last)
 		opts.append(["Continue", "Slot %d: %s. %s" % [last + 1, m["hero"], _describe(m)], _resume.bind(last)])
 	opts.append(["Save slots", "Start a new run, or carry on with another.", _slots])
+	opts.append(["How to play", "", _how_to.bind(0, _title)])
 	opts.append(["Settings", "", _settings])
 	_menu("Records of the\nGrey Kingdoms",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.\n\nPlaying as %s." % Profile.player_name(),
@@ -66,6 +68,30 @@ func _name_done(then: Callable) -> void:
 		return
 	Profile.set_player_name(n)
 	then.call()
+
+
+## How to play (the user, 2026-12-06: a tutorial with animated examples): a page per lesson (Lessons),
+## each with a demo that plays itself (DemoBattle). done: where Close on the first page and Done on the
+## last lead. From the pause menu it opens over the battle or the map.
+func _how_to(page: int, done: Callable, paused: bool = false) -> void:
+	var pages := Lessons.PAGES
+	var l: Dictionary = pages[page]
+	var opts: Array = []
+	if page + 1 < pages.size():
+		opts.append(["Next: %s" % pages[page + 1]["title"], "", _how_to.bind(page + 1, done, paused)])
+	else:
+		opts.append(["Done", "", done])
+	if page > 0:
+		opts.append(["Back", "", _how_to.bind(page - 1, done, paused)])
+	else:
+		opts.append(["Close", "", done])
+	var m := MenuScreen.new().setup(l["title"], l["body"], opts)
+	m.with_demo(DemoScreen.new(page), l["view"]).with_note("%d/%d" % [page + 1, pages.size()])
+	if paused:
+		_show_overlay(m)
+	else:
+		Sound.music("camp")
+		_swap(m)
 
 
 ## Volumes, animation speed, colour-blind mode and the player's name. From the pause menu it opens over
@@ -206,6 +232,7 @@ func _pause() -> void:
 func _pause_menu() -> void:
 	_show_overlay(MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
 		["Resume", "", _unpause],
+		["How to play", "", _how_to.bind(0, _pause_menu, true)],
 		["Settings", "", _settings.bind(true)],
 		["Save and quit", "Back to the title. Continue from the same moment later.", _title]]))
 

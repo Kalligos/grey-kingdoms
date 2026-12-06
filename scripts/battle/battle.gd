@@ -139,12 +139,7 @@ func _start_turn(who: int, turn_seed: int = -1) -> void:
 	skipping = false
 	queued = []
 	_clear_selection()
-	# Checkpoint before anything moves. The AI breaks ties with the global RNG, so it is seeded here from
-	# the run's RNG and the seed is saved too: a resumed turn plays out the same way.
-	if turn_seed < 0:
-		turn_seed = sides[who].rng.randi()
-	seed(turn_seed)
-	checkpoint.emit(_snapshot({"turn": who, "phase": "start", "turn_seed": turn_seed}))
+	_seed_turn(who, turn_seed)
 	var ready: Array = sides[who].start_turn()
 	await _play_changes() # timers tick (linked formations gain their bonus here)
 	var cascades: int = await _settle(who)
@@ -159,6 +154,15 @@ func _start_turn(who: int, turn_seed: int = -1) -> void:
 		_run_ai()
 	else:
 		_set_ready()
+
+
+## Checkpoint before anything moves. The AI breaks ties with the global RNG, so it is seeded here from
+## the run's RNG and the seed is saved too: a resumed turn plays out the same way. (A demo skips this.)
+func _seed_turn(who: int, turn_seed: int) -> void:
+	if turn_seed < 0:
+		turn_seed = sides[who].rng.randi()
+	seed(turn_seed)
+	checkpoint.emit(_snapshot({"turn": who, "phase": "start", "turn_seed": turn_seed}))
 
 
 func _end_turn() -> void:

@@ -12,6 +12,9 @@ extends Control
 ## an invisible LineEdit takes the typing, and Enter presses the first choice. On the web build a tap on
 ## the field opens the browser's own text prompt instead, the one way a phone reliably shows its keyboard.
 ## with_slider() adds a notched bar under the body and field (the settings): tap a notch or drag along it.
+## with_demo() shows a node that draws a 720x1280 screen (a DemoBattle, for How to play) between the title
+## and the body: it renders into a SubViewport and the page shows strips of it, stacked. with_note() puts
+## a short note in the page's top right corner (the page number).
 
 const PX := PixelArt.SCALE ## design units per art pixel
 const AW := 180
@@ -32,6 +35,10 @@ const FIELD_GAP := 8 ## below the field
 const BAR_H := 20 ## a slider's bar, art pixels (80 design units)
 const SLIDER_H := 30 ## its label line, then the bar
 const SLIDER_GAP := 7 ## below a slider
+const DEMO_X := 8 ## the demo's strips: their art x on the page and on the demo's screen
+const DEMO_W := 164
+const DEMO_GAP := 3 ## between two strips
+const DEMO_BELOW := 8 ## between the demo and the body
 
 var field_text := "" ## what the text field holds
 var _field := false
@@ -43,6 +50,11 @@ var _field_tap: Control = null ## the LineEdit, or on the web a Button that open
 var _blink := 0.0
 var _sliders: Array = [] ## {label, min, max, value, names, cb, y}
 var _drag := -1 ## the slider being dragged
+var _demo: Node = null
+var _demo_view: Array = [] ## strips of the demo's screen, [top, bottom] in art pixels
+var _demo_vp: SubViewport = null
+var _demo_y := 0
+var _note := ""
 var _title := ""
 var _body := ""
 var _options: Array = []
@@ -74,6 +86,19 @@ func with_field(text: String, hint: String, chars: String, max_len: int) -> Menu
 	return self
 
 
+## A demo between the title and the body: node draws a whole 180x320 art-pixel screen at 4x (a
+## DemoBattle) and the page shows the strips in view ([top, bottom] art rows), one under the other.
+func with_demo(node: Node, view: Array) -> MenuScreen:
+	_demo = node
+	_demo_view = view
+	return self
+
+
+func with_note(text: String) -> MenuScreen:
+	_note = text
+	return self
+
+
 ## A notched bar for a value from lo to hi (hi notches; lo is 0 or 1). It shows names[value - lo] if
 ## given, else the number (0 is "Off"). cb(value, final) is called as it moves, with final true when the
 ## finger lifts.
@@ -102,6 +127,13 @@ func _ready() -> void:
 		_buttons.append(b)
 	if _field: # after the choices, so their buttons keep the options' order
 		_make_field()
+	if _demo != null:
+		_demo_vp = SubViewport.new()
+		_demo_vp.size = Vector2i(AW * PX, AH * PX)
+		_demo_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_demo_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+		add_child(_demo_vp)
+		_demo_vp.add_child(_demo)
 	_fit()
 
 
@@ -241,6 +273,9 @@ func _layout() -> void:
 	_plates = []
 	var h := BANNERS_H if _art == "banners" else 0
 	h += _title_lines.size() * 13 - 3 + 12 # title, then the rule
+	var above_demo := h
+	if _demo != null:
+		h += _demo_h() + DEMO_BELOW
 	if not _body_lines.is_empty():
 		h += _body_lines.size() * LINE - 2 + 9
 	var above_field := h
@@ -264,6 +299,7 @@ func _layout() -> void:
 		h -= GAP
 	_top = PAGE.position.y + maxi(8, (PAGE.size.y - h) / 2)
 	_field_y = _top + above_field
+	_demo_y = _top + above_demo
 	for k in _sliders.size():
 		_sliders[k]["y"] = _top + above_sliders + k * (SLIDER_H + SLIDER_GAP)
 	var y := _top + h
@@ -292,6 +328,11 @@ func _draw() -> void:
 		y += 13
 	PixelArt.rule(self, o, AW / 2, y + 1, 28)
 	y += 12
+	if _demo != null:
+		_draw_demo(o)
+		y += _demo_h() + DEMO_BELOW
+	if _note != "":
+		PixelArt.text(self, o, _note, PAGE.end.x - 5 - PixelArt.text_width(_note), PAGE.position.y + 4, FADED)
 	for s in _body_lines:
 		PixelArt.text(self, o, s, floori((AW - PixelArt.text_width(s)) / 2.0), y, INK)
 		y += LINE
@@ -301,6 +342,26 @@ func _draw() -> void:
 		_draw_slider(o, sl)
 	for i in _plates.size():
 		_draw_plate(o, i)
+
+
+func _demo_h() -> int:
+	var h := -DEMO_GAP
+	for s in _demo_view:
+		h += int(s[1]) - int(s[0]) + DEMO_GAP
+	return h
+
+
+## The demo's strips, each in an ink frame with a shadow like the plates'.
+func _draw_demo(o: Vector2) -> void:
+	var tex := _demo_vp.get_texture()
+	var y := _demo_y
+	for s in _demo_view:
+		var h: int = int(s[1]) - int(s[0])
+		PixelArt.rect(self, o, DEMO_X + 1, y + 1, DEMO_W + 1, h + 1, INK)
+		draw_texture_rect_region(tex, Rect2(o + Vector2(DEMO_X, y) * PX, Vector2(DEMO_W, h) * PX),
+			Rect2(Vector2(DEMO_X, int(s[0])) * PX, Vector2(DEMO_W, h) * PX))
+		PixelArt.frame(self, o, DEMO_X - 1, y - 1, DEMO_W + 2, h + 2, INK)
+		y += h + DEMO_GAP
 
 
 ## The label (red initial) and its value, then the bar: a plate with a notch per step, filled in ink up to

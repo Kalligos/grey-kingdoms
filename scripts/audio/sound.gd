@@ -12,6 +12,7 @@ var _music: AudioStreamPlayer
 var _last := {}
 var _want := ""
 var _fade: Tween = null ## the music fading in
+var damp_db := 0.0 ## added to every effect: the How to play demos play theirs quieter
 
 
 func _ready() -> void:
@@ -51,7 +52,7 @@ func play(sound: String, pitch: float = 1.0, db: float = 0.0) -> void:
 			break
 	voice.stream = Synth.sfx(sound)
 	voice.pitch_scale = pitch
-	voice.volume_db = level_db("sfx", SFX_DB) + db
+	voice.volume_db = level_db("sfx", SFX_DB) + db + damp_db
 	voice.play()
 
 

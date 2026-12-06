@@ -61,6 +61,14 @@ and README.md for how to run, test and deploy.
   page opens from the title and the pause menu. `MenuScreen.with_field` (the name, typed into an
   invisible `LineEdit`; on the web a tap opens the browser's `prompt()`, as phones don't reliably show a
   keyboard for Godot's) and `with_slider` (notched bars) build these screens.
+- How to play (user, 2026-12-06: a tutorial with animated examples): 9 pages from the title and the pause
+  menu, and after the name on first launch (`main._how_to`). `scripts/screens/lessons.gd`: `Lessons`, each
+  page's text, starting boards and finger moves (no autoloads: `test_rules` plays every lesson on the rules
+  and checks it still shows what its text says, so a rules change that breaks a lesson fails the tests).
+  `scripts/battle/demo_battle.gd`: a `Battle` that plays a lesson by itself, its finger pressing and
+  dragging through the battle's own touch code, so a demo always looks like the real game. It saves
+  nothing, skips the turn's RNG seed (`_seed_turn`), its enemy only ends its turn, and its sounds play
+  quieter (`Sound.damp_db`). `MenuScreen.with_demo` renders it in a SubViewport and shows strips of it.
 
 ## Commands
 ```

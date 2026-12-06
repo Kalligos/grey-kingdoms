@@ -10,9 +10,10 @@ var main: Node
 var frames := 0
 var battles := 0
 var actions := 0
-var phase := "name" ## name, title, settings, title2, slots, hero, play, then quit_ready / quit_enemy while testing resumes
+var phase := "name" ## name, lessons (How to play), title, settings, title2, slots, hero, play, then quit_ready / quit_enemy while testing resumes
 var expect: Dictionary = {} ## the checkpoint a resumed battle must come back as
 var resumes := 0
+var lesson_frames := 0
 var failures := 0
 
 
@@ -30,6 +31,32 @@ func check(cond: bool, msg: String) -> void:
 	if not cond:
 		failures += 1
 		print("FAIL: ", msg)
+
+
+## How to play, shown after the name on first launch: the first page's demo plays a whole round, then
+## Next through every page (each demo gets to start) to Done.
+func _lesson_page(cur: Control, title: String) -> bool:
+	lesson_frames += 1
+	if phase == "lessons":
+		check(title == Lessons.PAGES[0]["title"], "How to play opens after the name")
+		phase = "lesson_wait"
+		lesson_frames = 0
+	if phase == "lesson_wait":
+		var rounds: int = cur.get("_demo").rounds
+		if rounds < 1 and lesson_frames < 20000:
+			return false
+		check(rounds >= 1, "the first demo plays to the end")
+		phase = "lesson_next"
+		lesson_frames = 0
+	if lesson_frames < 30:
+		return false
+	lesson_frames = 0
+	print("lesson: ", title)
+	if press(cur, "Next"):
+		return false
+	check(press(cur, "Done"), "the last page has Done")
+	phase = "title"
+	return false
 
 
 ## Presses the menu option whose label starts with prefix.
@@ -62,6 +89,8 @@ func _process(_d: float) -> bool:
 			return false
 		var title: String = cur.get("_title")
 		var body: String = cur.get("_body")
+		if cur.get("_demo") != null:
+			return _lesson_page(cur, title)
 		print("menu: ", title.replace("\n", " "), " | HP ", rs.hp)
 		if title == "Your name":
 			check(phase == "name", "the name is asked only on first launch")
@@ -70,7 +99,7 @@ func _process(_d: float) -> bool:
 			check(main.current == cur, "an empty name is refused")
 			edit.text = "  Smoke  Tester!"
 			edit.text_changed.emit(edit.text)
-			phase = "title"
+			phase = "lessons"
 			press(cur, "Done")
 			check(Profile.player_name() == "Smoke Tester", "the name is cleaned and kept: " + Profile.player_name())
 		elif title.begins_with("Records of the"):
@@ -127,6 +156,9 @@ func _process(_d: float) -> bool:
 			check(cur.paused, "the pause menu pauses the battle")
 			main._settings(true)
 			check(main.overlay != null and main.overlay.get("_title") == "Settings", "settings open from the pause menu")
+			main._how_to(4, main._pause_menu, true)
+			check(main.overlay != null and main.overlay.get("_title") == Lessons.PAGES[4]["title"] and cur.paused,
+				"How to play opens over the paused battle")
 			main._set_speed(4, true)
 			check(cur.anim_speed == 1.3, "the speed setting reaches a paused battle")
 			main._set_speed(3, true)

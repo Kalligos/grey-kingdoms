@@ -762,6 +762,27 @@ func _init() -> void:
 	PixelArt.set_colorblind(0)
 	check(PixelArt.unit_tex("spear", 0).get_image().get_data() == plain.get_data(), "off gives today's tiles back")
 
+	# How to play: every lesson's moves still show what its text says (Lessons, DemoBattle)
+	var lz: Array = []
+	for i in Lessons.PAGES.size():
+		lz.append(play_lesson(i))
+		check(lz[i]["ok"], "lesson %d: every step can be made" % i)
+	check(lz[0]["formations"] == 0 and lz[0]["walls"] == 0 and lz[0]["actions"] == 0, "moving troops: 3 moves, no match")
+	var ranks: Array = lz[1]["made"].map(func(f): return [f["troop"], f["rank"]])
+	check(ranks == [["spear", "empowered"], ["archer", "standard"], ["militia", "neutral"]],
+		"banners: empowered, standard and militia: %s" % str(ranks))
+	check(lz[2]["strikes"].size() == 1 and lz[2]["strikes"][0]["kills"] == 2 and lz[2]["foe"].hp == 27,
+		"the charge breaks two units and hits the hero for 3")
+	check(lz[3]["walls"] == 3 and lz[3]["foe_strikes"].size() == 1 and lz[3]["foe_strikes"][0]["hits"][0]["wall"]
+		and lz[3]["me"].hp == 30, "walls form and stop the enemy's charge")
+	check(lz[4]["bonus"] == 1 and lz[4]["formations"] == 1, "dismissing sets off a cascade: +1 action")
+	check(lz[5]["strikes"].size() == 2 and lz[5]["strikes"].all(func(r): return r["power"] > 0)
+		and lz[5]["made"].all(func(f): return int(f.get("link", 0)) == 2), "two linked banners strike together")
+	check(lz[6]["fusions"] == 1 and lz[6]["made"][0]["power"] == 10, "fusion: 5 + 5")
+	check(lz[7]["made"].size() == 2 and lz[7]["made"][0].get("elite", false) and lz[7]["made"][1].get("champion", false)
+		and lz[7]["made"][0]["power"] * 2 == lz[7]["made"][0]["full"], "an elite and a champion charge, at half power")
+	check(lz[8]["placed"] > 0 and lz[8]["extra"] == 2, "reinforce, then Rally: +2 actions")
+
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
 	var total_turns := 0
@@ -774,6 +795,61 @@ func _init() -> void:
 
 	print("ALL PASSED" if failures == 0 else "%d FAILURES" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+
+## Plays a lesson's steps on the rules alone, as its demo does through the view (an end of turn: the
+## enemy's turn, in which it only strikes, then yours). "made": the banners the steps made, as they stand
+## at the end (fused ones as the front banner).
+func play_lesson(i: int) -> Dictionary:
+	var sd := Lessons.sides(i)
+	var me: BattleSide = sd[0]
+	var foe: BattleSide = sd[1]
+	var out := {"me": me, "foe": foe, "ok": true, "formations": 0, "walls": 0, "bonus": 0, "fusions": 0,
+		"strikes": [], "foe_strikes": [], "placed": 0, "extra": 0, "made": [], "actions": me.actions_per_turn()}
+	var ids: Array = []
+	for st in Lessons.PAGES[i]["steps"]:
+		var r := {}
+		match st[0]:
+			"drag":
+				out["ok"] = out["ok"] and me.can_pick(st[1]) and me.can_move(st[1], st[2]) and out["actions"] > 0
+				r = me.move(st[1], st[2])
+				out["actions"] -= 1
+			"dismiss":
+				out["ok"] = out["ok"] and me.can_delete(st[1], st[2]) and out["actions"] > 0
+				r = me.delete(st[1], st[2])
+				out["actions"] -= 1
+			"tap":
+				match st[1]:
+					"reinforce":
+						var before := me.reserve.size()
+						out["actions"] -= me.call_reinforcements()
+						out["placed"] = before - me.reserve.size()
+					"ability":
+						out["ok"] = out["ok"] and me.can_use_ability()
+						out["extra"] = int(me.use_ability(foe).get("actions", 0))
+					"end":
+						var ready := foe.start_turn()
+						foe.settle()
+						for rd in ready:
+							out["foe_strikes"].append(foe.strike(rd[0], rd[1], me))
+						me.settle()
+						ready = me.start_turn()
+						for rd in ready:
+							out["strikes"].append(me.strike(rd[0], rd[1], foe))
+		out["formations"] += int(r.get("formations", 0))
+		out["walls"] += int(r.get("walls", 0))
+		out["bonus"] += int(r.get("bonus", 0))
+		out["fusions"] += int(r.get("fusions", 0))
+		for e in r.get("events", []): # the banner itself, while it stands (it is the same Dictionary later)
+			var id_: int = e["into"] if e["type"] == "fusion" else e["id"]
+			if e["type"] == "wall" or ids.has(id_):
+				continue
+			ids.append(id_)
+			for q in me.pieces():
+				if q[1]["id"] == id_:
+					out["made"].append(q[1])
+	return out
 
 
 ## The formation that three units (front to back, same colour) make.
