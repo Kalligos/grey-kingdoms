@@ -7,11 +7,13 @@ extends Control
 ## no hover state; a pressed plate sinks.
 ## options: Array of [label: String, description: String, callback: Callable, portraits: Array (optional:
 ## [unit id, count] pairs, count 0 = no badge)]
-## art: "" or "banners" (three hanging banners above the title).
+## art: "" or "banners" (three hanging banners above the title) or "tiles" (a strip of the board, with troops
+## in the three colours: the settings, where the colours change).
 ## with_field() adds a text field under the body (the player's name). Its text is drawn in the pixel font;
 ## an invisible LineEdit takes the typing, and Enter presses the first choice. On the web build a tap on
 ## the field opens the browser's own text prompt instead, the one way a phone reliably shows its keyboard.
 ## with_slider() adds a notched bar under the body and field (the settings): tap a notch or drag along it.
+## slider_off() greys one out and shows why (the palette, while colour-blind mode is on).
 ## with_demo() shows a node that draws a 720x1280 screen (a DemoBattle, for How to play) between the title
 ## and the body: it renders into a SubViewport and the page shows strips of it, stacked. with_note() puts
 ## a short note in the page's top right corner (the page number).
@@ -28,6 +30,8 @@ const LINE := 7 ## from one text line to the next
 const GAP := 4 ## between plates
 const MIN_PLATE := 20 ## 80 design units, a comfortable tap target
 const BANNERS_H := 70 ## the title art
+const TILES_H := 31 ## the settings' strip of the board, and the gap below it
+const TILES := [["spear", 0], ["shield", 1], ["rider", 2], ["archer", 0], ["man_at_arms", 1], ["mystic", 2]]
 const INK := PixelArt.INK
 const FADED := Color("#5d5340") ## descriptions: ink worn into the paper
 const FIELD_H := 22 ## the text field, art pixels (88 design units)
@@ -48,7 +52,7 @@ var _field_max := 0
 var _field_y := 0
 var _field_tap: Control = null ## the LineEdit, or on the web a Button that opens the browser's prompt
 var _blink := 0.0
-var _sliders: Array = [] ## {label, min, max, value, names, cb, y}
+var _sliders: Array = [] ## {label, min, max, value, names, cb, y, off: why it is greyed out ("" if not)}
 var _drag := -1 ## the slider being dragged
 var _demo: Node = null
 var _demo_view: Array = [] ## strips of the demo's screen, [top, bottom] in art pixels
@@ -104,8 +108,17 @@ func with_note(text: String) -> MenuScreen:
 ## finger lifts.
 func with_slider(label: String, lo: int, hi: int, value: int, cb: Callable, names: Array = []) -> MenuScreen:
 	_sliders.append({"label": label, "min": lo, "max": hi, "value": clampi(value, lo, hi), "names": names,
-		"cb": cb, "y": 0})
+		"cb": cb, "y": 0, "off": ""})
 	return self
+
+
+## Greys out the slider with this label (it ignores taps) and shows why in place of its value; "" brings it
+## back.
+func slider_off(label: String, why: String) -> void:
+	for sl in _sliders:
+		if sl["label"] == label:
+			sl["off"] = why
+	queue_redraw()
 
 
 func _ready() -> void:
@@ -165,7 +178,7 @@ func _gui_input(event: InputEvent) -> void:
 			var a := (get_local_mouse_position() - _origin()) / PX
 			for k in _sliders.size():
 				var by: int = _sliders[k]["y"] + SLIDER_H - BAR_H
-				if Rect2(PLATE_X - 4, by - 4, PLATE_W + 8, BAR_H + 8).has_point(a):
+				if _sliders[k]["off"] == "" and Rect2(PLATE_X - 4, by - 4, PLATE_W + 8, BAR_H + 8).has_point(a):
 					_drag = k
 					_slide(false)
 		elif _drag >= 0:
@@ -271,7 +284,7 @@ func _layout() -> void:
 	_title_lines = PixelArt.wrap(_title, TEXT_W, 2)
 	_body_lines = PixelArt.wrap(_body, TEXT_W)
 	_plates = []
-	var h := BANNERS_H if _art == "banners" else 0
+	var h := _art_h()
 	h += _title_lines.size() * 13 - 3 + 12 # title, then the rule
 	var above_demo := h
 	if _demo != null:
@@ -318,7 +331,9 @@ func _draw() -> void:
 	var y := _top
 	if _art == "banners":
 		_draw_banners(o, y)
-		y += BANNERS_H
+	elif _art == "tiles":
+		_draw_tiles(o, y)
+	y += _art_h()
 	for k in _title_lines.size():
 		var s: String = _title_lines[k]
 		var opts := {"scale": 2}
@@ -344,6 +359,15 @@ func _draw() -> void:
 		_draw_plate(o, i)
 
 
+func _art_h() -> int:
+	match _art:
+		"banners":
+			return BANNERS_H
+		"tiles":
+			return TILES_H
+	return 0
+
+
 func _demo_h() -> int:
 	var h := -DEMO_GAP
 	for s in _demo_view:
@@ -365,11 +389,13 @@ func _draw_demo(o: Vector2) -> void:
 
 
 ## The label (red initial) and its value, then the bar: a plate with a notch per step, filled in ink up to
-## the value, the last one red.
+## the value, the last one red. A slider that is off is all in faded ink, with why in place of the value.
 func _draw_slider(o: Vector2, sl: Dictionary) -> void:
 	var y: int = sl["y"]
-	PixelArt.text(self, o, sl["label"], PLATE_X + 1, y + 2, INK, {"first": PixelArt.RUBRIC})
-	var shown := _slider_text(sl)
+	var off: bool = sl["off"] != ""
+	PixelArt.text(self, o, sl["label"], PLATE_X + 1, y + 2, FADED if off else INK,
+		{} if off else {"first": PixelArt.RUBRIC})
+	var shown: String = sl["off"] if off else _slider_text(sl)
 	PixelArt.text(self, o, shown, PLATE_X + PLATE_W - 1 - PixelArt.text_width(shown), y + 2, FADED)
 	var by := y + SLIDER_H - BAR_H
 	PixelArt.rect(self, o, PLATE_X + 1, by + 1, PLATE_W, BAR_H, INK)
@@ -381,6 +407,8 @@ func _draw_slider(o: Vector2, sl: Dictionary) -> void:
 		var col := PixelArt.PANEL.lerp(INK, 0.14)
 		if k < v:
 			col = PixelArt.RUBRIC if k == v - 1 else INK
+			if off:
+				col = PixelArt.BTN_OFF
 		PixelArt.rect(self, o, nt.y + k * nt.x, by + 3, nt.x - 1, BAR_H - 6, col)
 
 
@@ -461,3 +489,14 @@ func _draw_banners(o: Vector2, y: int) -> void:
 		PixelArt.tex(self, o, PixelArt.banner_tex(k, false, k == 1), bx, y + 4)
 		var ex := bx + 1 + floorf((PixelArt.TILE - 13) / 2.0)
 		PixelArt.tex(self, o, PixelArt.emblem_tex(troops[k]), ex, y + 4 + 18)
+
+
+## A strip of the player's board with six troops, each colour twice, in the current colours.
+func _draw_tiles(o: Vector2, y: int) -> void:
+	var w := TILES.size() * PixelArt.CELL + 3
+	var x0 := floori((AW - w) / 2.0)
+	PixelArt.rect(self, o, x0 + 1, y + 1, w, PixelArt.TILE + 4, INK)
+	PixelArt.rect(self, o, x0, y, w, PixelArt.TILE + 4, PixelArt.BOARD[0])
+	PixelArt.frame(self, o, x0, y, w, PixelArt.TILE + 4, INK)
+	for k in TILES.size():
+		PixelArt.tex(self, o, PixelArt.unit_tex(TILES[k][0], TILES[k][1]), x0 + 2 + k * PixelArt.CELL, y + 2)

@@ -750,7 +750,7 @@ func _init() -> void:
 	# Colour-blind modes: their own team colours and hatching, the textures redrawn
 	var plain := PixelArt.unit_tex("spear", 0).get_image()
 	for mode in Profile.COLORBLIND_NAMES.size():
-		PixelArt.set_colorblind(mode)
+		PixelArt.set_colors(0, mode)
 		check(PixelArt.hatching == (mode > 0), "hatching is on in every colour-blind mode (%d)" % mode)
 		for c in 3:
 			var img := PixelArt.unit_tex("spear", c).get_image()
@@ -759,8 +759,26 @@ func _init() -> void:
 		if mode > 0:
 			check(PixelArt.team(0) != PixelArt.TEAM[0] or PixelArt.team(2) != PixelArt.TEAM[2], "mode %d has its own colours" % mode)
 	check(PixelArt.unit_tex("spear", 0).get_image().get_pixel(1, 1) != plain.get_pixel(1, 1), "a mode change redraws the tiles")
-	PixelArt.set_colorblind(0)
+	PixelArt.set_colors(0, 0)
 	check(PixelArt.unit_tex("spear", 0).get_image().get_data() == plain.get_data(), "off gives today's tiles back")
+
+	# Palettes: chosen while colour-blind mode is off, three colours far apart; a mode replaces them
+	check(PixelArt.PALETTES.size() == Profile.PALETTE_NAMES.size() and PixelArt.PALETTES[0] == PixelArt.TEAM,
+		"a name per palette, today's colours first")
+	for p in PixelArt.PALETTES.size():
+		PixelArt.set_colors(p, 0)
+		check(not PixelArt.hatching, "palette %d has no hatching" % p)
+		for c in 3:
+			check(PixelArt.team(c) == PixelArt.PALETTES[p][c], "palette %d colour %d" % [p, c])
+			check(PixelArt.unit_tex("spear", c).get_image().get_pixel(2, 3).is_equal_approx(PixelArt.team(c)),
+				"palette %d colour %d washes its tiles" % [p, c])
+			var cc: Color = PixelArt.team(c)
+			var other: Color = PixelArt.team((c + 1) % 3)
+			check(Vector3(cc.r - other.r, cc.g - other.g, cc.b - other.b).length() > 0.3,
+				"palette %d: colours %d and %d are far apart" % [p, c, (c + 1) % 3])
+		PixelArt.set_colors(p, 3)
+		check(PixelArt.hatching and PixelArt.team(1) == PixelArt.COLORBLIND[3][1], "colour-blind mode overrides palette %d" % p)
+	PixelArt.set_colors(0, 0)
 
 	# How to play: every lesson's moves still show what its text says (Lessons, DemoBattle)
 	var lz: Array = []

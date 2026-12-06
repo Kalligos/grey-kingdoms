@@ -217,7 +217,7 @@ static func _fill(type: String) -> Color:
 			return PixelArt.team(2)
 		"shrine":
 			return PixelArt.GOLD
-	return PixelArt.INK.lerp(PixelArt.team(0), 0.35) # the keep
+	return PixelArt.INK.lerp(PixelArt.TEAM[0], 0.35) # the keep, in its own colour whatever the palette
 
 
 static func _icon_color(ch: String) -> Color:
@@ -244,9 +244,9 @@ static func decor_tex(kind: String) -> Texture2D:
 				continue
 			var c := INK
 			if ch == "w":
-				c = PixelArt.light(2)
+				c = PixelArt.TEAM[2].lerp(PixelArt.PAPER, 0.35) # woods stay green in every palette
 			elif ch == "x":
-				c = PixelArt.team(2)
+				c = PixelArt.TEAM[2]
 			img.set_pixel(i, j, c)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex

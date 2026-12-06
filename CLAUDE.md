@@ -57,10 +57,10 @@ and README.md for how to run, test and deploy.
   so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu.
 - `scripts/profile.gd`: `Profile`, the player across runs (`user://profile.cfg`): the name asked on first
   launch, so playtest saves show who played (the user, 2026-12-06), a random player id, and the settings
-  (music and effects volume, animation speed, colour-blind mode). Every save's meta carries the name and id. The settings
+  (music and effects volume, animation speed, palette, colour-blind mode). Every save's meta carries the name and id. The settings
   page opens from the title and the pause menu. `MenuScreen.with_field` (the name, typed into an
   invisible `LineEdit`; on the web a tap opens the browser's `prompt()`, as phones don't reliably show a
-  keyboard for Godot's) and `with_slider` (notched bars) build these screens.
+  keyboard for Godot's) and `with_slider` (notched bars; `slider_off` greys one out) build these screens.
 - How to play (user, 2026-12-06: a tutorial with animated examples): 9 pages from the title and the pause
   menu, and after the name on first launch (`main._how_to`). `scripts/screens/lessons.gd`: `Lessons`, each
   page's text, starting boards and finger moves (no autoloads: `test_rules` plays every lesson on the rules
@@ -198,7 +198,8 @@ is installed).
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
-  in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette.
+  in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette by default
+  (players can pick another, see Palettes below).
   - Sources must be original, expired-copyright or free (CC0) assets.
   - Animation pace is "Balanced". All timings are base values times `anim_speed`, which the settings
     page sets (Slow, Calm, Balanced, Quick, Fast: x0.6 to x1.7).
@@ -249,9 +250,17 @@ is installed).
   - Colour-blind mode (user, 2026-12-06): a settings slider (Off, Deuteranopia, Protanopia, Tritanopia)
     that switches to the team colours best told apart by that type, with heraldic hatching on tiles and
     banners as well (crimson vertical, azure horizontal, verdant diagonal; `PixelArt.COLORBLIND`,
-    `set_colorblind`, `Profile.colorblind`). The colours were searched for the largest smallest CIEDE2000
+    `set_colors`, `Profile.colorblind`). The colours were searched for the largest smallest CIEDE2000
     difference under simulation (Machado 2009): today's colours score 6/17/11, the modes 33/40/40.
-    Sigils and pips on tiles were drafts the user passed over. Alternate palettes for everyone are not built.
+    Sigils and pips on tiles were drafts the user passed over.
+  - Palettes (user, 2026-12-06: players choose their palette while colour-blind mode is off): a settings
+    slider with Deep pigments, Chronicle, Illuminated, Earth, Royal and Autumn (`PixelArt.PALETTES`,
+    `Profile.palette`). It greys out while a colour-blind mode is on, as a mode brings its own colours.
+    Chronicle is from the art-direction mock-up; the others were tuned for normal vision (smallest
+    CIEDE2000 difference 42-51, today's 40), apart from the gold trim and the boards. Saffron and Faded,
+    the mock-up's other two, were left out: saffron is the gold trim's colour and Faded sinks into the
+    paper. The map's places follow the palette; its woods and the keep keep their own colours. The
+    settings page shows a strip of troops in the current colours (`MenuScreen` art "tiles").
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
   Cloudflare Pages is ruled out (file size cap).
 
@@ -266,7 +275,7 @@ is installed).
 2. **Now (from 2026-12-06): M2 foundations**, then M3 heroes and the M4 Chapter 1 slice. M2 is:
    - 3 save slots with suspend at any moment (mid-battle too); each slot holds a quick-fight run until
      the campaign exists (user, 2026-12-06). Done;
-   - a settings page (volumes, animation speed, colour-blind mode and the player's name). Done;
+   - a settings page (volumes, animation speed, palette, colour-blind mode and the player's name). Done;
    - effect hooks. Done (the sims play out the same as before);
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
      `.tres` files (user, 2026-12-06). Done.

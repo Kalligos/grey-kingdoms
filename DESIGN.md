@@ -430,8 +430,10 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
 - Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation
   milestone. The settings page (title and pause menu) has music and effects volume and the animation
-  speed, and a colour-blind mode (Off, Deuteranopia, Protanopia, Tritanopia): the team colours best
-  told apart by that type, with heraldic hatching on tiles and banners as well.
+  speed, the palette (Deep pigments, Chronicle, Illuminated, Earth, Royal, Autumn: the team colours,
+  for players who prefer another look) and a colour-blind mode (Off, Deuteranopia, Protanopia,
+  Tritanopia): the team colours best told apart by that type, with heraldic hatching on tiles and banners
+  as well. A colour-blind mode replaces the palette.
 - **How to play** (the user, 2026-12-06: a tutorial with animated examples): 9 short pages (moving,
   banners, the charge, walls, cascades, linked charges, fusion, elites and champions, your hero), each
   with a demo the real battle plays by itself. A new player sees it after choosing a name; it opens from

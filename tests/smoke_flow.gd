@@ -118,16 +118,23 @@ func _process(_d: float) -> bool:
 				return _end("back at the title")
 		elif phase == "settings":
 			var sl: Array = cur.get("_sliders")
-			check(sl.size() == 4, "settings has music, effects, speed and colour-blind")
+			check(sl.size() == 5, "settings has music, effects, speed, palette and colour-blind")
+			check(sl[3]["label"] == "Palette" and sl[3]["off"] == "", "the palette slider is on while colour-blind mode is off")
 			sl[0]["cb"].call(0, true)
 			sl[2]["cb"].call(5, true)
-			sl[3]["cb"].call(1, true)
+			sl[3]["cb"].call(5, true)
+			check(not PixelArt.hatching and PixelArt.team(1) == PixelArt.PALETTES[4][1], "the palette slider sets the colours")
+			sl[4]["cb"].call(1, true)
 			check(PixelArt.hatching and PixelArt.team(1) == PixelArt.COLORBLIND[1][1], "the colour-blind slider sets its mode")
+			check(sl[3]["off"] != "", "the palette slider is greyed out in colour-blind mode")
 			Profile.use(Profile.path) # read back from the file
-			check(Profile.volume("music") == 0 and Profile.anim_speed() == 1.7 and Profile.colorblind() == 1,
-				"settings are kept")
-			sl[3]["cb"].call(0, true)
-			check(not PixelArt.hatching and PixelArt.team(1) == PixelArt.TEAM[1], "colour-blind mode off")
+			check(Profile.volume("music") == 0 and Profile.anim_speed() == 1.7 and Profile.colorblind() == 1
+				and Profile.palette() == 4, "settings are kept")
+			sl[4]["cb"].call(0, true)
+			check(not PixelArt.hatching and PixelArt.team(1) == PixelArt.PALETTES[4][1] and sl[3]["off"] == "",
+				"colour-blind mode off gives the palette back")
+			sl[3]["cb"].call(1, true)
+			check(PixelArt.team(1) == PixelArt.TEAM[1], "Deep pigments")
 			sl[0]["cb"].call(Profile.VOLUME_DEFAULT, true)
 			sl[2]["cb"].call(3, true)
 			phase = "title2"
@@ -162,7 +169,7 @@ func _process(_d: float) -> bool:
 			main._set_speed(4, true)
 			check(cur.anim_speed == 1.3, "the speed setting reaches a paused battle")
 			main._set_speed(3, true)
-			main._set_colorblind(2, true) # kept on for the rest of the run: battles and map drawn hatched
+			main._set_colorblind(2, true, main.overlay) # kept on for the rest of the run: battles and map drawn hatched
 			main._unpause()
 			_quit(rs, "quit_ready")
 			return false

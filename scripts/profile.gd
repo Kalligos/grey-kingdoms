@@ -10,8 +10,10 @@ const VOLUME_STEPS := 10
 const VOLUME_DEFAULT := 8 ## the volumes the game had before the settings page
 const SPEEDS := [0.6, 0.8, 1.0, 1.3, 1.7] ## animation speed, times the "Balanced" timings
 const SPEED_NAMES := ["Slow", "Calm", "Balanced", "Quick", "Fast"]
-## Colour-blind modes (PixelArt.set_colorblind): the team colours best told apart by each type, and
-## heraldic hatching on tiles and banners.
+## Team palettes (PixelArt.PALETTES), chosen while colour-blind mode is off.
+const PALETTE_NAMES := ["Deep pigments", "Chronicle", "Illuminated", "Earth", "Royal", "Autumn"]
+## Colour-blind modes (PixelArt.set_colors): the team colours best told apart by each type, and heraldic
+## hatching on tiles and banners. A mode replaces the palette.
 const COLORBLIND_NAMES := ["Off", "Deuteranopia", "Protanopia", "Tritanopia"]
 
 static var path := "user://profile.cfg"
@@ -57,6 +59,11 @@ static func speed_step() -> int:
 
 static func anim_speed() -> float:
 	return SPEEDS[speed_step()]
+
+
+## Index into PALETTE_NAMES.
+static func palette() -> int:
+	return clampi(int(get_value("settings", "palette", 0)), 0, PALETTE_NAMES.size() - 1)
 
 
 ## Index into COLORBLIND_NAMES (0 = off).

@@ -18,11 +18,26 @@ const PAPER := Color("#f6efdb")
 const GOLD := Color("#d9b24f")
 ## Team washes: crimson (brazilwood), azure (ultramarine), verdant (malachite).
 const TEAM := [Color("#b3323b"), Color("#3566b8"), Color("#2e8650")]
+## Palettes to choose from while colour-blind mode is off (the user, 2026-12-06), each three original
+## pigment washes. Chronicle is the softer set from the art-direction mock-up (2026-12-03). The others were
+## tuned near hand-picked anchors for the largest smallest CIEDE2000 difference between the three with
+## normal vision (today's colours score 40, Chronicle 41, these 42-51), L* 36-58 for the ink lines and the
+## light figure wash, and apart from the gold trim and the boards. They are not meant for colour-blind
+## players: those have the modes below.
+const PALETTES := [
+	TEAM, # Deep pigments
+	[Color("#cf5e45"), Color("#5a86bf"), Color("#6c9f50")], # Chronicle: softer red, blue and green
+	[Color("#de5416"), Color("#0a4cbf"), Color("#26995f")], # Illuminated: vermilion, ultramarine, malachite
+	[Color("#a5462a"), Color("#1f5f88"), Color("#6f8a2a")], # Earth: red ochre, slate, olive
+	[Color("#823b7b"), Color("#089993"), Color("#cf6e15")], # Royal: murex purple, teal, saffron
+	[Color("#cf621f"), Color("#70458a"), Color("#446b25")], # Autumn: rust, plum, moss
+]
 ## Colour-blind modes (the user, 2026-12-06: a settings slider that picks the best colours for each
 ## type, with the hatching on as well): team colours searched for the largest smallest difference
 ## (CIEDE2000) between the three as each type sees them (Machado et al. 2009, full severity), each kept
 ## in its red, blue or green family, L* 30-62 for the ink lines, and apart from the gold. Today's colours
 ## score 6 (deuteranopia, red-green), 17 (protanopia) and 11 (tritanopia, blue-green); these 33, 40, 40.
+## A mode replaces the chosen palette.
 const COLORBLIND := [
 	TEAM, # off
 	[Color("#6b3849"), Color("#0970e6"), Color("#509e06")], # deuteranopia
@@ -31,8 +46,8 @@ const COLORBLIND := [
 ]
 static var palette: Array = TEAM
 ## Heraldic hatching on the background of tiles and on banner cloth (on in every colour-blind mode), as
-## engravers showed tinctures in black and white: crimson (gules) vertical lines, azure horizontal,
-## verdant (vert) diagonal.
+## engravers showed tinctures in black and white: colour 0 (gules) vertical lines, 1 (azure) horizontal,
+## 2 (vert) diagonal.
 static var hatching := false
 ## Counts the changes of colours, so textures cached elsewhere (the map's) know to redraw.
 static var generation := 0
@@ -51,10 +66,12 @@ const NUM := Color("#fbf5e4")
 const SELECT := Color("#b4452f")
 
 
-## Colour-blind mode 0 (off) to 3 (Profile.COLORBLIND_NAMES): its team colours, and hatching if on.
-static func set_colorblind(mode: int) -> void:
-	palette = COLORBLIND[clampi(mode, 0, COLORBLIND.size() - 1)]
-	hatching = mode > 0
+## The team colours: palette choice (PALETTES, Profile.PALETTE_NAMES) unless colour-blind mode (1 to 3,
+## Profile.COLORBLIND_NAMES) is on, which brings its own colours and the hatching.
+static func set_colors(choice: int, colorblind: int) -> void:
+	colorblind = clampi(colorblind, 0, COLORBLIND.size() - 1)
+	palette = COLORBLIND[colorblind] if colorblind > 0 else PALETTES[clampi(choice, 0, PALETTES.size() - 1)]
+	hatching = colorblind > 0
 	generation += 1
 	_cache.clear()
 
