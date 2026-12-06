@@ -55,8 +55,8 @@ const T := {"select": 80, "move": 150, "land": 70, "flash": 140, "unfurl": 200, 
 ## Art pixels between the touch point and the bottom of a dragged piece, so the thumb doesn't hide it.
 const HOLD_GAP := 15
 
-## 1 = Balanced, 2 = twice as fast. A settings slider will set this later.
-var anim_speed := 1.0
+## 1 = Balanced, 2 = twice as fast: the settings page's Animation speed.
+var anim_speed: float = Profile.anim_speed()
 
 var sides: Array = []
 var label := "Battle"

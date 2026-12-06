@@ -8,6 +8,10 @@ extends Control
 ## options: Array of [label: String, description: String, callback: Callable, portraits: Array (optional:
 ## [unit id, count] pairs, count 0 = no badge)]
 ## art: "" or "banners" (three hanging banners above the title).
+## with_field() adds a text field under the body (the player's name). Its text is drawn in the pixel font;
+## an invisible LineEdit takes the typing, and Enter presses the first choice. On the web build a tap on
+## the field opens the browser's own text prompt instead, the one way a phone reliably shows its keyboard.
+## with_slider() adds a notched bar under the body and field (the settings): tap a notch or drag along it.
 
 const PX := PixelArt.SCALE ## design units per art pixel
 const AW := 180
@@ -23,7 +27,22 @@ const MIN_PLATE := 20 ## 80 design units, a comfortable tap target
 const BANNERS_H := 70 ## the title art
 const INK := PixelArt.INK
 const FADED := Color("#5d5340") ## descriptions: ink worn into the paper
+const FIELD_H := 22 ## the text field, art pixels (88 design units)
+const FIELD_GAP := 8 ## below the field
+const BAR_H := 20 ## a slider's bar, art pixels (80 design units)
+const SLIDER_H := 30 ## its label line, then the bar
+const SLIDER_GAP := 7 ## below a slider
 
+var field_text := "" ## what the text field holds
+var _field := false
+var _field_hint := ""
+var _field_chars := ""
+var _field_max := 0
+var _field_y := 0
+var _field_tap: Control = null ## the LineEdit, or on the web a Button that opens the browser's prompt
+var _blink := 0.0
+var _sliders: Array = [] ## {label, min, max, value, names, cb, y}
+var _drag := -1 ## the slider being dragged
 var _title := ""
 var _body := ""
 var _options: Array = []
@@ -44,6 +63,26 @@ func setup(title: String, body: String, options: Array, art: String = "") -> Men
 	return self
 
 
+## A text field holding text, showing hint while empty. Typing keeps only the characters in chars (any
+## case), no leading or double spaces, and at most max_len characters.
+func with_field(text: String, hint: String, chars: String, max_len: int) -> MenuScreen:
+	_field = true
+	_field_hint = hint
+	_field_chars = chars
+	_field_max = max_len
+	field_text = _filter(text)
+	return self
+
+
+## A notched bar for a value from lo to hi (hi notches; lo is 0 or 1). It shows names[value - lo] if
+## given, else the number (0 is "Off"). cb(value, final) is called as it moves, with final true when the
+## finger lifts.
+func with_slider(label: String, lo: int, hi: int, value: int, cb: Callable, names: Array = []) -> MenuScreen:
+	_sliders.append({"label": label, "min": lo, "max": hi, "value": clampi(value, lo, hi), "names": names,
+		"cb": cb, "y": 0})
+	return self
+
+
 func _ready() -> void:
 	# Our parent is a plain Node, so anchors don't follow the viewport: size ourselves.
 	get_viewport().size_changed.connect(_fit)
@@ -61,6 +100,8 @@ func _ready() -> void:
 		b.pressed.connect(_options[i][2])
 		add_child(b)
 		_buttons.append(b)
+	if _field: # after the choices, so their buttons keep the options' order
+		_make_field()
 	_fit()
 
 
@@ -72,7 +113,120 @@ func _fit() -> void:
 		var p: Dictionary = _plates[i]
 		_buttons[i].position = o + Vector2(PLATE_X, p["y"]) * PX
 		_buttons[i].size = Vector2(PLATE_W + 1, p["h"] + 1) * PX
+	if _field_tap != null:
+		_field_tap.position = o + Vector2(PLATE_X, _field_y) * PX
+		_field_tap.size = Vector2(PLATE_W, FIELD_H) * PX
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- sliders
+
+## Notch pitch and the x of the first notch, art pixels.
+func _notches(sl: Dictionary) -> Vector2i:
+	var pitch: int = (PLATE_W - 3) / int(sl["max"])
+	return Vector2i(pitch, PLATE_X + 2 + ((PLATE_W - 3) - pitch * int(sl["max"])) / 2)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			var a := (get_local_mouse_position() - _origin()) / PX
+			for k in _sliders.size():
+				var by: int = _sliders[k]["y"] + SLIDER_H - BAR_H
+				if Rect2(PLATE_X - 4, by - 4, PLATE_W + 8, BAR_H + 8).has_point(a):
+					_drag = k
+					_slide(false)
+		elif _drag >= 0:
+			_slide(true)
+			_drag = -1
+	elif event is InputEventMouseMotion and _drag >= 0:
+		_slide(false)
+
+
+## Sets the dragged slider from the finger: the middle of a notch fills it, the left of the first empties all.
+func _slide(final: bool) -> void:
+	var sl: Dictionary = _sliders[_drag]
+	var nt := _notches(sl)
+	var ax := (get_local_mouse_position().x - _origin().x) / PX
+	var v := clampi(floori((ax - nt.y) / nt.x + 0.6), sl["min"], sl["max"])
+	if v != sl["value"] or final:
+		sl["value"] = v
+		sl["cb"].call(v, final)
+		queue_redraw()
+
+
+func _slider_text(sl: Dictionary) -> String:
+	var v: int = sl["value"]
+	if not sl["names"].is_empty():
+		return str(sl["names"][v - int(sl["min"])])
+	return "Off" if v == 0 else str(v)
+
+
+# ---------------------------------------------------------------- the text field
+
+func _make_field() -> void:
+	if OS.has_feature("web"):
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		b.pressed.connect(_web_prompt)
+		_field_tap = b
+	else:
+		var e := LineEdit.new()
+		for st in ["normal", "focus", "read_only"]:
+			e.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		for c in ["font_color", "font_selected_color", "font_placeholder_color", "caret_color",
+				"selection_color", "clear_button_color", "font_uneditable_color"]:
+			e.add_theme_color_override(c, Color(0, 0, 0, 0))
+		e.context_menu_enabled = false
+		e.middle_mouse_paste_enabled = false
+		e.text = field_text
+		e.caret_column = field_text.length()
+		e.text_changed.connect(_on_typed)
+		e.text_submitted.connect(func(_t: String) -> void: _options[0][2].call())
+		_field_tap = e
+		e.call_deferred("grab_focus")
+	add_child(_field_tap)
+
+
+func _on_typed(t: String) -> void:
+	var e := _field_tap as LineEdit
+	var f := _filter(t)
+	if f != t:
+		var at := e.caret_column - (t.length() - f.length())
+		e.text = f
+		e.caret_column = clampi(at, 0, f.length())
+	field_text = f
+	_blink = 0.0
+	queue_redraw()
+
+
+func _web_prompt() -> void:
+	var js := "prompt(%s, %s)" % [JSON.stringify(_title.replace("\n", " ")), JSON.stringify(field_text)]
+	var r: Variant = JavaScriptBridge.eval(js, true)
+	if typeof(r) == TYPE_STRING:
+		field_text = _filter(str(r)).strip_edges()
+		queue_redraw()
+
+
+func _filter(t: String) -> String:
+	var out := ""
+	for ch in t:
+		if ch == " " and (out == "" or out.ends_with(" ")):
+			continue
+		if _field_chars.contains(ch.to_upper()):
+			out += ch
+	return out.left(_field_max)
+
+
+func _process(delta: float) -> void:
+	if _field_tap is LineEdit and _field_tap.has_focus():
+		var was := fmod(_blink, 1.0) < 0.5
+		_blink += delta
+		if (fmod(_blink, 1.0) < 0.5) != was:
+			queue_redraw()
 
 
 ## Where the 720x1280 page sits: centred when the phone is taller or wider than 9:16.
@@ -89,6 +243,11 @@ func _layout() -> void:
 	h += _title_lines.size() * 13 - 3 + 12 # title, then the rule
 	if not _body_lines.is_empty():
 		h += _body_lines.size() * LINE - 2 + 9
+	var above_field := h
+	if _field:
+		h += FIELD_H + FIELD_GAP
+	var above_sliders := h
+	h += _sliders.size() * (SLIDER_H + SLIDER_GAP)
 	for opt in _options:
 		var label := PixelArt.wrap(opt[0], PLATE_W - 2 * PAD)
 		var lines := PixelArt.wrap(opt[1], PLATE_W - 2 * PAD)
@@ -104,6 +263,9 @@ func _layout() -> void:
 	if not _plates.is_empty():
 		h -= GAP
 	_top = PAGE.position.y + maxi(8, (PAGE.size.y - h) / 2)
+	_field_y = _top + above_field
+	for k in _sliders.size():
+		_sliders[k]["y"] = _top + above_sliders + k * (SLIDER_H + SLIDER_GAP)
 	var y := _top + h
 	for i in range(_plates.size() - 1, -1, -1): # plates stack up from the bottom of the content
 		y -= _plates[i]["h"]
@@ -133,8 +295,57 @@ func _draw() -> void:
 	for s in _body_lines:
 		PixelArt.text(self, o, s, floori((AW - PixelArt.text_width(s)) / 2.0), y, INK)
 		y += LINE
+	if _field:
+		_draw_field(o)
+	for sl in _sliders:
+		_draw_slider(o, sl)
 	for i in _plates.size():
 		_draw_plate(o, i)
+
+
+## The label (red initial) and its value, then the bar: a plate with a notch per step, filled in ink up to
+## the value, the last one red.
+func _draw_slider(o: Vector2, sl: Dictionary) -> void:
+	var y: int = sl["y"]
+	PixelArt.text(self, o, sl["label"], PLATE_X + 1, y + 2, INK, {"first": PixelArt.RUBRIC})
+	var shown := _slider_text(sl)
+	PixelArt.text(self, o, shown, PLATE_X + PLATE_W - 1 - PixelArt.text_width(shown), y + 2, FADED)
+	var by := y + SLIDER_H - BAR_H
+	PixelArt.rect(self, o, PLATE_X + 1, by + 1, PLATE_W, BAR_H, INK)
+	PixelArt.rect(self, o, PLATE_X, by, PLATE_W, BAR_H, PixelArt.PANEL)
+	PixelArt.frame(self, o, PLATE_X, by, PLATE_W, BAR_H, INK)
+	var nt := _notches(sl)
+	var v: int = sl["value"]
+	for k in int(sl["max"]):
+		var col := PixelArt.PANEL.lerp(INK, 0.14)
+		if k < v:
+			col = PixelArt.RUBRIC if k == v - 1 else INK
+		PixelArt.rect(self, o, nt.y + k * nt.x, by + 3, nt.x - 1, BAR_H - 6, col)
+
+
+## A strip of fresh paper sunk into the page: the text in large capitals with a blinking caret, or the
+## hint in faded ink while it is empty.
+func _draw_field(o: Vector2) -> void:
+	var x := PLATE_X
+	var y := _field_y
+	PixelArt.rect(self, o, x, y, PLATE_W, FIELD_H, PixelArt.PAPER)
+	PixelArt.rect(self, o, x + 1, y + 1, PLATE_W - 2, 1, PixelArt.BG) # the sunken top edge
+	PixelArt.frame(self, o, x, y, PLATE_W, FIELD_H, INK)
+	var focused := _field_tap is LineEdit and _field_tap.has_focus()
+	var blink_on := focused and fmod(_blink, 1.0) < 0.5
+	if field_text == "":
+		var hx := x + floori((PLATE_W - PixelArt.text_width(_field_hint)) / 2.0)
+		PixelArt.text(self, o, _field_hint, hx, y + (FIELD_H - 5) / 2 + 1, FADED)
+		if blink_on:
+			PixelArt.rect(self, o, hx - 3, y + 6, 1, 10, PixelArt.RUBRIC)
+		return
+	var w := PixelArt.text_width(field_text) * 2
+	var tx := x + floori((PLATE_W - w) / 2.0)
+	PixelArt.text(self, o, field_text, tx, y + 6, INK, {"scale": 2})
+	if blink_on:
+		var col: int = (_field_tap as LineEdit).caret_column
+		var cx := tx + col * 8 - (1 if col > 0 else 0)
+		PixelArt.rect(self, o, cx, y + 4, 1, 14, PixelArt.RUBRIC)
 
 
 ## A choice: a plate like the battle buttons (it sinks while pressed), its label with a red initial, the

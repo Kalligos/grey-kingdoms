@@ -429,7 +429,10 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 - Made for fun for now; it may become commercial later. Keep everything legal and ethical: original,
   public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
 - Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation
-  milestone. The settings page adds volume, the animation speed slider, palettes and a colour-blind mode.
+  milestone. The settings page (title and pause menu) has music and effects volume and the animation
+  speed; palettes and a colour-blind mode are still to come.
+- **Player name** (the user, 2026-12-06): asked on first launch and kept with every save (with a random
+  player id), so human playtests can tell who did what. It can be changed in the settings.
 
 ## 6. Architecture (current code)
 ```
@@ -437,6 +440,7 @@ scripts/
   game_data.gd          static content (units, heroes, abilities, relics, enemies)
   run_state.gd          autoload: the run in progress, its slot and stage (to_dict/load_dict)
   save_game.gd          the 3 save slots (files in user://saves)
+  profile.gd            the player across runs: name, id and settings (user://profile.cfg)
   main.gd               screen flow: every screen of a run is a saved stage
   battle/battle_side.gd pure rules for one side (cloneable, testable)
   battle/battle_ai.gd   AI: plans two actions ahead on cloned boards, forecasts the coming strikes
@@ -444,7 +448,8 @@ scripts/
   battle/pixel_art.gd   woodcut palette, sprites and pixel fonts, baked into textures
   audio/synth.gd        sound effects and music synthesized in code
   audio/sound.gd        autoload "Sound": plays effects, switches music
-  screens/menu_screen.gd generic choice screen (menus, rewards, events)
+  screens/menu_screen.gd generic choice screen (menus, rewards, events, settings), with a text field
+                        and sliders
   screens/map_screen.gd woodcut route map (quick fight)
 tests/
   test_rules.gd         unit tests + 16 AI-vs-AI battles

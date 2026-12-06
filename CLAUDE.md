@@ -44,6 +44,12 @@ and README.md for how to run, test and deploy.
   through a temporary file). The battle sends a checkpoint at the start of every turn and whenever the
   player may act (`Battle.checkpoint`, `BattleSide.to_dict`/`from_dict`), with a seed for the AI's ties,
   so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu.
+- `scripts/profile.gd`: `Profile`, the player across runs (`user://profile.cfg`): the name asked on first
+  launch, so playtest saves show who played (the user, 2026-12-06), a random player id, and the settings
+  (music and effects volume, animation speed). Every save's meta carries the name and id. The settings
+  page opens from the title and the pause menu. `MenuScreen.with_field` (the name, typed into an
+  invisible `LineEdit`; on the web a tap opens the browser's `prompt()`, as phones don't reliably show a
+  keyboard for Godot's) and `with_slider` (notched bars) build these screens.
 
 ## Commands
 ```
@@ -174,8 +180,8 @@ is installed).
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
   in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette.
   - Sources must be original, expired-copyright or free (CC0) assets.
-  - Animation pace is "Balanced". All timings are base values times `anim_speed`, so a settings
-    slider can scale them later.
+  - Animation pace is "Balanced". All timings are base values times `anim_speed`, which the settings
+    page sets (Slow, Calm, Balanced, Quick, Fast: x0.6 to x1.7).
   - Tapping during an animation finishes it.
   - Pixel density "B" for everything (user, 2026-12-05): troops are 17 px figures (elites 17x37,
     champions 37x37) on a 180x320 grid at 4x. It was 13 px at 5x; 25 px (3x) was the other candidate.
@@ -220,7 +226,7 @@ is installed).
     - Picked: the Wodewose, Warden C and the Black King.
     - Not picked, but kept in the rows file: Wardens A, B and D, the Castellan Strike and Crowned Helm,
       and the Ettin Roar.
-  - Planned for a settings page and not built yet: alternate palettes and a colour-blind mode with
+  - Planned for the settings page and not built yet: alternate palettes and a colour-blind mode with
     team marks on tiles. Crimson and verdant are hard to tell apart under deuteranopia.
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
   Cloudflare Pages is ruled out (file size cap).
@@ -235,8 +241,9 @@ is installed).
      until after the hero update (user, 2026-12-06).
 2. **Now (from 2026-12-06): M2 foundations**, then M3 heroes and the M4 Chapter 1 slice. M2 is:
    - 3 save slots with suspend at any moment (mid-battle too); each slot holds a quick-fight run until
-     the campaign exists (user, 2026-12-06);
-   - a settings page;
+     the campaign exists (user, 2026-12-06). Done;
+   - a settings page (volumes, animation speed and the player's name are in; palettes and the
+     colour-blind marks are not);
    - effect hooks;
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
      `.tres` files (user, 2026-12-06).

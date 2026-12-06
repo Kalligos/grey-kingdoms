@@ -668,6 +668,21 @@ func _init() -> void:
 	SaveGame.erase(1)
 	check(SaveGame.read(1).is_empty() and SaveGame.latest() == -1, "an erased slot is empty")
 
+	# The player's profile: a cleaned name and an id, kept in its file
+	Profile.use("user://test_profile.cfg")
+	Profile.erase()
+	check(not Profile.has_name() and Profile.player_id() == "", "no profile to begin with")
+	check(Profile.clean_name("  Ann  de Vries! ") == "Ann de Vries", "a name keeps single spaces, drops the rest")
+	check(Profile.clean_name("Bartholomew the Bold") == "Bartholomew th", "a name is cut at 14 characters")
+	check(Profile.clean_name("Zoë") == "Zo", "letters the pixel font can't draw are dropped")
+	Profile.set_player_name("Ann")
+	var pid := Profile.player_id()
+	Profile.set_player_name("Ann B")
+	Profile.use("user://test_profile.cfg") # forget the cache: read it from the file
+	check(Profile.player_name() == "Ann B" and Profile.player_id() == pid and pid.length() == 8,
+		"the name and id are kept, and renaming keeps the id")
+	Profile.erase()
+
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
 	var total_turns := 0

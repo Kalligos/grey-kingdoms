@@ -14,7 +14,10 @@ var overlay: Node = null ## the pause menu over a battle or the map
 
 
 func _ready() -> void:
-	_title()
+	if Profile.has_name():
+		_title()
+	else:
+		_ask_name(_title)
 
 
 func _swap(n: Node) -> void:
@@ -41,9 +44,61 @@ func _title() -> void:
 		var m := SaveGame.meta(last)
 		opts.append(["Continue", "Slot %d: %s. %s" % [last + 1, m["hero"], _describe(m)], _resume.bind(last)])
 	opts.append(["Save slots", "Start a new run, or carry on with another.", _slots])
+	opts.append(["Settings", "", _settings])
 	_menu("Records of the\nGrey Kingdoms",
-		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.",
+		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.\n\nPlaying as %s." % Profile.player_name(),
 		opts, "banners")
+
+
+## Asked on first launch: the name goes with every save, so playtest reports show who played.
+func _ask_name(then: Callable) -> void:
+	Sound.music("camp")
+	var m := MenuScreen.new().setup("Your name", "Who leads the march? Your name is kept with your saves, so playtest reports can tell the players apart.",
+		[["Done", "", _name_done.bind(then)]])
+	m.with_field(Profile.player_name(), "Tap here to write your name", Profile.NAME_CHARS, Profile.NAME_MAX)
+	_swap(m)
+
+
+func _name_done(then: Callable) -> void:
+	var n := Profile.clean_name(current.field_text)
+	if n == "":
+		return
+	Profile.set_player_name(n)
+	then.call()
+
+
+## Volumes, animation speed and the player's name. From the pause menu it opens over the screen, without
+## the name (that is changed from the title).
+func _settings(paused: bool = false) -> void:
+	var opts: Array = []
+	if not paused:
+		opts.append(["Your name: %s" % Profile.player_name(), "Tap to change it.", _ask_name.bind(_settings)])
+	opts.append(["Back", "", _pause_menu if paused else _title])
+	var m := MenuScreen.new().setup("Settings", "", opts)
+	m.with_slider("Music", 0, Profile.VOLUME_STEPS, Profile.volume("music"), _set_volume.bind("music"))
+	m.with_slider("Effects", 0, Profile.VOLUME_STEPS, Profile.volume("sfx"), _set_volume.bind("sfx"))
+	m.with_slider("Animation speed", 1, Profile.SPEEDS.size(), Profile.speed_step() + 1, _set_speed,
+		Profile.SPEED_NAMES)
+	if paused:
+		_show_overlay(m)
+	else:
+		Sound.music("camp")
+		_swap(m)
+
+
+## A slider moved: kept for good when the finger lifts.
+func _set_volume(v: int, final: bool, key: String) -> void:
+	Profile.set_value("settings", key, v, final)
+	if key == "music":
+		Sound.apply_music_volume()
+	else:
+		Sound.play("tap", 0.8)
+
+
+func _set_speed(v: int, final: bool) -> void:
+	Profile.set_value("settings", "speed", v - 1, final)
+	if current != null and "anim_speed" in current: # a paused battle
+		current.anim_speed = Profile.anim_speed()
 
 
 ## "In battle, place 4 of 9. HP 22/28. Saved 5 min ago."
@@ -132,10 +187,20 @@ func _pause() -> void:
 		return
 	if current.has_method("set_paused"):
 		current.set_paused(true)
-	overlay = MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
+	_pause_menu()
+
+
+func _pause_menu() -> void:
+	_show_overlay(MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
 		["Resume", "", _unpause],
-		["Save and quit", "Back to the title. Continue from the same moment later.", _title]])
-	add_child(overlay)
+		["Settings", "", _settings.bind(true)],
+		["Save and quit", "Back to the title. Continue from the same moment later.", _title]]))
+
+
+func _show_overlay(m: Node) -> void:
+	_close_overlay()
+	overlay = m
+	add_child(m)
 
 
 func _unpause() -> void:

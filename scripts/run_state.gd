@@ -85,7 +85,8 @@ func save_meta() -> Dictionary:
 	for uid in army:
 		ports.append([uid, army[uid]])
 	return {"hero": "%s %s" % [hero.get("name", ""), hero.get("title", "")], "where": where, "hp": hp,
-		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports}
+		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports,
+		"player": Profile.player_name(), "player_id": Profile.player_id()} # who played, for playtests
 
 
 ## Autosave into this run's slot (main.gd calls it whenever the run moves on, and at battle checkpoints).

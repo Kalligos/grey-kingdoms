@@ -3,13 +3,14 @@ extends SceneTree
 ## Drives a whole quick fight through the real screens (title -> save slot -> hero -> map -> battles ...),
 ## with the player's turns played by the AI, to catch runtime errors. On the way it suspends and resumes:
 ## once on the player's turn and once during the enemy's, checking the battle comes back as saved, and it
-## opens and closes the pause menu. Saves go to user://test_saves.
+## opens and closes the pause menu and settings. It starts with no profile, so it first writes a name. Saves go to
+## user://test_saves and the profile to user://test_profile.cfg.
 
 var main: Node
 var frames := 0
 var battles := 0
 var actions := 0
-var phase := "title" ## title, slots, hero, play, then quit_ready / quit_enemy while testing resumes
+var phase := "name" ## name, title, settings, title2, slots, hero, play, then quit_ready / quit_enemy while testing resumes
 var expect: Dictionary = {} ## the checkpoint a resumed battle must come back as
 var resumes := 0
 var failures := 0
@@ -17,6 +18,8 @@ var failures := 0
 
 func _initialize() -> void:
 	SaveGame.dir = "user://test_saves"
+	Profile.use("user://test_profile.cfg")
+	Profile.erase()
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)
 	main = load("res://scenes/main.tscn").instantiate()
@@ -60,9 +63,23 @@ func _process(_d: float) -> bool:
 		var title: String = cur.get("_title")
 		var body: String = cur.get("_body")
 		print("menu: ", title.replace("\n", " "), " | HP ", rs.hp)
-		if title.begins_with("Records of the"):
+		if title == "Your name":
+			check(phase == "name", "the name is asked only on first launch")
+			var edit: LineEdit = cur.get("_field_tap")
+			press(cur, "Done") # an empty name is refused
+			check(main.current == cur, "an empty name is refused")
+			edit.text = "  Smoke  Tester!"
+			edit.text_changed.emit(edit.text)
+			phase = "title"
+			press(cur, "Done")
+			check(Profile.player_name() == "Smoke Tester", "the name is cleaned and kept: " + Profile.player_name())
+		elif title.begins_with("Records of the"):
 			if phase == "title":
 				check(SaveGame.latest() == -1, "no saves at the start")
+				check(body.contains("Smoke Tester"), "the title shows who is playing")
+				phase = "settings"
+				check(press(cur, "Settings"), "the title offers Settings")
+			elif phase == "title2":
 				phase = "slots"
 				press(cur, "Save slots")
 			elif phase.begins_with("quit"):
@@ -70,6 +87,17 @@ func _process(_d: float) -> bool:
 				phase = "resumed"
 			else:
 				return _end("back at the title")
+		elif phase == "settings":
+			var sl: Array = cur.get("_sliders")
+			check(sl.size() == 3, "settings has music, effects and speed")
+			sl[0]["cb"].call(0, true)
+			sl[2]["cb"].call(5, true)
+			Profile.use(Profile.path) # read back from the file
+			check(Profile.volume("music") == 0 and Profile.anim_speed() == 1.7, "settings are kept")
+			sl[0]["cb"].call(Profile.VOLUME_DEFAULT, true)
+			sl[2]["cb"].call(3, true)
+			phase = "title2"
+			check(press(cur, "Back"), "settings has Back")
 		elif phase == "slots":
 			phase = "hero"
 			check(press(cur, "Slot 1: empty"), "slot 1 starts empty")
@@ -90,8 +118,13 @@ func _process(_d: float) -> bool:
 			_check_resumed(cur)
 			phase = "play"
 		if battles == 1 and resumes == 0 and cur.turn == 0 and not cur.busy and actions >= 4:
-			main._pause() # the pause menu opens and closes
+			main._pause() # the pause menu opens and closes, and settings open over the battle
 			check(cur.paused, "the pause menu pauses the battle")
+			main._settings(true)
+			check(main.overlay != null and main.overlay.get("_title") == "Settings", "settings open from the pause menu")
+			main._set_speed(4, true)
+			check(cur.anim_speed == 1.3, "the speed setting reaches a paused battle")
+			main._set_speed(3, true)
 			main._unpause()
 			_quit(rs, "quit_ready")
 			return false
@@ -119,6 +152,8 @@ func _process(_d: float) -> bool:
 ## Suspend: what was saved last is what Continue must bring back.
 func _quit(rs: Node, why: String) -> void:
 	var save := SaveGame.read(rs.slot)
+	check(save["meta"].get("player") == "Smoke Tester" and str(save["meta"].get("player_id", "")).length() == 8,
+		"saves carry the player's name and id")
 	expect = save["data"]["stage"].get("snapshot", {})
 	check(not expect.is_empty(), "a battle in progress has a checkpoint saved")
 	print("suspending (%s) at checkpoint: %s" % [why, expect.get("phase", "?")])
@@ -144,6 +179,7 @@ func _end(why: String) -> bool:
 	check(resumes == 2, "both suspends were tested")
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)
+	Profile.erase()
 	print("SMOKE PASSED" if failures == 0 else "%d SMOKE FAILURES" % failures)
 	quit(1 if failures > 0 else 0)
 	return true
