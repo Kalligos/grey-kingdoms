@@ -17,15 +17,16 @@ func _swap(n: Node) -> void:
 	add_child(n)
 
 
-func _menu(title: String, body: String, options: Array) -> void:
+## options: [label, description, callback, portraits ([unit id, count] pairs, optional)] (see MenuScreen).
+func _menu(title: String, body: String, options: Array, art: String = "") -> void:
 	Sound.music("camp")
-	_swap(MenuScreen.new().setup(title, body, options))
+	_swap(MenuScreen.new().setup(title, body, options, art))
 
 
 func _title() -> void:
-	_menu("RECORDS OF THE GREY KINGDOMS",
+	_menu("Records of the\nGrey Kingdoms",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.",
-		[["New Run", "", _hero_select]])
+		[["New Run", "", _hero_select]], "banners")
 
 
 func _hero_select() -> void:
@@ -33,11 +34,13 @@ func _hero_select() -> void:
 	for id in GameData.HEROES:
 		var h: Dictionary = GameData.HEROES[id]
 		var ab: Dictionary = GameData.ABILITIES[h["ability"]]
-		var army := ", ".join(h["slots"].map(func(u): return GameData.unit(u)["name"])) \
-			+ " (%d each)" % GameData.SLOT_SIZE
+		var counts := GameData.slot_counts(h["slots"])
+		var army: Array = counts.keys().map(func(u): return [u, counts[u] * GameData.SLOT_SIZE])
+		for b in h["big"]:
+			army.append([b, h["big"][b]])
 		opts.append(["%s %s" % [h["name"], h["title"]],
-			"HP %d. Passive: %s Ability - %s: %s Army: %s." % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"], army],
-			func(): _start_run(id)])
+			"HP %d. Passive: %s Ability - %s: %s" % [h["max_hp"], h["passive_desc"], ab["name"], ab["desc"]],
+			_start_run.bind(id), army])
 	_menu("Choose your hero", "", opts)
 
 
@@ -90,7 +93,8 @@ func _battle_done(type: String, won: bool, hp_left: int) -> void:
 	RunState.heal(int(RunState.mods().get("heal_after", 0)))
 	match type:
 		"boss":
-			_menu("Victory!", "The Grey Emperor is broken. The march is won.", [["Back to title", "", _title]])
+			_menu("Victory!", "The Grey Emperor is broken. The march is won.", [["Back to title", "", _title]],
+				"banners")
 		"elite":
 			_offer_relics("Elite defeated!", "Among the spoils you find something of power.")
 		_:
@@ -103,12 +107,13 @@ func _offer_units(title: String, body: String, count: int) -> void:
 	var opts: Array = []
 	if RunState.can_muster(count):
 		opts.append(["Muster: +%d in every slot" % count,
-			"%d more of each troop you lead." % count, func(): RunState.muster(count); _show_map()])
+			"%d more of each troop you lead." % count, _muster.bind(count),
+			RunState.slots.map(func(u): return [u, 0])])
 	for uid in RunState.unit_offers(2):
 		var d: Dictionary = GameData.UNITS[uid]
 		opts.append(["Retrain a slot as %s" % d["name"],
 			"%s  (ATK %d, HP %d, charge %d)" % [d["desc"], d["atk"], d["hp"], d["charge"]],
-			func(): _pick_slot(uid)])
+			_pick_slot.bind(uid), [[uid, 0]]])
 	opts.append(["Bind wounds", "Heal 5 HP instead.", func(): RunState.heal(5); _show_map()])
 	_menu(title, body + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
 
@@ -126,8 +131,18 @@ func _pick_slot(uid: String) -> void:
 			3: note = " In every slot, %s can't be empowered." % name_
 		opts.append(["Replace your %s" % GameData.unit(old)["name"],
 			"%d %s become %s.%s" % [RunState.per_slot, GameData.unit(old)["name"], name_, note],
-			func(): RunState.retrain(i, uid); _show_map()])
+			_retrain.bind(i, uid), [[old, RunState.per_slot]]])
 	_menu("Retrain", "Which troop makes way for the %s?" % name_, opts)
+
+
+func _muster(count: int) -> void:
+	RunState.muster(count)
+	_show_map()
+
+
+func _retrain(slot: int, uid: String) -> void:
+	RunState.retrain(slot, uid)
+	_show_map()
 
 
 func _offer_relics(title: String, body: String) -> void:

@@ -251,33 +251,26 @@ static func decor_tex(kind: String) -> Texture2D:
 # ---------------------------------------------------------------- drawing (art-pixel coordinates)
 
 func _rect(x: float, y: float, w: float, h: float, c: Color) -> void:
-	draw_rect(Rect2(x * PX, y * PX, w * PX, h * PX), c)
+	PixelArt.rect(self, Vector2.ZERO, x, y, w, h, c)
 
 
 func _frame(x: float, y: float, w: float, h: float, c: Color) -> void:
-	_rect(x, y, w, 1, c)
-	_rect(x, y + h - 1, w, 1, c)
-	_rect(x, y + 1, 1, h - 2, c)
-	_rect(x + w - 1, y + 1, 1, h - 2, c)
+	PixelArt.frame(self, Vector2.ZERO, x, y, w, h, c)
 
 
 func _tex(tx: Texture2D, x: float, y: float, mod: Color = Color.WHITE) -> void:
-	draw_texture_rect(tx, Rect2(x * PX, y * PX, tx.get_width() * PX, tx.get_height() * PX), false, mod)
+	PixelArt.tex(self, Vector2.ZERO, tx, x, y, mod)
 
 
 ## Pixel text (3x5 font); returns its width. outline: a 1-pixel halo in that colour, to read over roads.
 func _text(s: String, x: float, y: float, col: Color, first: Color = Color(0, 0, 0, 0),
 		outline: Color = Color(0, 0, 0, 0)) -> int:
-	s = s.to_upper()
-	for k in s.length():
-		if outline.a > 0.0:
-			var o := PixelArt.glyph(s[k], false, true)
-			if o != null:
-				_tex(o, x + k * 4 - 1, y - 1, outline)
-		var g := PixelArt.glyph(s[k], false)
-		if g != null:
-			_tex(g, x + k * 4, y, first if k == 0 and first.a > 0.0 else col)
-	return PixelArt.text_width(s)
+	var opts := {}
+	if first.a > 0.0:
+		opts["first"] = first
+	if outline.a > 0.0:
+		opts["outline"] = outline
+	return PixelArt.text(self, Vector2.ZERO, s, x, y, col, opts)
 
 
 ## A dotted ink road between two places, leaving their medallions clear.
@@ -297,7 +290,8 @@ func _draw() -> void:
 	_draw_army()
 	_draw_map()
 	var hint := "TAP A GLOWING PLACE. HP CARRIES OVER."
-	_text(hint, floori((AW - PixelArt.text_width(hint)) / 2.0), FRAME.end.y + 2, PixelArt.BTN_OFF.lerp(INK, 0.4))
+	_text(hint, floori((AW - PixelArt.text_width(hint)) / 2.0), FRAME.end.y + 2,
+		PixelArt.BTN_OFF.lerp(INK, 0.4))
 
 
 func _draw_panel() -> void:
@@ -325,16 +319,7 @@ func _draw_army() -> void:
 	var x0 := PANEL.position.x + floori((PANEL.size.x - (pitch * ids.size() - (pitch - PixelArt.TILE))) / 2.0)
 	for k in ids.size():
 		var uid: String = ids[k]
-		var tx := PixelArt.unit_tex(uid, k % 3)
-		var x := x0 + k * pitch
-		var cx := (tx.get_width() - PixelArt.TILE) / 2
-		draw_texture_rect_region(tx, Rect2(x * PX, ARMY_Y * PX, PixelArt.TILE * PX, PixelArt.TILE * PX),
-			Rect2(cx, 0, PixelArt.TILE, PixelArt.TILE))
-		_frame(x, ARMY_Y, PixelArt.TILE, PixelArt.TILE, INK)
-		var s := str(RunState.army[uid])
-		var bw := PixelArt.text_width(s) + 2
-		_rect(x + PixelArt.TILE - bw, ARMY_Y + PixelArt.TILE - 7, bw, 7, INK)
-		_text(s, x + PixelArt.TILE - bw + 1, ARMY_Y + PixelArt.TILE - 6, PixelArt.PAPER)
+		PixelArt.portrait(self, Vector2.ZERO, uid, k % 3, x0 + k * pitch, ARMY_Y, RunState.army[uid])
 	var names: Array = RunState.relics.map(func(r): return GameData.RELICS[r]["name"])
 	var line := "RELICS: " + (", ".join(names) if names.size() > 0 else "NONE")
 	if line.length() > 44:
@@ -343,15 +328,7 @@ func _draw_army() -> void:
 
 
 func _draw_map() -> void:
-	var f := FRAME
-	_tex(PixelArt.board_tex(0, f.position.x, f.position.y, f.size.x, f.size.y), f.position.x, f.position.y)
-	_frame(f.position.x - 1, f.position.y - 1, f.size.x + 2, f.size.y + 2, INK)
-	_frame(f.position.x + 1, f.position.y + 1, f.size.x - 2, f.size.y - 2, INK)
-	for k in 4: # corner blocks
-		var cx := f.position.x - 1 if k % 2 == 0 else f.end.x - 3
-		var cy := f.position.y - 1 if k < 2 else f.end.y - 3
-		_rect(cx, cy, 4, 4, INK)
-		_rect(cx + 1, cy + 1, 2, 2, PixelArt.GOLD)
+	PixelArt.paper(self, Vector2.ZERO, FRAME)
 	for d in decor:
 		_tex(decor_tex(d[0]), d[1].x, d[1].y, Color(1, 1, 1, 0.75 if d[0] == "tuft" else 1.0))
 

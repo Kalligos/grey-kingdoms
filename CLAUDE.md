@@ -172,6 +172,47 @@ is installed).
   - Tapping during an animation finishes it.
   - Pixel density "B" for everything (user, 2026-12-05): troops are 17 px figures (elites 17x37,
     champions 37x37) on a 180x320 grid at 4x. It was 13 px at 5x; 25 px (3x) was the other candidate.
+  - The Brute is the bear-pelt berserker (user, 2026-12-05). Installed 2026-12-06 (user's picks):
+    - Warden: "C gold tower" from round 7. He wears a kettle hat shading his face, carries a halberd,
+      and has a shield of his colour with a gold tower.
+    - Wodewose: from round 7. The round 6 top half (from the woodcut one) on the old sturdy legs,
+      with a solid gold belt.
+    - Castellan: the "Black King" from round 7, which the user called "amazing". He has a crowned helm
+      with burning gold eyes, an ermine collar, a black mantle edged with gold, and a greatsword planted.
+    - Destrier: a black warhorse rearing, from round 6 ("the big winner").
+    - Knight: "B", unchanged (user: "looks cool as is"). A winged great helm and a greatsword held
+      point down; the user rejected wider blades.
+
+    The Ettin in the game is still "STUDDED": two pale, scowling ogre heads (one bald, one with dark hair
+    and beard), a tunic with a gold belt, a black iron-studded club raised. The user prefers the round 7
+    "Swing" (the club swung flat overhead) but asked for better proportions. The refined Swing A (grin)
+    and B (roar) are in `.previews/round7_ettin.png`, awaiting the user. `install7.js` in
+    `.previews/drafts/round7` installs from `round7_figures.txt`; its `ettin` entry is ready.
+
+    Figures the user liked but hasn't placed, and the replaced ones, are kept in
+    `scripts/battle/spare_art.gd`:
+    - the first Brute and a maul Brute;
+    - an antlered Wodewose meant for a future elite;
+    - the first Warden, Wodewose, Knight, Castellan, Destrier and Ettin;
+    - the second-generation figures: `warden_heater`, `wodewose_raging`, `castellan_b` and
+      `destrier_gallop`.
+
+    Don't give units oddly spread legs.
+  - Pixel density stays as it is (user, 2026-12-06): elites and champions redrawn at double density
+    (34x74, 74x74) as woodcuts "didn't work" (`.previews/round5_*`), though the user loved the woodcut
+    Wodewose (both arms raised, the club held overhead, a gold leaf wreath and leaf skirt, fur tufts).
+    The user's verdict on round 6 (`.previews/round6_*`, 2026-12-06):
+    - The rearing Destrier won and is installed.
+    - Knight B stays as it is; the new Knight poses (salute, sword at the shoulder, diagonal guard) were busier.
+    - The round 6 Wodewose is liked, but on the old sturdier legs and with a belt that isn't see-through.
+    - The kettle-hat Warden is liked; the user asked for variations.
+    - The round 6 Castellan (rally) and Ettin (close-up) were too close to what came before; the user
+      wants the coolest, boldest take.
+    Round 7 (2026-12-06) is in `.previews/round7_*` (rows in `round7_figures.txt`, drafts in
+    `.previews/drafts/round7`).
+    - Picked: the Wodewose, Warden C and the Black King.
+    - Not picked, but kept in the rows file: Wardens A, B and D, the Castellan Strike and Crowned Helm,
+      and the Ettin Roar.
   - Planned for a settings page and not built yet: alternate palettes and a colour-blind mode with
     team marks on tiles. Crimson and verdant are hard to tell apart under deuteranopia.
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
@@ -183,6 +224,7 @@ is installed).
      basic audio, elites (1x2) with a first draft of families, champions (2x2), the AI that plans two
      actions ahead with a strike forecast, fusion, a first draft of unit skills (one per troop).
    - Next: the user confirms the skills (now all scaling with level) and the fusion power (double or
-     add); then a balance pass (the Brute?).
+     add). The balance pass (the Brute; Archers in several slots) waits until after the hero update
+     (user, 2026-12-06).
 2. M2 foundations (Resources, 3 save slots with suspend, effect hooks, settings page), then M3
    heroes and the M4 Chapter 1 slice.

@@ -22,10 +22,11 @@ func _process(_d: float) -> bool:
 	elif cur is Control and frames > 5:
 		var btns: Array = cur.find_children("*", "Button", true, false)
 		if btns.size() > 0:
-			var labels: Array = cur.find_children("*", "Label", true, false)
-			var title: String = labels[0].text
+			# The woodcut menus draw their text as pixel art, so read it from the screen itself.
+			var title: String = cur.get("_title")
+			var body: String = cur.get("_body")
 			print("menu: ", title, " | HP ", root.get_node("RunState").hp)
-			if title == "Defeat" or title == "RECORDS OF THE GREY KINGDOMS" or labels[1].text.contains("march is won"):
+			if title == "Defeat" or title.begins_with("Records of the") or body.contains("march is won"):
 				print("run ended after %d battles, %d frames" % [battles, frames]); return true
 			btns[0].pressed.emit()
 	elif cur != null and cur.has_method("_on_end"):

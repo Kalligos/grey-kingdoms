@@ -83,24 +83,24 @@ const FIG := {
 		"....dm.owowo.....",
 		"......oo.oo......",
 	],
-	"brute": [
-		".o.........o.ooo.",
-		".om.ooooo.moodmdo",
-		"..oommmmmoo.omddo",
-		"...ogggggo..oddmo",
-		"...osososo...odo.",
-		"...ossssso...d...",
-		"...oxoxoxo...d...",
-		"ooo.oooooooo.d...",
-		"ossosssssssssds..",
-		"ossososossooosd..",
-		"ossosssssso..d...",
-		"ossossossso..d...",
-		"osooddgddo...d...",
-		"oooowxwxwo...d...",
-		"...owowowo.......",
-		"...oso.oso.......",
-		"..ooo...ooo......",
+	"brute": [ # a berserker in a bear-head hood and pelt, with a great axe
+		"..oo...oo...ooo..",
+		".oxxoooxxo.ommmo.",
+		".oxxxxxxxo.ommmmd",
+		".oxoxxxoxo..ommo.",
+		".ooxxdxxoo...ood.",
+		"..osososo......d.",
+		"..ossssso......d.",
+		"..odddddo......d.",
+		"oxxxoddoxxxo...d.",
+		"oxxossossoxxo..d.",
+		"oxossossosoxsssd.",
+		"oxosossoososoood.",
+		"osoossossoso...d.",
+		".oooggggggo....d.",
+		"...oxxoxxo.....d.",
+		"...oso.oso.....d.",
+		"..ooo...ooo....d.",
 	],
 	"shield": [
 		"......ooooo......",
@@ -179,240 +179,240 @@ const FIG := {
 		"ooooooooooooo.d..",
 	],
 	# Elites: 17x37, drawn at +1,+1 on a 19x39 tile (2 cells).
-	"warden": [ # armoured halberdier: great helm, crossed tabard, mail
+	"warden": [ # a kettle hat shading his face, a halberd, a shield of his colour bearing a gold tower
 		"...............m.",
 		"...............m.",
 		"............oo.d.",
 		"...........ommmd.",
 		"..........ommmmdo",
 		"..........ommmmd.",
-		".......g...ommmd.",
-		"......ggg...oo.d.",
-		".....ooooo.....d.",
-		"....ommmmmo....d.",
-		"...ommmmmmmo...d.",
-		"...ommmmmmmo...d.",
-		"...ooooooooo...d.",
-		"...ommmommmo...d.",
-		"...omomomomo...d.",
-		"....ooooooo....d.",
-		".ooooooooooooo.d.",
-		"ommmowwgwwommmod.",
-		"ommmowwgwxommmod.",
-		"ommmogggggommmod.",
-		".oooowwgwwoooo.d.",
-		"..omowwgwxomo..d.",
-		"..omowwgxwomo..d.",
-		"..omowwwwwomo..d.",
-		"..osowwwwxossssd.",
-		"..ooogggggoooood.",
-		"...ommmmmmmo...d.",
-		"...omomomomo...d.",
-		"...ommmmmmmo...d.",
-		"....omo.omo....d.",
-		"....omo.omo....d.",
-		"....omo.omo....d.",
-		"....omo.omo....d.",
-		"....omo.omo....d.",
-		"....omo.omo....d.",
-		"...oomo.omoo...d.",
-		"...oooo.oooo...d.",
+		".....ooooo.ommmd.",
+		"....ogggggo.oo.d.",
+		"..ooooooooooo..o.",
+		".ommmmmmmmmmmo.o.",
+		".ooooxxxxxoooo.o.",
+		"...oxxmxmxxo...o.",
+		"...oxxxxxxxo...o.",
+		"...ommmmmmmo...o.",
+		"..oomomomomoo..o.",
+		"..oooooooooomo.o.",
+		"ooooooooooommo.o.",
+		"gwwwwwwwwwoommoo.",
+		"gwwowowowwowomoo.",
+		"gwogogogowoxomoo.",
+		"gwogggggowowooodo",
+		"gwoogggoowowxomdm",
+		"gwwogogowwoxwoodo",
+		"gwwogggowwowwo.d.",
+		"gwwogggowwowxo.o.",
+		"owogggggoowxwo.o.",
+		".ooggoggoowwwo.o.",
+		".ooooooooowwxo.o.",
+		".owwwwwwowwxwo.o.",
+		"..owwwwgowwwwo.o.",
+		"..oowwgowwwwxo.o.",
+		"..ooowoooooooo.o.",
+		"...oooo.oooo...o.",
+		"...ommo.ommo...o.",
+		"..ooooo.ooooo..o.",
+		"..ommmo.ommmo..o.",
+		"..ommmo.ommmo..o.",
 	],
-	"knight": [ # plumed helm, kite shield, lance with pennon
-		".m.......g.......",
-		".doooo..ggg......",
-		".dwwwwo..g.......",
-		".dwwoo.ooooo.....",
-		".doo..ommmmmo....",
-		".d....ommmmmo....",
-		".d....ooooooo....",
-		".d....ommommo....",
-		".d....omomomo....",
-		".d.....ooooo.....",
-		".d.oooooooooo....",
-		".dommmoxwwooooooo",
-		".dommmowwxogggggo",
-		".dooooowgwogwmxgo",
-		".domo.oxgwogwmwgo",
-		".domo.ogggogwmwgo",
-		".domo.owgwommmmmo",
-		".dso..oxgwogwmwgo",
-		".do...owwxogwmwgo",
-		".d...owwxwogwmxgo",
-		".d...owxwwogwmwgo",
-		".d...owwwxogwmwgo",
-		".d...oggggoogwgoo",
-		".d...owxwwwoogoo.",
-		".d..ommmmmmoooo..",
-		".d..omomomoo.o...",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d..omo.omo......",
-		".d.oomo.omoo.....",
-		".d.oooo.oooo.....",
+	"knight": [ # winged great helm, a surcoat with a gold chevron, both hands on a greatsword point down
+		".....ooooooo.....",
+		".....ogggggo.....",
+		".....ooooooo.....",
+		"...oommmmmmmoo...",
+		"....ommmmmmmo....",
+		"....ommmmmmmo....",
+		"....ooooooooo....",
+		"....ommmommmo....",
+		"....omomomomo....",
+		".....ooooooo.....",
+		"..ooooooooooooo..",
+		".ommmowwwwxommmo.",
+		".ommmowgwgwommmo.",
+		".ommmogwxwgommmo.",
+		".oooogwwwwxgoooo.",
+		"..omowwwwxwwomo..",
+		"..omowwwxwwxomo..",
+		"..omowwogoxwomo..",
+		"...ossogggosso...",
+		"...oooogggoooo...",
+		"....owwoomowwoo..",
+		"....owwomoowxo...",
+		"....owwomooxwo...",
+		"....owwomoowwo...",
+		"....owwomoowxo...",
+		"....owwomooxwo...",
+		"....owwomoowwo...",
+		"....owwomoowxo...",
+		"....omoomoomo....",
+		"....omoomoomo....",
+		"....omoomoomo....",
+		"....omoomoomo....",
+		"....omoomoomo....",
+		"....omoomoomo....",
+		"...oomoo..omoo...",
+		"...oooo...oooo...",
+		".................",
 	],
-	"wodewose": [ # the shaggy wild man of the woods: leaf wreath, club, girdle of leaves
-		".ooo....g.g.g....",
-		"odmdo..ggggggg...",
-		"odddo.owwwwwwwo..",
-		"omddo.owsososwo..",
-		"odddo.owssssswo..",
-		"oddmo.owwsxswwo..",
-		".ooo..owwwwwwwo..",
-		"..d....owwxwwo...",
-		"..d.....owwwo....",
-		"..d.ooooowwwooooo",
-		"..dowxwwxwwxwwxwo",
-		"..doxwwxwwxwwxwww",
-		".osswwxwwxwwxwwxo",
-		".osowxwwxwwxwoxwo",
-		".oo.owwxwwxwwowwo",
-		"..d.owxwwxwwxowxo",
-		"....oxwwxwwxwoxwo",
-		"....owwxwwxwwowwo",
-		"....owxwwxwwxowxo",
-		"....oxwwxwwxwoxwo",
-		"....owwxwwxwwosso",
-		"....oggggggggoooo",
-		"....ogwgwgwgwo...",
-		"....owgwgwgwgo...",
-		".....oxwo.owxo...",
-		".....owwo.oxwo...",
-		".....owxo.owwo...",
-		".....oxwo.owxo...",
-		".....owwo.oxwo...",
-		".....owxo.owwo...",
-		".....oxwo.owxo...",
-		".....owwo.oxwo...",
-		".....owxo.owwo...",
-		".....oxwo.owxo...",
-		"....osso..osso...",
-		"...osssso.ossso..",
-		"...oooooo.ooooo..",
+	"wodewose": [ # the wild man of the woods: arms raised, the club held overhead, a gold leaf wreath, a gold belt over a leaf skirt
+		"...........oddddd",
+		"..........odddxdd",
+		"........oodoooddd",
+		"......ooddossodxd",
+		".oooooddxdossoooo",
+		".osogogogogogwo..",
+		"oosoogggggggowo..",
+		"ooooowoosoowowo..",
+		".owoowsososwowo..",
+		".owoowssosswooo..",
+		".oowowooooowowo..",
+		".owwowoxxxowowo..",
+		"..owoowooowowwo..",
+		"..owwoowwwoowwo..",
+		"..owwowwwwwowwo..",
+		"...ooowowowooo...",
+		"....owowwwowo....",
+		"....owwwwwwwo....",
+		"....owwowowooo...",
+		"....owwwowwwo....",
+		"....oowowwwwo....",
+		"....owowwowoo....",
+		"...ooooooooooo...",
+		"...ogggggggggo...",
+		"...ooooooooooo...",
+		"...ogogogogogo...",
+		"...gogog.gogog...",
+		"...owwo...owxo...",
+		"...owxo...oxwo...",
+		"..owxo.....owxo..",
+		"..oxwo.....oxwo..",
+		"..owwo.....owwo..",
+		".owwo.......oxwo.",
+		".oxwo.......owxo.",
+		".osso.......osso.",
+		"ossso.......ossso",
+		"ooooo.......ooooo",
 	],
 	# Champions: 37x37, on a 39x39 tile (2x2 cells).
-	"castellan": [ # plate, crowned great helm, tower shield, sword held upright
-		"...............g.g.g.g.g......m......",
-		"...............ggggggggg.....omo.....",
-		"..............ommmmmmmmmo....omo.....",
-		"..............ommmmmmmmmo....omo.....",
-		"..............omooooooomo....omo.....",
-		"..............ommmmommmmo....omo.....",
-		"..............ommmmommmmo....omo.....",
-		"..............ommomommomo....omo.....",
-		"...............ommmommmo.....omo.....",
-		"...ooooooooo....ooooooo......omo.....",
-		"..owwwgggwwwoooooooooooooooooomo.....",
-		".owwwwgggwxwwowwwwwgwwxwwommmomo.....",
-		".owwwwgggxwwxowwwwwgwxwwxommmmoo.....",
-		".owwwwgggwwxwowwgggggggxwommmmoo.....",
-		".owwwwgggwxwwowwwwwgwwxwwommmmoo.....",
-		".ogggggggggggowwwwwgwxwwxooooooo.....",
-		".ogggggggggggowwwwwgxwwxwoomoomo.....",
-		".ogggggggggggowwwwwgwwxwwoomoomo.....",
-		".owwwwgggxwwxowwwwwgwxwwxoomoomo.....",
-		".owwwwgggwwxwowwwwwgxwwxwoomoggggg...",
-		".owwwwgggwxwwowwwwwgwwxwwoomososso...",
-		".owwwwgggxwwxowwwwwgwxwwxoomososso...",
-		".owwwwgggwwxwowwwwwgxwwxwo..ooooo....",
-		".owwwwgggwxwwowwwwwwwwxwwo...ogo.....",
-		".owwwwgggxwwxogggggggggggo...........",
-		".owwwwgggwwxwommmmmommmmmo...........",
-		".owwwwgggwxwwommmmmommmmmo...........",
-		".owwwwgggxwwxooooooooooooo...........",
-		".owwwwgggwwxwoommoo.ommoo............",
-		"..owwwgggwxwo.omomo.omomo............",
-		"...owwgggxwo..ooooo.ooooo............",
-		"....owgggwo...ommoo.ommoo............",
-		".....ooooo....omomo.omomo............",
-		"..............ommmo.ommmo............",
-		".............oommoo.ommooo...........",
-		".............ommomo.omommo...........",
-		".............oooooo.oooooo...........",
+	"castellan": [ # the Black King: a crowned great helm with burning eyes, an ermine collar, a black mantle edged with gold, a greatsword planted before him
+		".............o.g.o.o.g.o.............",
+		".............ogggggggggo.............",
+		".............ogxgggggxgo.............",
+		".............ooooooooooo.............",
+		".............ommmmgmmmmo.............",
+		".............ommmmgmmmmo.............",
+		".............ommmmgmmmmo.............",
+		".............ooggoooggoo.............",
+		".............ommmmgmmmmo.............",
+		".............omommgmmomo.............",
+		".............omommgmmomo.............",
+		".........ooooommmmgmmmmooooo.........",
+		"........ommmmooooooooooommmmo........",
+		"........oommmommmomommmommmoo........",
+		".......ommmmmmmmmmmmmmmmmmmmmo.......",
+		"......oommmommmommmmmommmommmoo......",
+		".....ooooooooooooooooooooooooooo.....",
+		".....odddddddowwwwwwwwxodddddddo.....",
+		".....odddddxdowwwooowxwodxdddddo.....",
+		".....ogdxddxdowwwogoxwwodxddxdgo.....",
+		"....ogddxddxdowwwooowwxodxddxddgo....",
+		"....ogddxdoxoowwwwdwwxwooxodxddgo....",
+		"....ogdxdomxmowwwwdwxwwomxmodxdgo....",
+		"...ogddxdomxmowwwwdwwwxomxmodxddgo...",
+		"...ogddxddoxoooooooooooooxoddxddgo...",
+		"...ogddxddoxooooogggoooooxoddxddgo...",
+		"...gdddxdddxdowwwooowwxodxdddxdddg...",
+		"..ogdddxdddxdowwwomowxwodxdddxdddgo..",
+		"..ogddxdddxddowwwomoxwwoddxdddxddgo..",
+		"..ogddxdddxddowwwomowwxoddxdddxddgo..",
+		".ogdddxdddxdowwwwomowxwwodxdddxdddgo.",
+		".ogdddxdddxdowwwwomoxwwxodxdddxdddgo.",
+		".ogdddxdddxdowwwwomowwxwodxdddxdddgo.",
+		".gddddxdddxdowwwwomowxwwodxdddxddddg.",
+		"ogdddxddddxdowwwwomowwwwodxddddxdddgo",
+		"dgdddxddddxdoooowomowoooodxddddxdddgd",
+		"dgdddxddddxdoomowomowomoodxddddxdddgd",
 	],
-	"destrier": [ # a barded warhorse charging left, its rider with an upright lance
-		".......................g.....m.......",
-		"......................ggg....dooooo..",
-		".....................ooooo...dwwwwwo.",
-		"....................ommmmmo..dwwwoo..",
-		".........oo.........ommmmmo..doo.....",
-		"........omo.........ooooooo..d.......",
-		"......oommo.........ommommo..d.......",
-		"....oommmmo..........ooooo...d.......",
-		"..oommmmmmo.......oooooooooood.......",
-		".ommoommmmo.......owwwwgxwwxod.......",
-		"ommmmmmmmwo.......owwwwgwwxwss.......",
-		"omommmmmwwwo......owwgggggwwss.......",
-		".oooooomwwwwwo....owwwwgxwwxod.......",
-		"......owwwwwwwo...owwwwgwwxwod.......",
-		".......owwgwwwwwo.owwwwgwxwwod.......",
-		".......owwgwwwwwwoooooooooooooooooo..",
-		"......owwwwwwwwwwwggggggggggwwwwwwodo",
-		"......owwwwwwwwwwwwwwwxwwxwwxwwxwwo.d",
-		"......owwwgwwwwwwwwwwwwwxwwxgwxwwxod.",
-		"......owwgggwwwwwwwwwwwxwwxgggwwxwod.",
-		"......owwwgwwwwwwwwwwwxwwxwwgwwxwwdd.",
-		"......owwwwwwwwwwwwwwwwwxwwxwwxwwdod.",
-		"......owwwwwwwwwwwwwwwwxwwxwwxwwxwo..",
-		"......owwwwwwwwwwwwwwwxwwxwwxwwxwwo..",
-		"......owwwwwwwwwwwwwwwwwxwwxwwxwwxo..",
-		"......oggggggggggggggggggggggggggggo.",
-		"......owowowowowowowowowowowowowowo..",
-		"......ooooooooooooooooooooooooooooo..",
-		".........omo..omo........omo....omo..",
-		".........omo..omo........omo....omo..",
-		".........omo..omo........omo....omo..",
-		"........omo...omo.......omo......omo.",
-		".......omo....omo.......omo.......omo",
-		"......omo.....omo......omo........omo",
-		".....omo......omo......omo.........om",
-		"....ooo.......ooo.....ooo..........oo",
-		".....................................",
+	"destrier": [ # a black warhorse rearing, a saddle cloth edged with gold; the rider crested, shield on his arm, lance upright with a pennon
+		"............oo.o...ogggg..oogo.......",
+		"..........ooddo..o.ommmo..ooggoooooo.",
+		"........oodddddoo..oooooo.oogggggo...",
+		".......odddddddddooommmoo.oogggggo...",
+		"......omdddddddddo.omoooo.oooooooooo.",
+		".....odddddddddoooooowwwo.oo.........",
+		"....oddddddddddomgmmowwwo.oo.........",
+		"...oddddddoddddogggmowwwo.oo.........",
+		"...odddddo.oddggggmmowwwo.oo.........",
+		"...mdddog...ggdommmmowwwo.oo.........",
+		"...oggg......odommmowoooo.oo.........",
+		".......ooo....odomowoomooooo.........",
+		"......odddoo..oddomwwomowooo.........",
+		"......odddddooddddmoomowwwgo.........",
+		"......oddooodddddmdoomowwgooo........",
+		"......odo...oddddmdoomowwgoodo.......",
+		".....odo.....odddmdoomowwgooddo......",
+		".....odo......odddogomowwgooddo......",
+		".....ggo....ooddddddggmoogdddddo.....",
+		"........g.ooddoooddddoggogddddmdoo...",
+		"..........oddo...oddddddggddddmdodo..",
+		"..........odo.....oddddddgddddmdodo..",
+		"..........odo......odddddddddmddoddo.",
+		"..........ggo.......oodddddddmddoodo.",
+		"..........odo.........odddddddddo.odo",
+		"..........ggo..........oodddddddo.odd",
+		".........................odddddoo.odd",
+		"........................odddooodo.odd",
+		"........................oddo..odo..od",
+		".......................oddo...odo..od",
+		".......................oddo...odo..od",
+		".......................odo....odo..od",
+		".......................oddo...odo...o",
+		".......................oddo...odo....",
+		"........................odo....odo...",
+		"........................odo....odo...",
+		"........................oggg...ggg...",
 	],
-	"ettin": [ # the two-headed giant with a studded club
-		".......ooooooo.....ooooooo....ooooo..",
-		"......odddddddo...odddddddo..ommmmmo.",
-		"......oddsssddo...oddsssddo..omdmdmo.",
-		"......ososssoso...ososssoso..ommmmmo.",
-		"......osssdssso...osssdssso..omdmdmo.",
-		"......ossooosso...ossogosso..ommmmmo.",
-		"......ossssssso...ossssssso...oddo...",
-		".......ossssso.....ossssso.....dd....",
-		"....ooooosssooooooooosssooooo..dd....",
-		"...owwwwwwwwwwwwwwxwwxwwxwwwo..dd....",
-		"..owwwwwwwwgwwwwwxwwgwwxwwxwo..dd....",
-		".owwwwwwwwwwwwwwxwwxwwxwwxwwwo.dd....",
-		"ossoowwwwwwwwwwwwwxwwxwwxwossssod....",
-		"osssowwwwwwwwwwwwxwwxwwxwwossssod....",
-		"osssowwwwwwwwwwwxwwxwwxwwxosssssssso.",
-		"ossoowwwwwwwwwwwwwxwwxwwxwosssssssso.",
-		"osssowwwwwwwwwwwwxwwxwwxwwosssoooooo.",
-		"osssowwwwwwwwwwwxwwxwwxwwxo..........",
-		"ossoowwwwwwwwwwwwwxwwxwwxwo..........",
-		"osssowwwwwwwwwwwwxwwxwwxwwo..........",
-		"osssowwwwwwwwwwwxgwxwwxwwxo..........",
-		"ossoowwwwwwwwwwwwwxwwxwwxwo..........",
-		"osssowwwwwwwwwwwwxwwxwwxwwo..........",
-		"osssowggggggggggggggggggggo..........",
-		"ossso.owwwwwwwwwwwxwwxwwxo...........",
-		".ooo..owwwwwwwwwwowwxwwxwwo..........",
-		"......owowowowowoowowowowowo.........",
-		"........osssssso....osssssso.........",
-		"........osssssoo....osssssoo.........",
-		"........odsssoso....ossssoso.........",
-		"........osssssso....osssdsso.........",
-		"........oddddddo....oddddddo.........",
-		"........ossssoso....ossssoso.........",
-		".......ossssssso..osssssssso.........",
-		"......osssssssoo..osssssssoso........",
-		"......oooooooooo..ooooooooooo........",
-		".....................................",
+	"ettin": [ # two roaring ogre heads (one bald, one bearded), a tunic with a gold belt, the studded club swung overhead
+		"...ogdddgddddddddddo...........oo....",
+		"..oddddddddgddddddddooooooooooossoo..",
+		".odddddddddddddddddddddddddddosssso..",
+		".ogdddddddddddooooooodddddddoosssso..",
+		".odddddddooooooowwo.dddddddddoossoo..",
+		"..oddgddossssssso.oosoosssoosoooosso.",
+		"...ooddosoosssoosooossoosoossoosssso.",
+		".....ooossoosoossooossosssosso.ossso.",
+		"....mwwossosssossooossssosssso.osssso",
+		"...mww.ossssossssooosssooossso.osssss",
+		"...ww..osssooosssooosoooooooso.osssss",
+		"..mw...osooooooosooosomomomoso.osssso",
+		"..w....osomomomosooosooooooosoosssso.",
+		".mw.oooosooooooosoooodddddddooosssso.",
+		".w.osssoosssssssowwwwooooooowosssso..",
+		".w.osssowooooooowwwwwdddddddwosssso..",
+		".wossssowwwwwwwwwwwwwwdddddwwossso...",
+		"..ossssowwwwwwwwwwwwwwwdddwwxossso...",
+		"..osssowwwwwwwwwwwwwwwwwwwwxwwooo....",
+		".ossssowwwwwwwwwwwwwwwwwwwxwwxwwo....",
+		".ossssowwwwwwwwwwwwwwwwwwxwwxwwxoo...",
+		"ossssowwwwwwwwwwwwwwwwwwwwwxwwxwo....",
+		"sssssowwwwwwwwwwwwwwwwwwwwxwwxwwo....",
+		"sssssowwwwwwwwwwwwwwwwwwwxwwxwwxo....",
+		"sssssoooooooooooooooooooooooooooo....",
+		"sssssoggggggggggogggogggggggggggo....",
+		"ossssoooooooooooooooooooooooooooo....",
+		".osssowwwwwwwwwwwwwwwwwwwwwxwwxwo....",
+		"osssssowwwwowwwwwwowwwwwwoxwwxwwo....",
+		"sososoowwoosoowwoo.oowwoosooxwoo.....",
+		"osssssooo.osssoo.....oossso.oo.......",
+		".oosoo....osssso.....osssso..........",
+		"...o......osssso.....osssso..........",
+		"..........osssso.....osssso..........",
+		"........oooooooo.....oooooooo........",
+		"........osssssso.....osssssso........",
+		"........oosososo.....osososoo........",
 	],
 }
 
@@ -488,6 +488,10 @@ const F3 := {
 	".": ["...", "...", "...", "...", ".#."], "'": [".#.", ".#.", "...", "...", "..."],
 	"!": [".#.", ".#.", ".#.", "...", ".#."], ",": ["...", "...", "...", ".#.", "#.."],
 	"%": ["#.#", "..#", ".#.", "#..", "#.#"],
+	"(": [".#.", "#..", "#..", "#..", ".#."], ")": [".#.", "..#", "..#", "..#", ".#."],
+	"?": ["##.", "..#", ".#.", "...", ".#."], ";": ["...", ".#.", "...", ".#.", "#.."],
+	"=": ["...", "###", "...", "###", "..."], "\"": ["#.#", "#.#", "...", "...", "..."],
+	"&": [".#.", "#.#", ".#.", "#.#", ".##"], "*": ["...", "#.#", ".#.", "#.#", "..."],
 }
 const F5 := {
 	"0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
@@ -780,3 +784,106 @@ static func board_tex(side: int, x0: int, y0: int, w: int, h: int) -> Texture2D:
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
+
+
+# ---------------------------------------------------------------- drawing on a screen's art grid
+## The map and menu screens draw through these from their _draw(): ci is the CanvasItem drawing, o where
+## the art grid's (0, 0) is in its local units; x, y, w and h are art pixels.
+
+static func rect(ci: CanvasItem, o: Vector2, x: float, y: float, w: float, h: float, c: Color) -> void:
+	ci.draw_rect(Rect2(o.x + x * SCALE, o.y + y * SCALE, w * SCALE, h * SCALE), c)
+
+
+static func frame(ci: CanvasItem, o: Vector2, x: float, y: float, w: float, h: float, c: Color) -> void:
+	rect(ci, o, x, y, w, 1, c)
+	rect(ci, o, x, y + h - 1, w, 1, c)
+	rect(ci, o, x, y + 1, 1, h - 2, c)
+	rect(ci, o, x + w - 1, y + 1, 1, h - 2, c)
+
+
+static func tex(ci: CanvasItem, o: Vector2, t: Texture2D, x: float, y: float, mod: Color = Color.WHITE,
+		sc: int = 1) -> void:
+	ci.draw_texture_rect(t, Rect2(o.x + x * SCALE, o.y + y * SCALE, t.get_width() * SCALE * sc,
+		t.get_height() * SCALE * sc), false, mod)
+
+
+## 3x5 text in capitals; returns its width. opts: "first" (the first letter's colour), "outline" (a
+## 1-pixel halo in that colour, to read over lines), "scale".
+static func text(ci: CanvasItem, o: Vector2, s: String, x: float, y: float, col: Color,
+		opts: Dictionary = {}) -> int:
+	s = s.to_upper()
+	var sc: int = opts.get("scale", 1)
+	for k in s.length():
+		var gx := x + k * 4 * sc
+		if opts.has("outline"):
+			var halo := glyph(s[k], false, true)
+			if halo != null:
+				tex(ci, o, halo, gx - sc, y - sc, opts["outline"], sc)
+		var g := glyph(s[k], false)
+		if g != null:
+			tex(ci, o, g, gx, y, opts["first"] if k == 0 and opts.has("first") else col, sc)
+	return text_width(s) * sc
+
+
+## s in lines of 3x5 text (sc times larger) no wider than max_px, broken at spaces and at "\n".
+static func wrap(s: String, max_px: int, sc: int = 1) -> Array:
+	var per := maxi(1, (max_px + 1) / (4 * sc)) ## characters per line
+	var lines: Array = []
+	for para in s.split("\n"):
+		var line := ""
+		for word in para.split(" ", false):
+			while word.length() > per: # a word longer than a line is cut
+				if line != "":
+					lines.append(line)
+					line = ""
+				lines.append(word.left(per))
+				word = word.substr(per)
+			if line == "":
+				line = word
+			elif line.length() + 1 + word.length() <= per:
+				line += " " + word
+			else:
+				lines.append(line)
+				line = word
+		if line != "":
+			lines.append(line)
+	return lines
+
+
+## Parchment with a double ink frame and gold-studded corners.
+static func paper(ci: CanvasItem, o: Vector2, r: Rect2i) -> void:
+	tex(ci, o, board_tex(0, r.position.x, r.position.y, r.size.x, r.size.y), r.position.x, r.position.y)
+	frame(ci, o, r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, INK)
+	frame(ci, o, r.position.x + 1, r.position.y + 1, r.size.x - 2, r.size.y - 2, INK)
+	for k in 4:
+		var cx := r.position.x - 1 if k % 2 == 0 else r.end.x - 3
+		var cy := r.position.y - 1 if k < 2 else r.end.y - 3
+		rect(ci, o, cx, cy, 4, 4, INK)
+		rect(ci, o, cx + 1, cy + 1, 2, 2, GOLD)
+
+
+## A troop's portrait, TILE x TILE: its tile's top cell, centred (an elite's or champion's head), with a
+## count badge in the corner if count > 0.
+static func portrait(ci: CanvasItem, o: Vector2, uid: String, color: int, x: float, y: float,
+		count: int = 0) -> void:
+	var t := unit_tex(uid, color)
+	var cx := (t.get_width() - TILE) / 2
+	ci.draw_texture_rect_region(t, Rect2(o.x + x * SCALE, o.y + y * SCALE, TILE * SCALE, TILE * SCALE),
+		Rect2(cx, 0, TILE, TILE))
+	frame(ci, o, x, y, TILE, TILE, INK)
+	if count > 0:
+		var s := str(count)
+		var bw := text_width(s) + 2
+		rect(ci, o, x + TILE - bw, y + TILE - 7, bw, 7, INK)
+		text(ci, o, s, x + TILE - bw + 1, y + TILE - 6, PAPER)
+
+
+## A woodcut rule centred on cx: an ink line with a gold lozenge in the middle and ink dots at the ends.
+static func rule(ci: CanvasItem, o: Vector2, cx: float, y: float, half: int) -> void:
+	rect(ci, o, cx - half, y + 1, 2 * half + 1, 1, INK)
+	rect(ci, o, cx - half - 3, y + 1, 1, 1, INK)
+	rect(ci, o, cx + half + 3, y + 1, 1, 1, INK)
+	rect(ci, o, cx - 1, y, 3, 3, INK)
+	rect(ci, o, cx, y + 1, 1, 1, GOLD)
+	rect(ci, o, cx - 2, y + 1, 1, 1, INK)
+	rect(ci, o, cx + 2, y + 1, 1, 1, INK)
