@@ -10,6 +10,9 @@ const VOLUME_STEPS := 10
 const VOLUME_DEFAULT := 8 ## the volumes the game had before the settings page
 const SPEEDS := [0.6, 0.8, 1.0, 1.3, 1.7] ## animation speed, times the "Balanced" timings
 const SPEED_NAMES := ["Slow", "Calm", "Balanced", "Quick", "Fast"]
+## Colour-blind modes (PixelArt.set_colorblind): the team colours best told apart by each type, and
+## heraldic hatching on tiles and banners.
+const COLORBLIND_NAMES := ["Off", "Deuteranopia", "Protanopia", "Tritanopia"]
 
 static var path := "user://profile.cfg"
 static var _cfg: ConfigFile = null
@@ -54,6 +57,11 @@ static func speed_step() -> int:
 
 static func anim_speed() -> float:
 	return SPEEDS[speed_step()]
+
+
+## Index into COLORBLIND_NAMES (0 = off).
+static func colorblind() -> int:
+	return clampi(int(get_value("settings", "colorblind", 0)), 0, COLORBLIND_NAMES.size() - 1)
 
 
 static func player_name() -> String:

@@ -170,8 +170,8 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
 - **Look:** woodcut pixel art (ink lines over colour washes, hatching, paper boards) on a 180x320
   art-pixel grid drawn at 4x: 17 px troops on 20 px cells, elites 17x37, champions 37x37, walls and
   banners to match (density "B", the user, 2026-12-05; it was 13 px figures at 5x). The quick
-  fight's map uses the same grid: a woodcut medallion for each kind of place, dotted ink roads (the
-  next ones in red), trees and hills, the hero panel and a row of troop portraits.
+  fight's map uses the same grid: a woodcut medallion for each kind of place (no labels: the user,
+  2026-12-06; they hid the roads going straight up), dotted ink roads (the next ones in red), trees and hills, the hero panel and a row of troop portraits.
 - **Sound:** quiet placeholder music and effects, synthesized in code (`scripts/audio/`).
 
 - **Scale:** small numbers that upgrades will grow (2026-12-04). In the quick fight heroes have 28–32 HP
@@ -430,7 +430,8 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
 - Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation
   milestone. The settings page (title and pause menu) has music and effects volume and the animation
-  speed; palettes and a colour-blind mode are still to come.
+  speed, and a colour-blind mode (Off, Deuteranopia, Protanopia, Tritanopia): the team colours best
+  told apart by that type, with heraldic hatching on tiles and banners as well.
 - **Player name** (the user, 2026-12-06): asked on first launch and kept with every save (with a random
   player id), so human playtests can tell who did what. It can be changed in the settings.
 

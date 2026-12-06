@@ -23,15 +23,6 @@ const LAYER_STEP := 27
 const TAP_R := 12.0 ## art pixels around a place that take its tap (96 design units across)
 const INK := PixelArt.INK
 
-const TYPE_INFO := {
-	"battle": {"label": "Battle"},
-	"elite": {"label": "Elite"},
-	"recruit": {"label": "Recruit"},
-	"rest": {"label": "Camp"},
-	"shrine": {"label": "Shrine"},
-	"boss": {"label": "Keep"},
-}
-
 ## Woodcut icons on the medallions: o/d ink, m paper, g gold, r rubric. 11x11 (the keep 15x15).
 const ICONS := {
 	"battle": [ # crossed swords
@@ -69,6 +60,7 @@ const FLAG := [["ooooooo", "orrrrro", "orrro..", "orrrrro", "ooooooo"],
 	["oooooo.", "orrrrro", "orrrro.", "orrrrro", ".oooooo"]]
 
 static var _cache := {}
+static var _cache_gen := 0 ## PixelArt.generation the textures were drawn for
 
 var t := 0.0
 var decor: Array = [] ## [kind, art position]
@@ -124,7 +116,7 @@ func _node_at(m: Vector2) -> Vector2i:
 
 # ---------------------------------------------------------------- decorations
 
-## Trees, hills and tufts on a jittered grid, kept clear of places, labels and roads. Seeded by the map,
+## Trees, hills and tufts on a jittered grid, kept clear of places and roads. Seeded by the map,
 ## so a run always shows the same land.
 func _lay_decor() -> void:
 	decor = []
@@ -158,8 +150,7 @@ func _crowded(box: Rect2, roads: Array) -> bool:
 		for i in RunState.map[l].size():
 			var c := node_pos(l, i)
 			var r := float(_radius(RunState.map[l][i]["type"]))
-			if box.intersects(Rect2(c.x - r - 2, c.y - r - 2, 2 * r + 5, 2 * r + 5)) \
-					or box.intersects(Rect2(c.x - 15, c.y + r, 30, 9)): # the place and its label
+			if box.intersects(Rect2(c.x - r - 2, c.y - r - 2, 2 * r + 5, 2 * r + 5)):
 				return true
 	for seg in roads:
 		var a: Vector2 = seg[0]
@@ -172,10 +163,19 @@ func _crowded(box: Rect2, roads: Array) -> bool:
 
 # ---------------------------------------------------------------- textures
 
+## Whether the texture is drawn already. The colour-blind setting changes the team colours the
+## medallions and trees are washed in, so a change of colours clears them.
+static func _cached(key: String) -> bool:
+	if _cache_gen != PixelArt.generation:
+		_cache.clear()
+		_cache_gen = PixelArt.generation
+	return _cache.has(key)
+
+
 ## A woodcut medallion for a kind of place: ink rim, coloured field hatched toward the lower right, icon.
 static func medallion_tex(type: String) -> Texture2D:
 	var key := "med" + type
-	if _cache.has(key):
+	if _cached(key):
 		return _cache[key]
 	var r := _radius(type)
 	var n := 2 * r + 1
@@ -208,16 +208,16 @@ static func medallion_tex(type: String) -> Texture2D:
 static func _fill(type: String) -> Color:
 	match type:
 		"battle":
-			return PixelArt.TEAM[0]
+			return PixelArt.team(0)
 		"elite":
 			return PixelArt.dark(0)
 		"recruit":
-			return PixelArt.TEAM[1]
+			return PixelArt.team(1)
 		"rest":
-			return PixelArt.TEAM[2]
+			return PixelArt.team(2)
 		"shrine":
 			return PixelArt.GOLD
-	return PixelArt.INK.lerp(PixelArt.TEAM[0], 0.35) # the keep
+	return PixelArt.INK.lerp(PixelArt.team(0), 0.35) # the keep
 
 
 static func _icon_color(ch: String) -> Color:
@@ -233,7 +233,7 @@ static func _icon_color(ch: String) -> Color:
 
 static func decor_tex(kind: String) -> Texture2D:
 	var key := "dec" + kind
-	if _cache.has(key):
+	if _cached(key):
 		return _cache[key]
 	var rows: Array = DECOR[kind]
 	var img := Image.create(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
@@ -246,7 +246,7 @@ static func decor_tex(kind: String) -> Texture2D:
 			if ch == "w":
 				c = PixelArt.light(2)
 			elif ch == "x":
-				c = PixelArt.TEAM[2]
+				c = PixelArt.team(2)
 			img.set_pixel(i, j, c)
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
@@ -364,10 +364,6 @@ func _draw_map() -> void:
 				_ring(c, r + 2, _a(PixelArt.RUBRIC, 0.35 + 0.65 * pulse))
 				_ring(c, r + 3, _a(PixelArt.GOLD, 0.25 + 0.5 * pulse))
 			_tex(medallion_tex(type), c.x - r, c.y - r, Color(1, 1, 1, alpha))
-			var label: String = TYPE_INFO[type]["label"]
-			var lw := PixelArt.text_width(label)
-			_text(label, floori(c.x - lw / 2.0), c.y + r + 2, _a(INK, alpha * (1.0 if reach.has(p) or p == RunState.pos else 0.6)), Color(0, 0, 0, 0),
-				_a(PixelArt.BOARD[0], alpha))
 			if p == RunState.pos:
 				_banner(c + Vector2(r + 1, 2))
 

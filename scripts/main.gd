@@ -14,6 +14,7 @@ var overlay: Node = null ## the pause menu over a battle or the map
 
 
 func _ready() -> void:
+	PixelArt.set_colorblind(Profile.colorblind())
 	if Profile.has_name():
 		_title()
 	else:
@@ -67,18 +68,21 @@ func _name_done(then: Callable) -> void:
 	then.call()
 
 
-## Volumes, animation speed and the player's name. From the pause menu it opens over the screen, without
-## the name (that is changed from the title).
+## Volumes, animation speed, colour-blind mode and the player's name. From the pause menu it opens over
+## the screen, without the name (that is changed from the title). The banners at the top show the team
+## colours as they are set.
 func _settings(paused: bool = false) -> void:
 	var opts: Array = []
 	if not paused:
 		opts.append(["Your name: %s" % Profile.player_name(), "Tap to change it.", _ask_name.bind(_settings)])
 	opts.append(["Back", "", _pause_menu if paused else _title])
-	var m := MenuScreen.new().setup("Settings", "", opts)
+	var m := MenuScreen.new().setup("Settings", "", opts, "banners")
 	m.with_slider("Music", 0, Profile.VOLUME_STEPS, Profile.volume("music"), _set_volume.bind("music"))
 	m.with_slider("Effects", 0, Profile.VOLUME_STEPS, Profile.volume("sfx"), _set_volume.bind("sfx"))
 	m.with_slider("Animation speed", 1, Profile.SPEEDS.size(), Profile.speed_step() + 1, _set_speed,
 		Profile.SPEED_NAMES)
+	m.with_slider("Colour-blind", 0, Profile.COLORBLIND_NAMES.size() - 1, Profile.colorblind(),
+		_set_colorblind, Profile.COLORBLIND_NAMES)
 	if paused:
 		_show_overlay(m)
 	else:
@@ -99,6 +103,15 @@ func _set_speed(v: int, final: bool) -> void:
 	Profile.set_value("settings", "speed", v - 1, final)
 	if current != null and "anim_speed" in current: # a paused battle
 		current.anim_speed = Profile.anim_speed()
+
+
+## Team colours redrawn at once, on this page's banners and on the screen under the pause menu.
+func _set_colorblind(v: int, final: bool) -> void:
+	Profile.set_value("settings", "colorblind", v, final)
+	PixelArt.set_colorblind(v)
+	for n in [current, overlay]:
+		if n != null and n is CanvasItem:
+			n.queue_redraw()
 
 
 ## "In battle, place 4 of 9. HP 22/28. Saved 5 min ago."

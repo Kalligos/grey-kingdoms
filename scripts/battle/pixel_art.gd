@@ -18,6 +18,24 @@ const PAPER := Color("#f6efdb")
 const GOLD := Color("#d9b24f")
 ## Team washes: crimson (brazilwood), azure (ultramarine), verdant (malachite).
 const TEAM := [Color("#b3323b"), Color("#3566b8"), Color("#2e8650")]
+## Colour-blind modes (the user, 2026-12-06: a settings slider that picks the best colours for each
+## type, with the hatching on as well): team colours searched for the largest smallest difference
+## (CIEDE2000) between the three as each type sees them (Machado et al. 2009, full severity), each kept
+## in its red, blue or green family, L* 30-62 for the ink lines, and apart from the gold. Today's colours
+## score 6 (deuteranopia, red-green), 17 (protanopia) and 11 (tritanopia, blue-green); these 33, 40, 40.
+const COLORBLIND := [
+	TEAM, # off
+	[Color("#6b3849"), Color("#0970e6"), Color("#509e06")], # deuteranopia
+	[Color("#8a1c40"), Color("#5689f0"), Color("#6e8a1c")], # protanopia
+	[Color("#c73841"), Color("#1d9bf0"), Color("#3d4d1c")], # tritanopia
+]
+static var palette: Array = TEAM
+## Heraldic hatching on the background of tiles and on banner cloth (on in every colour-blind mode), as
+## engravers showed tinctures in black and white: crimson (gules) vertical lines, azure horizontal,
+## verdant (vert) diagonal.
+static var hatching := false
+## Counts the changes of colours, so textures cached elsewhere (the map's) know to redraw.
+static var generation := 0
 const BG := Color("#cbbd98")
 const BOARD := [Color("#efe5c8"), Color("#e5d6b1")] ## player, enemy
 const GRAIN := [Color("#ddd0aa"), Color("#d4c39b")]
@@ -33,12 +51,35 @@ const NUM := Color("#fbf5e4")
 const SELECT := Color("#b4452f")
 
 
+## Colour-blind mode 0 (off) to 3 (Profile.COLORBLIND_NAMES): its team colours, and hatching if on.
+static func set_colorblind(mode: int) -> void:
+	palette = COLORBLIND[clampi(mode, 0, COLORBLIND.size() - 1)]
+	hatching = mode > 0
+	generation += 1
+	_cache.clear()
+
+
+## Team colour c in the current palette.
+static func team(c: int) -> Color:
+	return palette[c]
+
+
+## Whether pixel (i, j) of a tile's or banner's background is a line of team colour c's hatching.
+static func _tincture(c: int, i: int, j: int) -> bool:
+	match c:
+		0:
+			return i % 3 == 1
+		1:
+			return j % 3 == 1
+	return (i - j + 60) % 3 == 0
+
+
 static func light(c: int) -> Color:
-	return (TEAM[c] as Color).lerp(PAPER, 0.35)
+	return (palette[c] as Color).lerp(PAPER, 0.35)
 
 
 static func dark(c: int) -> Color:
-	return (TEAM[c] as Color).lerp(INK, 0.3)
+	return (palette[c] as Color).lerp(INK, 0.3)
 
 
 # ---------------------------------------------------------------- sprites
@@ -595,7 +636,7 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 	var key := "u%s%d" % [unit, color]
 	if _cache.has(key):
 		return _cache[key]
-	var team: Color = TEAM[color]
+	var team: Color = palette[color]
 	var wash := light(color)
 	var shade := dark(color)
 	var out := _outside(unit)
@@ -610,6 +651,8 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 			var edge := i == 0 or j == 0 or i == tw - 1 or j == th - 1
 			var bg := edge or out[(j - 1) * fw + (i - 1)] == 1
 			var hatch := not edge and bg and i * 15 / tw + j * 15 / th > 15 and (i - j + 60) % 3 == 0
+			if hatching:
+				hatch = not edge and bg and _tincture(color, i, j)
 			var c := INK if edge else (shade if hatch else team)
 			var xs := [1, tw - 2] if tw <= TILE else [1, tw / 2, tw - 2]
 			var ys := [1, th - 2] if tw <= TILE else [1, th / 2, th - 2]
@@ -690,7 +733,7 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 	var key := "b%d%s%s%s" % [color, "S" if silhouette else "", "T" if trim else "", shape]
 	if _cache.has(key):
 		return _cache[key]
-	var team: Color = TEAM[color]
+	var team: Color = palette[color]
 	var shade := dark(color)
 	var size := banner_size(shape)
 	var img := Image.create(size.x + 2, size.y, false, Image.FORMAT_RGBA8)
@@ -711,6 +754,9 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 			elif trim and (_banner_edge(i - 1, j, shape) or _banner_edge(i + 1, j, shape)
 					or _banner_edge(i, j - 1, shape) or _banner_edge(i, j + 1, shape)):
 				c = GOLD
+			elif hatching:
+				if _tincture(color, i, j):
+					c = shade
 			elif i * TILE / size.x + (j % TILE) > TILE + 4 and (i - j + 60) % 3 == 0:
 				c = shade
 			img.set_pixel(i + 1, j, c)

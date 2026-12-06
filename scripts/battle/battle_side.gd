@@ -902,8 +902,8 @@ func _merge_walls(c: int) -> void:
 
 ## Sorts every column (_sort_column), then lets pieces pass champions in the same order, walls ->
 ## charging banners -> idle pieces (the user's rule, 2026-12-05): the walls right behind a champion, and
-## the charging banners too if it is idle, move in front of it in either of its columns if the board
-## still fits. A champion stands at the same rows in both its columns, so the column with more in front
+## the charging banners too if it is idle, move in front of it in either of its columns, and a charging
+## champion moves in front of the idle pieces right in front of it, if the board still fits. A champion stands at the same rows in both its columns, so the column with more in front
 ## sets where it stands and the other keeps empty rows in front of it; if that would push a column past
 ## ROWS, it all stays put (and walls behind it merge there).
 func _sort_board() -> void:
@@ -920,8 +920,8 @@ func _sort_board() -> void:
 
 
 ## Moves the pieces that rank before wide piece w and stand right behind it (walls; charging banners
-## too if w is idle) in front of it, in both its columns, if the board still fits. Returns whether
-## anything moved.
+## too if w is idle) in front of it, and if w is charging, the idle pieces right in front of it behind
+## it, in both its columns, if the board still fits. Returns whether anything moved.
 func _pass_wide(w: Dictionary) -> bool:
 	var saved: Array = []
 	var any := false
@@ -930,13 +930,16 @@ func _pass_wide(w: Dictionary) -> bool:
 		var col: Array = columns[k]
 		saved.append(col.duplicate())
 		var i := _index_of(col, w["id"])
+		var f := i
+		while not idle and f > 0 and not is_wide(col[f - 1]) and is_idle(col[f - 1]):
+			f -= 1
 		var j := i + 1
 		while j < col.size() and not is_wide(col[j]) and (col[j]["kind"] == "wall"
 				or (idle and col[j]["kind"] == "formation")):
 			j += 1
-		if j == i + 1:
+		if f == i and j == i + 1:
 			continue
-		columns[k] = col.slice(0, i) + col.slice(i + 1, j) + [w] + col.slice(j)
+		columns[k] = col.slice(0, f) + col.slice(i + 1, j) + [w] + col.slice(f, i) + col.slice(j)
 		_sort_column(k) # the walls join the stretch in front of it
 		any = true
 	if not any:

@@ -716,7 +716,7 @@ func _number(x: float, y: float, text: String, big: bool) -> void:
 
 func _burst(v: Dictionary, n: int) -> void:
 	var p: Dictionary = v["p"]
-	var c: Color = INK if p["kind"] == "wall" else PixelArt.TEAM[p["color"]]
+	var c: Color = INK if p["kind"] == "wall" else PixelArt.team(p["color"])
 	var w := _pw(p)
 	_burst_at(v["x"], v["y"], p["height"] * CELL, n * w / TILE, c, w)
 
@@ -1075,7 +1075,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		_shake(T["shake"], 2.0 if fw <= TILE else 3.0)
 		Sound.play("hero")
 		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12 if fw <= TILE else 20,
-			PixelArt.TEAM[f["p"]["color"]], fw)
+			PixelArt.team(f["p"]["color"]), fw)
 		_drain(1 - who)
 		f["flash"] = 0.8
 		await _wait(T["hitstop"] * 2)
@@ -1102,7 +1102,7 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 func _play_side(who: int, sd: Dictionary, color: int) -> void:
 	var up := who == PLAYER
 	var x := float(BX + int(sd["col"]) * CELL)
-	_burst_at(x, EF - 8.0 if up else PF + 2.0, 6.0, 10, PixelArt.TEAM[color])
+	_burst_at(x, EF - 8.0 if up else PF + 2.0, 6.0, 10, PixelArt.team(color))
 	Sound.play("charge", 1.3)
 	await _wait(T["hitstop"])
 	for h in sd["hits"]:
@@ -1124,7 +1124,7 @@ func _play_side(who: int, sd: Dictionary, color: int) -> void:
 		t["flash"] = 0.0
 	if int(sd["hero_dmg"]) > 0:
 		_number(x + TILE / 2.0, HERO_NUM_Y[ENEMY] if up else HERO_NUM_Y[PLAYER], "-%d" % sd["hero_dmg"], true)
-		_burst_at(x, 12.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 10, PixelArt.TEAM[color])
+		_burst_at(x, 12.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 10, PixelArt.team(color))
 		Sound.play("hero", 1.1)
 		_shake(T["shake"], 2.0)
 		_drain(1 - who)

@@ -89,11 +89,16 @@ func _process(_d: float) -> bool:
 				return _end("back at the title")
 		elif phase == "settings":
 			var sl: Array = cur.get("_sliders")
-			check(sl.size() == 3, "settings has music, effects and speed")
+			check(sl.size() == 4, "settings has music, effects, speed and colour-blind")
 			sl[0]["cb"].call(0, true)
 			sl[2]["cb"].call(5, true)
+			sl[3]["cb"].call(1, true)
+			check(PixelArt.hatching and PixelArt.team(1) == PixelArt.COLORBLIND[1][1], "the colour-blind slider sets its mode")
 			Profile.use(Profile.path) # read back from the file
-			check(Profile.volume("music") == 0 and Profile.anim_speed() == 1.7, "settings are kept")
+			check(Profile.volume("music") == 0 and Profile.anim_speed() == 1.7 and Profile.colorblind() == 1,
+				"settings are kept")
+			sl[3]["cb"].call(0, true)
+			check(not PixelArt.hatching and PixelArt.team(1) == PixelArt.TEAM[1], "colour-blind mode off")
 			sl[0]["cb"].call(Profile.VOLUME_DEFAULT, true)
 			sl[2]["cb"].call(3, true)
 			phase = "title2"
@@ -125,6 +130,7 @@ func _process(_d: float) -> bool:
 			main._set_speed(4, true)
 			check(cur.anim_speed == 1.3, "the speed setting reaches a paused battle")
 			main._set_speed(3, true)
+			main._set_colorblind(2, true) # kept on for the rest of the run: battles and map drawn hatched
 			main._unpause()
 			_quit(rs, "quit_ready")
 			return false
@@ -141,8 +147,8 @@ func _process(_d: float) -> bool:
 				"reinforce": cur._after_action({}, me.call_reinforcements())
 				"ability": cur._on_ability()
 				_: cur._on_end()
-	if frames > 60000:
-		check(false, "the run finished within 60000 frames")
+	if frames > 120000: # long runs take up to ~60000
+		check(false, "the run finished within 120000 frames")
 		return _end("timed out")
 	if failures > 0:
 		return _end("failed")

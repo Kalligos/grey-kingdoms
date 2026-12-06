@@ -140,13 +140,14 @@ func _init() -> void:
 	check(r["formations"] == 0, "3 units behind it aren't enough")
 	s.columns[2] = [s.new_unit("archer", 0)]
 	r = s.move(2, 1)
-	var cf: Dictionary = s.columns[0][1]
+	var cf: Dictionary = s.columns[0][0]
 	check(r["formations"] == 1 and cf.get("champion", false) and is_same(cf, s.columns[1][0])
 		and cf["width"] == 2 and cf["height"] == 2,
 		"2 units of its colour behind each half: it charges, one 2x2 piece in both columns")
 	check(cf["full"] == GameData.unit("castellan").atk and cf["rank"] == "standard"
 		and cf["members"].size() == 5, "it fights as the champion")
-	check(s.heights().slice(0, 3) == [3, 3, 0], "the 4 units joined the banner")
+	check(s.heights().slice(0, 3) == [3, 2, 0] and s.columns[0][1]["color"] == 1,
+		"the 4 units joined the banner, and it charges in front of the idle Spearman")
 	s.tick_formations(1)
 	check(cf["turns"] == GameData.unit("castellan").charge - 1, "it ticks once, not once per column")
 	var cfam := champ("castellan", ["spear", "shield", "shield", "spear"])
@@ -248,6 +249,25 @@ func _init() -> void:
 	s.resolve()
 	check(s.columns[0][0]["kind"] == "champion" and s.columns[0][1]["kind"] == "wall" and s.columns[0][1]["hp"] == 4
 		and s.heights()[1] == 6, "no room in its other column: the walls stay behind it, and merge there")
+	s = BattleSide.new("C", {}, [], 10, 10, rng) # the user's game, 2026-12-06: it stopped behind a unit
+	s.columns[1].append(s.new_unit("spear", 0))
+	s._drop(s.new_unit("destrier", 2), 0)
+	for c in 2:
+		s.columns[c].append_array([s.new_unit("archer", 2), s.new_unit("rider", 2)])
+	r = s.resolve()
+	check(s.columns[0][0].get("champion", false) and s.columns[0][0]["kind"] == "formation"
+		and is_same(s.columns[1][0], s.columns[0][0]) and s.rows()[0][0] == 0 and s.columns[1][1]["color"] == 0
+		and s.rows()[1][1] == 2, "a charging champion moves in front of the idle unit in front of it")
+	var champ_c: Dictionary = s.columns[0][0]
+	var u0 := s.new_unit("spear", 0)
+	for c in BattleSide.COLS:
+		s.columns[c] = []
+	s.columns[0] = [s._make_wall(s.new_unit("spear", 0)), s._make_wall(s.new_unit("spear", 1)),
+		s._make_wall(s.new_unit("spear", 0)), champ_c]
+	s.columns[1] = [u0, champ_c, s.new_unit("spear", 1)]
+	s._sort_board()
+	check(is_same(s.columns[1][0], u0) and s.rows()[1][1] == 3,
+		"no room behind it: the idle unit stays in front")
 
 	# Reinforce puts a champion as far forward as it fits, so there is room behind it
 	s = BattleSide.new("C", {}, ["destrier"], 10, 10, rng)
@@ -726,6 +746,21 @@ func _init() -> void:
 	check(Profile.player_name() == "Ann B" and Profile.player_id() == pid and pid.length() == 8,
 		"the name and id are kept, and renaming keeps the id")
 	Profile.erase()
+
+	# Colour-blind modes: their own team colours and hatching, the textures redrawn
+	var plain := PixelArt.unit_tex("spear", 0).get_image()
+	for mode in Profile.COLORBLIND_NAMES.size():
+		PixelArt.set_colorblind(mode)
+		check(PixelArt.hatching == (mode > 0), "hatching is on in every colour-blind mode (%d)" % mode)
+		for c in 3:
+			var img := PixelArt.unit_tex("spear", c).get_image()
+			check(img.get_pixel(2, 3).is_equal_approx(PixelArt.team(c)), "mode %d colour %d washes its tiles" % [mode, c])
+			check(PixelArt.banner_tex(c) != null and PixelArt.light(c) != PixelArt.dark(c), "mode %d banners" % mode)
+		if mode > 0:
+			check(PixelArt.team(0) != PixelArt.TEAM[0] or PixelArt.team(2) != PixelArt.TEAM[2], "mode %d has its own colours" % mode)
+	check(PixelArt.unit_tex("spear", 0).get_image().get_pixel(1, 1) != plain.get_pixel(1, 1), "a mode change redraws the tiles")
+	PixelArt.set_colorblind(0)
+	check(PixelArt.unit_tex("spear", 0).get_image().get_data() == plain.get_data(), "off gives today's tiles back")
 
 	# AI vs AI full battles terminate
 	var wins := [0, 0]

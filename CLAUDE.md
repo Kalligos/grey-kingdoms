@@ -57,7 +57,7 @@ and README.md for how to run, test and deploy.
   so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu.
 - `scripts/profile.gd`: `Profile`, the player across runs (`user://profile.cfg`): the name asked on first
   launch, so playtest saves show who played (the user, 2026-12-06), a random player id, and the settings
-  (music and effects volume, animation speed). Every save's meta carries the name and id. The settings
+  (music and effects volume, animation speed, colour-blind mode). Every save's meta carries the name and id. The settings
   page opens from the title and the pause menu. `MenuScreen.with_field` (the name, typed into an
   invisible `LineEdit`; on the web a tap opens the browser's `prompt()`, as phones don't reliably show a
   keyboard for Godot's) and `with_slider` (notched bars) build these screens.
@@ -173,7 +173,8 @@ is installed).
 - Champions (2x2, first draft, not yet confirmed by the user): 2 units of its colour right behind each
   half (any 4 of its colour) make it charge down both columns with one pool of power. The sims showed "only 4 of its family" charges about 4x less often (the user
   expected it to feel bad). Sorting is walls > charging banners > idle pieces, champions included (user,
-  2026-12-05): walls sort in front of a champion, and charging banners in front of an idle one, when both
+  2026-12-05): walls sort in front of a champion, charging banners in front of an idle one, and a charging
+  champion in front of idle pieces (it stopped behind one in the user's game, 2026-12-06), when both
   its columns have room (`BattleSide._sort_board`, `_pass_wide`; the other column keeps empty rows in
   front of it). Walls merge wherever two stand together. Reinforce puts it as far forward as it fits.
 - Core slots (user, 2026-12-05): an army has 3 core slots, one troop type each, and every slot gives
@@ -237,8 +238,12 @@ is installed).
     - Picked: the Wodewose, Warden C and the Black King.
     - Not picked, but kept in the rows file: Wardens A, B and D, the Castellan Strike and Crowned Helm,
       and the Ettin Roar.
-  - Planned for the settings page and not built yet: alternate palettes and a colour-blind mode with
-    team marks on tiles. Crimson and verdant are hard to tell apart under deuteranopia.
+  - Colour-blind mode (user, 2026-12-06): a settings slider (Off, Deuteranopia, Protanopia, Tritanopia)
+    that switches to the team colours best told apart by that type, with heraldic hatching on tiles and
+    banners as well (crimson vertical, azure horizontal, verdant diagonal; `PixelArt.COLORBLIND`,
+    `set_colorblind`, `Profile.colorblind`). The colours were searched for the largest smallest CIEDE2000
+    difference under simulation (Machado 2009): today's colours score 6/17/11, the modes 33/40/40.
+    Sigils and pips on tiles were drafts the user passed over. Alternate palettes for everyone are not built.
 - Web testing goes through the `web-build` branch served by Vercel (Hobby plan = non-commercial).
   Cloudflare Pages is ruled out (file size cap).
 
@@ -253,8 +258,7 @@ is installed).
 2. **Now (from 2026-12-06): M2 foundations**, then M3 heroes and the M4 Chapter 1 slice. M2 is:
    - 3 save slots with suspend at any moment (mid-battle too); each slot holds a quick-fight run until
      the campaign exists (user, 2026-12-06). Done;
-   - a settings page (volumes, animation speed and the player's name are in; palettes and the
-     colour-blind marks are not);
+   - a settings page (volumes, animation speed, colour-blind mode and the player's name). Done;
    - effect hooks. Done (the sims play out the same as before);
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
      `.tres` files (user, 2026-12-06). Done.
