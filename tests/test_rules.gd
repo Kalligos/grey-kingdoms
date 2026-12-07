@@ -33,8 +33,8 @@ func _init() -> void:
 	check(fm["troop"] == "militia" and fm["rank"] == "neutral" and fm["power"] == 3 and fm["turns"] == 3,
 		"3 different = militia")
 	var fe := form(["mystic", "mystic", "mystic"])
-	check(fe["rank"] == "empowered" and fe["power"] == 5 and fe["meter"] == 9,
-		"empowered = ATK and meter +50% (4.5 rounds to 5)")
+	check(fe["rank"] == "empowered" and fe["power"] == 5 and is_equal_approx(fe["meter"], 0.375),
+		"empowered = ATK and Lore +50% (4.5 rounds to 5; a quarter of the meter becomes 3/8)")
 	check(form(["brute", "brute", "brute"])["power"] == 8, "empowered Brutes: 7.5 rounds to 8")
 	check(form(["brute", "brute", "brute"], {"empowered_bonus": 0.25})["power"] == 9, "empowered_bonus mod")
 	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 9, "power_bonus on top")
@@ -56,11 +56,11 @@ func _init() -> void:
 	check(GameData.unit("shield").wall == 0.5 and GameData.unit("spear").wall == 0.0
 		and GameData.unit("knight").tier == "elite" and GameData.unit("ettin").skill == "two_heads",
 		"units keep their stats and tier")
-	check(GameData.hero("ilsa").full_name() == "Marshal Ilsa the Unbending" and GameData.hero("oro").mods["free_reinforce"] == 2,
+	check(GameData.hero("ilsa").full_name() == "Marshal Ilsa the Unbending" and GameData.hero("oro").mods["free_reinforce"] == 1,
 		"heroes keep their names and passives")
 	check(GameData.enemy_heroes().size() == 3 and GameData.boss().slots.size() == 4
 		and GameData.enemy_heroes()[1].elite == "warden", "enemy heroes and the boss")
-	check(GameData.relic_ids().size() == 7 and GameData.item("whetstone").mods == {"power_plus": 1},
+	check(GameData.relic_ids().size() == 7 and GameData.item("whetstone").mods == {"power_bonus": 0.15},
 		"relics are items with their mods")
 	for id in GameData.unit_ids() + GameData.unit_ids("elite") + GameData.unit_ids("champion"):
 		var ud := GameData.unit(id)
@@ -70,7 +70,8 @@ func _init() -> void:
 	check(f2["rank"] == "empowered" and f2["power"] == 6, "Brutes in 2 slots: +25% (6.25 rounds to 6)")
 	var f3 := form(["brute", "brute", "brute"], {}, {"brute": 3})
 	check(f3["rank"] == "standard" and f3["power"] == 5, "Brutes in all 3 slots: never empowered")
-	check(form(["mystic", "mystic", "mystic"], {}, {"mystic": 2})["meter"] == 8, "the meter bonus halves too (7.5 to 8)")
+	check(is_equal_approx(form(["mystic", "mystic", "mystic"], {}, {"mystic": 2})["meter"], 0.3125),
+		"the meter bonus halves too")
 	check(form(["brute", "brute", "brute"], {}, {"mystic": 2})["power"] == 8, "only the doubled troop is affected")
 
 
@@ -780,6 +781,103 @@ func _init() -> void:
 		check(PixelArt.hatching and PixelArt.team(1) == PixelArt.COLORBLIND[3][1], "colour-blind mode overrides palette %d" % p)
 	PixelArt.set_colors(0, 0)
 
+	# Hero levels: HP jumps when the elites (3) and the champion (4) join; troops train with the hero
+	check(GameData.hero_hp(1) == 20 and GameData.hero_hp(3) == 40 and GameData.hero_hp(10) == 100
+		and GameData.hero_hp(1, 1.05) == 21, "hero HP by level, times the hero's scale")
+	for lv in range(2, GameData.MAX_LEVEL + 1):
+		check(GameData.hero_hp(lv) > GameData.hero_hp(lv - 1), "HP grows at level %d" % lv)
+	check(GameData.troop_level("spear", 1) == 1 and GameData.troop_level("spear", 3) == 2
+		and GameData.troop_level("spear", 10) == 5, "cores train every 2 hero levels")
+	check(GameData.troop_level("warden", 3) == 1 and GameData.troop_level("warden", 5) == 2
+		and GameData.troop_level("castellan", 4) == 1 and GameData.troop_level("castellan", 10) == 4,
+		"elites from level 3, champions from 4")
+	var RS: GDScript = load("res://scripts/run_state.gd")
+	var run: Node = RS.new()
+	run.new_run("ilsa", 99)
+	check(run.level == 1 and run.max_hp == 21 and run.hp == 21 and run.big.is_empty(),
+		"a run starts at level 1, without elites or champion")
+	run.hp = 10
+	var up: Dictionary = run.gain_levels(2)
+	check(run.level == 3 and run.max_hp == 42 and run.hp == 31 and up["hp"] == 21, "levelling heals by what HP grew")
+	check(run.big.has("warden") and not run.big.has("castellan") and up["joined"] == [["warden", 2]]
+		and up["troops"] == 2, "level 3: the Wardens join and the troops train")
+	run.gain_levels(1)
+	check(run.big.has("castellan") and run.army.has("castellan"), "level 4: the champion joins")
+	var e1: Dictionary = run.enemy_for("battle", 0)
+	var e6: Dictionary = run.enemy_for("elite", 6)
+	var eb: Dictionary = run.enemy_for("boss", 8)
+	check(e1["level"] == 1 and e1["hp"] == 10 and not e1["army"].any(func(u): return GameData.tier(u) != "unit"),
+		"the first enemy: level 1, half a hero's HP, cores only")
+	check(e6["level"] > e1["level"] and e6["hp"] > e1["hp"] and e6["army"].any(func(u): return GameData.is_champion(u)),
+		"enemies deeper in grow, and elites there bring a champion")
+	check(eb["level"] == RS.BOSS_LEVEL and eb["hp"] == GameData.hero_hp(RS.BOSS_LEVEL), "the Grey Emperor")
+	run.free()
+
+	# Abilities: the meter they need grows with their power and the level
+	check(GameData.meter_max("rally", 1) < GameData.meter_max("bash", 1)
+		and GameData.meter_max("bash", 1) < GameData.meter_max("firestorm", 1), "stronger abilities cost more")
+	for ab in GameData.ABILITIES:
+		check(GameData.meter_max(ab, 10) > GameData.meter_max(ab, 1) * 3, "%s costs more at level 10" % ab)
+	check(GameData.ability_power("firestorm", 1) == 5 and GameData.ability_power("firestorm", 10) == 25,
+		"Firestorm grows with level")
+	var ra := BattleSide.new("I", {}, [], 20, 20, rng, "bash")
+	ra.meter = 99
+	check(ra.meter == 99 and ra.can_use_ability(), "a full meter")
+	ra.gain_meter(1)
+	check(ra.meter == ra.meter_max(), "the meter stops at its size")
+	var wa := ra._new_wall([])
+	var wb := ra._new_wall([])
+	wb["hp"] = 4
+	ra.columns[0] = [wa]
+	ra.columns[3] = [wb, ra.new_unit("spear", 0)]
+	check(not BattleSide.new("I", {}, [], 20, 20, rng, "bash").ability_useful() and ra.ability_useful(),
+		"Shield Bash is worth using with two walls")
+	var rt := BattleSide.new("T", {}, [], 20, 20, rng)
+	var rw := rt._new_wall([])
+	rw["hp"] = 6
+	rt.columns[3] = [rw]
+	var rr := ra.use_ability(rt)
+	check(ra.meter == 0, "using the ability empties the meter")
+	check(rr["bolts"].size() == 2 and rt.hp == 20 - GameData.wall_hp(1) and rw["hp"] == 2,
+		"Shield Bash: each wall strikes the first piece in its column, or the hero, for its strength")
+	check(ra.columns[0] == [wa] and ra.columns[3][0] == wb and wb["hp"] == 4, "and the walls stand")
+	var fs := BattleSide.new("V", {}, [], 20, 20, rng, "firestorm")
+	var ft := BattleSide.new("T", {}, [], 20, 20, rng)
+	ft.columns[0] = [ft.new_unit("spear", 0)]
+	var fw := ft._new_wall([])
+	fw["hp"] = 9
+	ft.columns[1] = [fw]
+	var fr := fs.use_ability(ft)
+	check(fr["bolts"].size() == 2 and ft.hp == 20, "Firestorm falls only on columns with pieces, never the hero")
+	check(ft.columns[0][0]["kind"] == "hole" and ft.columns[1][0]["hp"] == 4,
+		"a burnt unit is destroyed, a wall loses 5")
+	var ft2 := BattleSide.new("T", {}, [], 20, 20, rng)
+	for c in 7:
+		ft2.columns[c] = [ft2.new_unit("spear", 0)]
+	fs.meter = fs.meter_max()
+	var cols_hit := {}
+	for bl in fs.use_ability(ft2)["bolts"]:
+		cols_hit[bl["col"]] = true
+	check(cols_hit.size() == GameData.FIRESTORM_BOLTS and not cols_hit.has(7), "5 bolts on 5 different columns")
+	var td := BattleSide.new("O", {}, [], 20, 20, rng, "tide")
+	td.columns[0] = [td.new_unit("archer", 0)]
+	var tf := form_on(td, ["rider", "rider", "rider"])
+	check(tf["turns"] == 3, "a rider banner charges for 3")
+	td.use_ability(BattleSide.new("F", {}, [], 20, 20, rng))
+	check(tf["turns"] == 1, "Turning Tide: 2 turns nearer")
+	var bw := BattleSide.new("A", {}, [], 20, 20, rng, "bulwark", 10)
+	var bwall := bw._new_wall([])
+	bw.columns[0] = [bwall]
+	bw.use_ability(BattleSide.new("F", {}, [], 20, 20, rng))
+	check(bwall["hp"] == 10 and GameData.wall_hp(10) == 7, "Bulwark: a level-10 wall of 7 grows by half")
+	var ly := BattleSide.new("M", {}, [], 20, 20, rng, "bash", 5)
+	var lyf := form_on(ly, ["mystic", "mystic", "archer"])
+	check(is_equal_approx(lyf["meter"], 0.25), "a Mystic banner carries a quarter of the meter")
+	var lfoe := BattleSide.new("F", {}, [], 20, 20, rng)
+	lyf["turns"] = 0
+	var lr := ly.strike(0, lyf["id"], lfoe)
+	check(ly.meter == lr["dealt"] + roundi(0.25 * ly.meter_max()), "Lore: the damage plus a quarter of the meter")
+
 	# How to play: every lesson's moves still show what its text says (Lessons, DemoBattle)
 	var lz: Array = []
 	for i in Lessons.PAGES.size():
@@ -799,7 +897,8 @@ func _init() -> void:
 	check(lz[6]["fusions"] == 1 and lz[6]["made"][0]["power"] == 10, "fusion: 5 + 5")
 	check(lz[7]["made"].size() == 2 and lz[7]["made"][0].get("elite", false) and lz[7]["made"][1].get("champion", false)
 		and lz[7]["made"][0]["power"] * 2 == lz[7]["made"][0]["full"], "an elite and a champion charge, at half power")
-	check(lz[8]["placed"] > 0 and lz[8]["extra"] == 2, "reinforce, then Rally: +2 actions")
+	check(lz[8]["placed"] > 0 and lz[8]["bashed"].size() == 3 and lz[8]["bashed"].all(func(b): return b["id"] != 0),
+		"reinforce, then Shield Bash: each wall strikes the enemy piece in front of it")
 
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
@@ -824,7 +923,7 @@ func play_lesson(i: int) -> Dictionary:
 	var me: BattleSide = sd[0]
 	var foe: BattleSide = sd[1]
 	var out := {"me": me, "foe": foe, "ok": true, "formations": 0, "walls": 0, "bonus": 0, "fusions": 0,
-		"strikes": [], "foe_strikes": [], "placed": 0, "extra": 0, "made": [], "actions": me.actions_per_turn()}
+		"strikes": [], "foe_strikes": [], "placed": 0, "extra": 0, "bashed": [], "made": [], "actions": me.actions_per_turn()}
 	var ids: Array = []
 	for st in Lessons.PAGES[i]["steps"]:
 		var r := {}
@@ -845,7 +944,9 @@ func play_lesson(i: int) -> Dictionary:
 						out["placed"] = before - me.reserve.size()
 					"ability":
 						out["ok"] = out["ok"] and me.can_use_ability()
-						out["extra"] = int(me.use_ability(foe).get("actions", 0))
+						var ar := me.use_ability(foe)
+						out["extra"] = int(ar.get("actions", 0))
+						out["bashed"] = ar.get("bolts", [])
 					"end":
 						var ready := foe.start_turn()
 						foe.settle()

@@ -13,7 +13,7 @@ const COLOR_NAMES := ["Crimson", "Azure", "Verdant"]
 ##   2 of a type   -> standard: that type (the odd member only fills the rank)
 ##   all different -> neutral: MILITIA
 ## atk IS the formation's power and charge its timer: what the stats say is what the banner shows.
-## meter: hero meter its formation gives when it strikes. hp: toughness while idle.
+## meter: share of the hero's meter (see ABILITIES) its formation adds when it strikes. hp: toughness while idle.
 ## wall: share added to a wall's strength when this unit becomes one (Shield wall: 0.5 = +50%).
 ## family: see FAMILIES. skill: see SKILLS.
 ## role: as in Clash of Heroes, each hero's cores should have one "fast", one "heavy" (hard-hitting) and
@@ -33,7 +33,7 @@ const UNIT_DATA := {
 		"family": "foot", "role": "heavy", "skill": "poleaxe", "desc": "A soldier in plate with a poleaxe. Fells giants."},
 	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
 		"family": "riders", "role": "heavy", "skill": "pursuit", "desc": "Strong all-rounder."},
-	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 6, # half the meter
+	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 0.25, # a quarter of the meter (half until 2026-12-07)
 		"family": "wild", "role": "special", "skill": "lore", "desc": "Its formations feed your hero's ability meter."},
 }
 
@@ -97,7 +97,7 @@ const SKILLS := {
 	"shield_wall": {"name": "Shield wall", "short": "its walls +50%"},
 	"poleaxe": {"name": "Poleaxe", "short": "x2 vs elites, champions"},
 	"pursuit": {"name": "Pursuit", "short": "+50% to the hero"},
-	"lore": {"name": "Lore", "short": "fills half the hero meter"},
+	"lore": {"name": "Lore", "short": "fills 1/4 of the hero meter"},
 	"brace": {"name": "Brace", "short": "half damage while charging"},
 	"lance": {"name": "Lance", "short": "x2 vs the first piece hit"},
 	"regrowth": {"name": "Regrowth", "short": "heals 1/8 each turn"},
@@ -127,6 +127,14 @@ const GROWTH := {
 	"elite": {"atk": 2.0, "hp": 0.5},
 	"champion": {"atk": 7.0, "hp": 2.0},
 }
+## Hero levels: a hero fields its elites from ELITE_LEVEL and its champion from CHAMPION_LEVEL (about when
+## Clash of Heroes brings them in).
+const ELITE_LEVEL := 3
+const CHAMPION_LEVEL := 4
+## Hero HP by level, before the hero's hp_scale (the user, 2026-12-07: the sims' curve, 12 to 48, was
+## "way too low"; Clash of Heroes reaches 100 at level 10). It jumps when the elites join (the user's
+## wish, 2026-12-05) and again with the champion, then grows about 12% a level.
+const HERO_HP := [0, 20, 24, 40, 50, 56, 63, 70, 79, 89, 100]
 
 
 # ---------------------------------------------------------------- typed definitions
@@ -231,6 +239,27 @@ static func stat(id: String, key: String, level: int = 1) -> float:
 	return v
 
 
+static func hero_hp(level: int, scale: float = 1.0) -> int:
+	return roundi(HERO_HP[clampi(level, 1, MAX_LEVEL)] * scale)
+
+
+## The quick fight's troops train with their hero: every 2 hero levels a troop gains one, cores from
+## hero level 1, elites from ELITE_LEVEL and champions from CHAMPION_LEVEL (the sims' checkpoints: hero
+## level 3 = cores 2 and elites 1; 5 = cores 3, elites 2, champions 1; 10 = cores 5, elites and
+## champions 4). The campaign will train troops its own way (DESIGN.md, open questions).
+static func troop_level(id: String, hero_level: int) -> int:
+	var from: int = {"unit": 1, "elite": ELITE_LEVEL, "champion": CHAMPION_LEVEL}[tier(id)]
+	return clampi(1 + (hero_level - from) / 2, 1, MAX_UNIT_LEVEL)
+
+
+## troop_level for every troop in the list: {id: level}, for BattleSide.levels.
+static func troop_levels(ids: Array, hero_level: int) -> Dictionary:
+	var out := {}
+	for id in ids:
+		out[id] = troop_level(id, hero_level)
+	return out
+
+
 ## A wall's strength before unit (UnitDef.wall) and hero (wall_hp) bonuses: WALL_HP at hero level 1,
 ## WALL_HP_MAX at MAX_LEVEL (the user's numbers, 2026-12-04), evenly in between, rounded down.
 static func wall_hp(level: int = 1) -> int:
@@ -238,7 +267,7 @@ static func wall_hp(level: int = 1) -> int:
 	return WALL_HP + (WALL_HP_MAX - WALL_HP) * (l - 1) / (MAX_LEVEL - 1)
 
 ## What three different troops fight as. Never recruited, so not in UNIT_DATA.
-const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0,
+const MILITIA := {"name": "Militia", "atk": 3, "charge": 3, "meter": 0.0,
 	"desc": "Three different troops fight as a plain levy."}
 ## Empowered formations (3 of a type): power and meter x (1 + this).
 const EMPOWERED_BONUS := 0.5
@@ -277,42 +306,81 @@ const LINK_STEP := 0.1
 ## A wall's HP at hero level 1 and at MAX_LEVEL, before unit (UnitDef.wall) and hero (wall_hp) bonuses.
 const WALL_HP := 2
 const WALL_HP_MAX := 7
-## Firebrand's damage to each enemy front piece, and Bulwark's HP for each wall.
-const FIREBRAND_DMG := 2
-const BULWARK_HP := 2
 
+## Hero abilities (the user, 2026-12-07): really powerful, but each goes off according to its power. None
+## may leave you defenceless (a hero's walls charging away and spent, "Advance", is kept for a later hero)
+## or be purely defensive (walls rising in every column, "Ramparts", was turned down).
+## The meter fills with the damage your banners deal (plus Lore and meter_gain). An ability needs "cost"
+## times the hero HP of its level (HERO_HP) to go off, so it comes round about as often at every level
+## and a stronger one waits longer. Their numbers grow with level as well (burn, the walls). "%d" in a
+## desc is the ability's number at the hero's level (ability_desc).
 const ABILITIES := {
-	"rally": {"name": "Rally", "desc": "Gain 2 extra actions this turn."},
-	"firebrand": {"name": "Firebrand", "desc": "Deal 2 damage to the front piece of every enemy column."},
-	"tide": {"name": "Turning Tide", "desc": "Your charging formations advance 1 turn; ready ones strike at once."},
-	"bulwark": {"name": "Bulwark", "desc": "Every wall you own gains +2 HP."},
+	"bash": {"name": "Shield Bash", "cost": 0.45,
+		"desc": "Each of your walls strikes the first enemy piece in its column (or the hero) for its strength, and stands."},
+	"firestorm": {"name": "Firestorm", "cost": 0.5,
+		"desc": "Fire falls on 5 enemy columns that hold pieces, burning the first piece in each for %d."},
+	"tide": {"name": "Turning Tide", "cost": 0.35,
+		"desc": "Your charging banners advance 2 turns; those ready strike at once."},
+	"rally": {"name": "Rally", "cost": 0.25, "desc": "Gain 2 extra actions this turn."},
+	"bulwark": {"name": "Bulwark", "cost": 0.3, "desc": "Every wall you own grows by half."},
+	"firebrand": {"name": "Firebrand", "cost": 0.35, "desc": "Burn the front piece of every enemy column for %d."},
 }
+## Firestorm's bolts and Firebrand's burn: shares of the hero HP of the level (at least 1).
+const FIRESTORM_SHARE := 0.25
+const FIRESTORM_BOLTS := 5
+const FIREBRAND_SHARE := 0.1
+const TIDE_TURNS := 2
+## Bulwark: share of its strength every wall gains.
+const BULWARK_SHARE := 0.5
+
+
+## The meter an ability needs at a hero level (see ABILITIES).
+static func meter_max(ability: String, level: int) -> int:
+	if not ABILITIES.has(ability):
+		return 1
+	return maxi(4, roundi(float(ABILITIES[ability]["cost"]) * HERO_HP[clampi(level, 1, MAX_LEVEL)]))
+
+
+## An ability's number at a hero level (the damage of a bolt or a burn; 0 if it has none).
+static func ability_power(ability: String, level: int) -> int:
+	var hp_: int = HERO_HP[clampi(level, 1, MAX_LEVEL)]
+	match ability:
+		"firestorm":
+			return maxi(1, roundi(hp_ * FIRESTORM_SHARE))
+		"firebrand":
+			return maxi(1, roundi(hp_ * FIREBRAND_SHARE))
+	return 0
+
+
+static func ability_desc(ability: String, level: int) -> String:
+	var d: String = ABILITIES[ability]["desc"]
+	return d % ability_power(ability, level) if d.contains("%d") else d
 
 ## Mods are summed from hero + relics. Most keys are plain numbers the rules read:
-## wall_hp, wall_share (fraction added to wall strength), wall_merge (walls merge up to 2 + this x a
-## single wall), power_bonus (fraction), power_plus (flat, added to every formation),
-## empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions, start_meter,
-## meter_gain, heal_after (after a won battle, outside the rules).
+## wall_hp (flat: the sims only), wall_share (fraction added to wall strength), wall_merge (walls merge up
+## to 2 + this x a single wall), power_bonus (fraction), power_plus (flat, added to every formation; the
+## sims only), empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions,
+## start_meter (share of the meter at the start), meter_gain (share of the meter each strike adds),
+## heal_after (share of max HP healed after a won battle, outside the rules). Content uses shares, not
+## flat numbers, so every power works at every level (the user, 2026-12-05).
 ## Others switch on a rule effect, the value being its parameter (Effects; see Effect for the hooks):
 ## wall_thorns (walls hit the striking hero for this share of the damage they take), free_reinforce
 ## (1: reinforcing costs no action; N: free once every N turns).
-## Hero HP is tuned with the sims: the quick fight (everything level 1, with elites and a champion)
-## needs about 30 per side for battles of about 10.5 rounds (2026-12-04, after elites and champions
-## got their Clash of Heroes numbers; it was 14-16 before). See DESIGN.md, Levels, for the curve.
-## Each hero fills its 3 core slots (SLOTS) and brings 2 of a signature elite and 1 champion ("big";
-## Leadership will set how many, see DESIGN.md).
+## hp_scale: the hero's HP is HERO_HP at its level times this (Ilsa had 32 and Vesk 28 against Oro's 30).
+## Each hero fills its 3 core slots (SLOTS) and brings 2 of a signature elite and 1 champion ("big", from
+## ELITE_LEVEL and CHAMPION_LEVEL; Leadership will set how many, see DESIGN.md).
 const HERO_DATA := {
-	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "max_hp": 32,
+	"ilsa": {"name": "Marshal Ilsa", "title": "the Unbending", "hp_scale": 1.05,
 		"slots": ["man_at_arms", "shield", "archer"], "big": {"warden": 2, "castellan": 1},
 		"mods": {"wall_thorns": 0.5}, "passive_desc": "Walls hit back for half the damage they take.",
-		"ability": "rally"},
-	"vesk": {"name": "Vesk", "title": "the Burned", "max_hp": 28,
+		"ability": "bash"},
+	"vesk": {"name": "Vesk", "title": "the Burned", "hp_scale": 0.95,
 		"slots": ["brute", "spear", "archer"], "big": {"wodewose": 2, "ettin": 1},
-		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firebrand"},
-	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "max_hp": 30,
+		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firestorm"},
+	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "hp_scale": 1.0,
 		"slots": ["archer", "mystic", "rider"], "big": {"knight": 2, "destrier": 1},
-		"mods": {"free_reinforce": 2, "meter_gain": 1},
-		"passive_desc": "Every other turn one reinforce costs no action; +1 meter per strike.",
+		"mods": {"free_reinforce": 1, "meter_gain": 0.1},
+		"passive_desc": "Reinforcing costs no action; each strike adds a tenth of the meter.",
 		"ability": "tide"},
 }
 
@@ -321,22 +389,23 @@ const HERO_DATA := {
 const ENEMY_DATA := {
 	"gorran": {"name": "Gorran Mudjaw", "mods": {}, "slots": ["spear", "brute", "archer"], "elite": "wodewose",
 		"champion": "ettin", "ability": "firebrand"},
-	"abbess": {"name": "The Pale Abbess", "mods": {"wall_hp": 1}, "slots": ["shield", "mystic", "spear"],
+	"abbess": {"name": "The Pale Abbess", "mods": {"wall_share": 0.5}, "slots": ["shield", "mystic", "spear"],
 		"elite": "warden", "champion": "castellan", "ability": "bulwark"},
 	"rusk": {"name": "Captain Rusk", "mods": {"charge_minus": 1}, "slots": ["rider", "archer", "spear"],
 		"elite": "knight", "champion": "destrier", "ability": "rally"},
 }
 
-const BOSS_DATA := {"name": "The Grey Emperor", "mods": {"power_plus": 1, "wall_hp": 1},
+const BOSS_DATA := {"name": "The Grey Emperor", "mods": {"power_bonus": 0.15, "wall_share": 0.5},
 	"slots": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
 	"ability": "tide"}
 
 const RELIC_DATA := {
-	"iron_banner": {"name": "Iron Banner", "desc": "Walls gain +1 HP.", "mods": {"wall_hp": 1}},
+	"iron_banner": {"name": "Iron Banner", "desc": "Walls are half as strong again.", "mods": {"wall_share": 0.5}},
 	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}},
-	"whetstone": {"name": "Whetstone", "desc": "Formations hit +1 harder.", "mods": {"power_plus": 1}},
+	"whetstone": {"name": "Whetstone", "desc": "Formations hit 15% harder.", "mods": {"power_bonus": 0.15}},
 	"quick_horn": {"name": "Quick Horn", "desc": "Formations charge 1 turn faster (min 1).", "mods": {"charge_minus": 1}},
-	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with 6 meter.", "mods": {"start_meter": 6}},
-	"field_medic": {"name": "Field Medic", "desc": "Heal 2 HP after each victory.", "mods": {"heal_after": 2}},
-	"runed_stone": {"name": "Runed Stone", "desc": "+2 meter every time a formation strikes.", "mods": {"meter_gain": 2}},
+	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with half the meter.", "mods": {"start_meter": 0.5}},
+	"field_medic": {"name": "Field Medic", "desc": "Heal a tenth of your HP after each victory.",
+		"mods": {"heal_after": 0.1}},
+	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a sixth of the meter.", "mods": {"meter_gain": 0.17}},
 }

@@ -21,7 +21,6 @@ extends RefCounted
 
 const COLS := 8
 const ROWS := 6
-const METER_MAX := 12
 
 var columns: Array = []
 var reserve: Array = [] ## unit ids not on the board
@@ -31,9 +30,9 @@ var effects: Array = [] ## the rule effects its mods switch on (Effect, Effects)
 var state: Dictionary = {} ## what those effects remember during the battle (cloned and saved)
 var hp := 0
 var max_hp := 0
-var meter := 0
+var meter := 0 ## fills toward meter_max(), when the ability can go off
 var ability := ""
-var level := 1 ## hero level: wall strength (GameData.wall_hp)
+var level := 1 ## hero level: wall strength (GameData.wall_hp), the meter's size and the ability's numbers
 var levels: Dictionary = {} ## troop id -> level (1 if missing): GameData.stat
 var slots: Dictionary = {} ## troop id -> core slots it fills (1 if missing): GameData.EMPOWERED_BY_SLOTS
 var rng: RandomNumberGenerator
@@ -46,17 +45,18 @@ const NONE := [] ## no effects use a hook
 
 
 func _init(name_: String, mods_: Dictionary, army: Array, hp_: int, max_hp_: int,
-		rng_: RandomNumberGenerator, ability_: String = "") -> void:
+		rng_: RandomNumberGenerator, ability_: String = "", level_: int = 1) -> void:
 	name = name_
 	mods = mods_
 	hp = hp_
 	max_hp = max_hp_
 	rng = rng_
 	ability = ability_
+	level = level_
 	reserve = army.duplicate()
 	for c in COLS:
 		columns.append([])
-	meter = mini(int(mods.get("start_meter", 0)), METER_MAX)
+	meter = mini(roundi(float(mods.get("start_meter", 0.0)) * meter_max()), meter_max())
 	effects = Effects.from_mods(mods)
 	for e in effects:
 		for h in e.hooks():
@@ -73,12 +73,11 @@ func hooked(hook: String) -> Array:
 func clone() -> BattleSide:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
-	var s: BattleSide = get_script().new(name, mods, [], hp, max_hp, r, ability) # keeps subclasses (rule sims)
+	var s: BattleSide = get_script().new(name, mods, [], hp, max_hp, r, ability, level) # keeps subclasses (rule sims)
 	s.reserve = reserve.duplicate()
 	s.columns = columns.duplicate(true)
 	s._relink()
 	s.meter = meter
-	s.level = level
 	s.levels = levels
 	s.slots = slots
 	s.side_turns = side_turns
@@ -97,11 +96,11 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
-	var s := BattleSide.new(d["name"], d["mods"], d["reserve"], d["hp"], d["max_hp"], rng_, d["ability"])
+	var s := BattleSide.new(d["name"], d["mods"], d["reserve"], d["hp"], d["max_hp"], rng_, d["ability"],
+		d["level"])
 	s.columns = d["columns"].duplicate(true)
 	s._relink()
 	s.meter = d["meter"]
-	s.level = d["level"]
 	s.levels = d["levels"]
 	s.slots = d["slots"]
 	s.fusions = d["fusions"]
@@ -352,8 +351,31 @@ func _spots(unit_id: String, h: Array) -> Array:
 	return out
 
 
+## The meter the ability needs at this side's level (GameData.meter_max: stronger abilities need more).
+func meter_max() -> int:
+	return GameData.meter_max(ability, level)
+
+
 func can_use_ability() -> bool:
-	return meter >= METER_MAX and ability != ""
+	return ability != "" and meter >= meter_max()
+
+
+## Whether the ability would do much now (the AI waits until it does): Shield Bash wants two walls,
+## Turning Tide a charging banner, Bulwark a wall.
+func ability_useful() -> bool:
+	match ability:
+		"bash":
+			var walls := 0
+			for e in pieces():
+				walls += 1 if e[1]["kind"] == "wall" else 0
+			return walls >= 2
+		"tide", "bulwark":
+			var kind := "formation" if ability == "tide" else "wall"
+			for e in pieces():
+				if e[1]["kind"] == kind:
+					return true
+			return false
+	return true
 
 
 ## Index of the piece covering a given row in a column, or -1 (empty, or a hole).
@@ -501,7 +523,7 @@ func return_members(p: Dictionary) -> void:
 
 
 func gain_meter(n: int) -> void:
-	meter = mini(METER_MAX, meter + n)
+	meter = mini(meter_max(), meter + n)
 
 
 ## Advance every charging formation. Returns [[col, piece_id], ...] for those ready to strike (a
@@ -598,7 +620,7 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
-	gain_meter(dealt + int(f.get("meter", 0)) + int(mod("meter_gain")))
+	gain_meter(dealt + roundi((float(f.get("meter", 0.0)) + float(mod("meter_gain", 0.0))) * meter_max()))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
 	var r := {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
 		"hits": main["hits"], "hero_main": hero_main, "sides": sides, "hero_dmg": hero_dmg, "thorns": 0,
@@ -733,34 +755,73 @@ func _row_map() -> Dictionary:
 	return out
 
 
+## The hero's ability (GameData.ABILITIES); the meter empties. Returns what the view needs: "actions"
+## (extra actions), "ready" (banners to strike now), "bolts" (Firestorm and Shield Bash: {col, id of the
+## piece hit, or 0 for the hero, dmg, and for a bash "from", the wall that struck}).
 func use_ability(enemy: BattleSide) -> Dictionary:
 	meter = 0
+	var power := GameData.ability_power(ability, level)
 	match ability:
-		"rally":
-			return {"actions": 2}
+		"bash": # every wall, front first in each column; it stays standing
+			var bolts: Array = []
+			for e in pieces():
+				var w: Dictionary = e[1]
+				if w["kind"] == "wall":
+					bolts.append({"col": e[0], "id": enemy._burn(e[0], int(w["hp"])), "dmg": int(w["hp"]),
+						"from": w["id"]})
+			return {"bolts": bolts}
+		"firestorm": # distinct columns with pieces, never the hero (it was too strong; 2026-12-07); a
+			# champion in two of them burns twice
+			var cols: Array = []
+			for c in COLS:
+				if not enemy.in_path([c]).is_empty():
+					cols.append(c)
+			for i in range(cols.size() - 1, 0, -1):
+				var j := rng.randi_range(0, i)
+				var t = cols[i]
+				cols[i] = cols[j]
+				cols[j] = t
+			var bolts: Array = []
+			for c in cols.slice(0, GameData.FIRESTORM_BOLTS):
+				bolts.append({"col": c, "id": enemy._burn(c, power), "dmg": power})
+			return {"bolts": bolts}
 		"firebrand": # the nearest piece in each column; a champion in front of two columns burns once
 			var burnt := {}
 			for c in COLS:
 				var path := enemy.in_path([c])
 				if path.is_empty() or burnt.has(path[0][1]["id"]):
 					continue
-				var t: Dictionary = path[0][1]
-				burnt[t["id"]] = true
-				if toughness(t) <= GameData.FIREBRAND_DMG:
-					enemy.knock_out(c, t)
-				else:
-					damage(t, GameData.FIREBRAND_DMG)
+				burnt[path[0][1]["id"]] = true
+				enemy._burn(c, power)
 			return {}
 		"tide":
-			return {"ready": tick_formations(1)}
+			return {"ready": tick_formations(GameData.TIDE_TURNS)}
+		"rally":
+			return {"actions": 2}
 		"bulwark":
-			for col in columns:
-				for p in col:
-					if p["kind"] == "wall":
-						p["hp"] += GameData.BULWARK_HP
-						p["max_hp"] += GameData.BULWARK_HP
+			for e in pieces():
+				var p: Dictionary = e[1]
+				if p["kind"] == "wall":
+					var add := maxi(1, int(p["hp"] * GameData.BULWARK_SHARE))
+					p["hp"] += add
+					p["max_hp"] += add
 			return {}
 	return {}
+
+
+## Fire on column c: the first piece in it takes dmg (destroyed if that is all it has left), or the
+## hero if the column is empty. Returns the id of the piece hit, 0 for the hero.
+func _burn(c: int, dmg: int) -> int:
+	var path := in_path([c])
+	if path.is_empty():
+		hp = maxi(0, hp - dmg)
+		return 0
+	var t: Dictionary = path[0][1]
+	if toughness(t) <= dmg:
+		knock_out(c, t)
+	else:
+		damage(t, dmg)
+	return t["id"]
 
 
 # ---------------------------------------------------------------- matching
@@ -862,7 +923,7 @@ func _fuse_into(a: Dictionary, b: Dictionary) -> int:
 		gain = ramp_at(a, a["turns"]) - was
 	a["power"] += gain
 	a["max_power"] += gain
-	a["meter"] += int(b["meter"])
+	a["meter"] = float(a["meter"]) + float(b["meter"])
 	a["members"] = a["members"] + b["members"]
 	a["fused"] = int(a.get("fused", 0)) + 1
 	return gain
@@ -1215,7 +1276,7 @@ func _make_formation(members: Array) -> Dictionary:
 		for u in ids:
 			lv += float(levels.get(u, 1)) / ids.size()
 		var matk := float(mil["atk"]) + floorf(float(GameData.GROWTH["unit"]["atk"]) * (roundi(lv) - 1))
-		return _formation(color, matk, int(mil["charge"]), int(mil["meter"]), ids, "militia", "neutral")
+		return _formation(color, matk, int(mil["charge"]), float(mil["meter"]), ids, "militia", "neutral")
 	var d := GameData.unit(troop)
 	var atk := stat(troop, "atk")
 	var meter_bonus := d.meter
@@ -1224,7 +1285,7 @@ func _make_formation(members: Array) -> Dictionary:
 	if n == 3 and share > 0.0:
 		rank = "empowered"
 		atk *= 1.0 + (GameData.EMPOWERED_BONUS + float(mod("empowered_bonus", 0.0))) * share
-		meter_bonus = int(round(meter_bonus * (1.0 + GameData.EMPOWERED_BONUS * share)))
+		meter_bonus *= 1.0 + GameData.EMPOWERED_BONUS * share
 	return _formation(color, atk, d.charge, meter_bonus, ids, troop, rank)
 
 
@@ -1270,7 +1331,7 @@ func _start_ramp(f: Dictionary) -> Dictionary:
 	return f
 
 
-func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
+func _formation(color: int, atk: float, charge: int, meter_bonus: float, ids: Array, troop: String,
 		rank: String) -> Dictionary:
 	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0))))) + int(mod("power_plus"))
 	_next_id += 1
@@ -1282,11 +1343,16 @@ func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Arra
 ## A wall's strength grows with the hero's level (GameData.wall_hp), plus the hero's bonus; a unit with
 ## Shield wall (UnitDef.wall) and the hero's "wall_share" make it a share stronger (added, rounded down).
 func _make_wall(u: Dictionary) -> Dictionary:
-	var share := GameData.unit(u["unit"]).wall + float(mod("wall_share", 0.0))
+	return _new_wall([u["unit"]], GameData.unit(u["unit"]).wall)
+
+
+## A wall of this side's strength, a share stronger (Shield wall), made of these units.
+func _new_wall(members: Array, unit_share: float = 0.0) -> Dictionary:
+	var share := unit_share + float(mod("wall_share", 0.0))
 	var hp_ := int((GameData.wall_hp(level) + int(mod("wall_hp"))) * (1.0 + share))
 	_next_id += 1
 	return {"id": _next_id, "kind": "wall", "color": -1, "hp": hp_, "max_hp": hp_, "base": hp_, "height": 1,
-		"members": [u["unit"]]}
+		"members": members}
 
 
 static func _index_of(col: Array, pid: int) -> int:

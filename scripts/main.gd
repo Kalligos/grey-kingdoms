@@ -9,6 +9,8 @@ extends Node
 
 const BattleScreen := preload("res://scripts/battle/battle.gd")
 const DemoScreen := preload("res://scripts/battle/demo_battle.gd")
+## Bind wounds heals this share of the hero's HP (it was 5 HP when heroes had about 30).
+const WOUNDS_SHARE := 0.15
 
 var current: Node = null
 var overlay: Node = null ## the pause menu over a battle or the map
@@ -157,10 +159,11 @@ func _recolor() -> void:
 			n.queue_redraw()
 
 
-## "In battle, place 4 of 9. HP 22/28. Saved 5 min ago."
+## "In battle, place 4 of 9. Level 3, HP 22/40. Saved 5 min ago."
 func _describe(m: Dictionary) -> String:
-	return "%s, place %d of %d. HP %d/%d. Saved %s." % [m["where"], maxi(1, int(m["place"])), m["places"],
-		m["hp"], m["max_hp"], SaveGame.age(int(m.get("saved_at", 0)))]
+	var lv := "Level %d, " % int(m["level"]) if m.has("level") else ""
+	return "%s, place %d of %d. %sHP %d/%d. Saved %s." % [m["where"], maxi(1, int(m["place"])), m["places"],
+		lv, m["hp"], m["max_hp"], SaveGame.age(int(m.get("saved_at", 0)))]
 
 
 func _slots() -> void:
@@ -222,7 +225,8 @@ func _hero_select() -> void:
 		for b in h.big:
 			army.append([b, h.big[b]])
 		opts.append([h.full_name(),
-			"HP %d. Passive: %s Ability - %s: %s" % [h.max_hp, h.passive_desc, ab["name"], ab["desc"]],
+			"HP %d. Passive: %s Ability - %s: %s" % [GameData.hero_hp(1, h.hp_scale), h.passive_desc, ab["name"],
+				GameData.ability_desc(h.ability, 1)],
 			_start_run.bind(id), army])
 	opts.append(["Back", "", _slots])
 	_menu("Choose your hero", "", opts)
@@ -297,6 +301,8 @@ func _show_stage() -> void:
 			_show_relics(st)
 		"shrine":
 			_show_shrine(st)
+		"levelup":
+			_show_levelup(st)
 		"camp":
 			_menu("Campfire", "Your company rests. You recover %d HP." % st["amount"], [["March on", "", _march_on]])
 		"end":
@@ -341,9 +347,13 @@ func _show_battle(st: Dictionary) -> void:
 	if snap.is_empty():
 		var e: Dictionary = st["enemy"]
 		var player := BattleSide.new(RunState.hero.name, RunState.mods(), RunState.army_list(),
-			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero.ability)
+			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero.ability, RunState.level)
 		player.slots = GameData.slot_counts(RunState.slots)
-		var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"])
+		player.levels = RunState.troop_levels()
+		var elv := int(e.get("level", 1))
+		var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"],
+			elv)
+		enemy.levels = GameData.troop_levels(GameData.slot_counts(e["army"]).keys(), elv)
 		b.setup(player, enemy, label)
 	else:
 		b.setup(BattleSide.from_dict(snap["sides"][0], RunState.rng),
@@ -372,19 +382,42 @@ func _battle_done(won: bool, hp_left: int, type: String, b: Node) -> void:
 	if not won:
 		_go({"screen": "end", "won": false})
 		return
-	RunState.heal(int(RunState.mods().get("heal_after", 0)))
-	match type:
-		"boss":
-			_go({"screen": "end", "won": true})
-		"elite":
-			var offers := RunState.relic_offers(3)
-			if offers.is_empty():
-				_go(_units_stage("Elite defeated!", "Among the spoils you find something of power.", 2))
-			else:
-				_go({"screen": "relics", "title": "Elite defeated!",
-					"body": "Among the spoils you find something of power.", "offers": offers})
-		_:
-			_go(_units_stage("Victory!", "Survivors of the field ask to join you.", 1))
+	RunState.heal(roundi(float(RunState.mods().get("heal_after", 0.0)) * RunState.max_hp))
+	if type == "boss":
+		_go({"screen": "end", "won": true})
+		return
+	var spoils := _units_stage("Victory!", "Survivors of the field ask to join you.", 1)
+	if type == "elite":
+		var offers := RunState.relic_offers(3)
+		if offers.is_empty():
+			spoils = _units_stage("Elite defeated!", "Among the spoils you find something of power.", 2)
+		else:
+			spoils = {"screen": "relics", "title": "Elite defeated!",
+				"body": "Among the spoils you find something of power.", "offers": offers}
+	var up := RunState.gain_levels(int(RunState.LEVELS_FOR.get(type, 0)))
+	if up["to"] > up["from"]:
+		_go({"screen": "levelup", "up": up, "next": spoils})
+	else:
+		_go(spoils)
+
+
+## What a hero's new level brings: HP, stronger walls, elites or the champion joining, troops trained.
+func _show_levelup(st: Dictionary) -> void:
+	var up: Dictionary = st["up"]
+	var lines: Array = ["%s reaches level %d." % [RunState.hero.name, up["to"]]]
+	lines.append("HP +%d (now %d)." % [up["hp"], GameData.hero_hp(up["to"], RunState.hero.hp_scale)])
+	if GameData.wall_hp(up["to"]) > GameData.wall_hp(up["from"]):
+		lines.append("Walls are stronger: %d." % GameData.wall_hp(up["to"]))
+	for j in up["joined"]:
+		var n: String = GameData.unit(j[0]).name
+		lines.append(("A %s joins your army." % n) if int(j[1]) == 1 else ("%d %ss join your army." % [j[1], n]))
+	if int(up["troops"]) > 0:
+		lines.append("Your troops train to level %d." % up["troops"])
+	var ab: String = RunState.hero.ability
+	if GameData.ability_power(ab, up["to"]) > GameData.ability_power(ab, up["from"]):
+		lines.append("%s grows: %s" % [GameData.ABILITIES[ab]["name"], GameData.ability_desc(ab, up["to"])])
+	var ports: Array = up["joined"].duplicate()
+	_menu("Level %d!" % up["to"], " ".join(lines), [["Continue", "", _go.bind(st["next"]), ports]], "banners")
 
 
 func _show_end(st: Dictionary) -> void:
@@ -410,15 +443,21 @@ func _show_units(st: Dictionary) -> void:
 			RunState.slots.map(func(u): return [u, 0])])
 	for uid in st["offers"]:
 		var d := GameData.unit(uid)
+		var lv := GameData.troop_level(uid, RunState.level)
 		opts.append(["Retrain a slot as %s" % d.name,
-			"%s  (ATK %d, HP %d, charge %d)" % [d.desc, d.atk, d.hp, d.charge],
+			"%s  (ATK %d, HP %d, charge %d)" % [d.desc, GameData.stat(uid, "atk", lv), GameData.stat(uid, "hp", lv),
+				d.charge],
 			_go.bind({"screen": "pick_slot", "uid": uid, "from": st}), [[uid, 0]]])
-	opts.append(["Bind wounds", "Heal 5 HP instead.", _bind_wounds])
+	opts.append(["Bind wounds", "Heal %d HP instead." % _wounds(), _bind_wounds])
 	_menu(st["title"], st["body"] + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
 
 
+func _wounds() -> int:
+	return maxi(1, roundi(RunState.max_hp * WOUNDS_SHARE))
+
+
 func _bind_wounds() -> void:
-	RunState.heal(5)
+	RunState.heal(_wounds())
 	_march_on()
 
 

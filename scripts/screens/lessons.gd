@@ -6,7 +6,7 @@ extends RefCounted
 ## screen the demo shows, how both boards start and the finger's moves. It names no autoloads, so the
 ## rules tests can check that every lesson still does what its text says (test_rules.gd).
 ##
-## Boards: one list per column, front first; "spear0" is a Spearman of colour 0 (0 crimson, 1 azure,
+## Boards: one list per column, front first; "wall" is a wall, "spear0" is a Spearman of colour 0 (0 crimson, 1 azure,
 ## 2 verdant). A champion goes in its left column and takes the next one too. Matches on the starting
 ## boards form at once (a page can start with banners); "turns" and "enemy_turns" set their timers.
 ## Steps: ["drag", from column, to column] moves the back unit; ["dismiss", column, index] drags a piece
@@ -90,13 +90,14 @@ const PAGES := [
 		"steps": [["drag", 4, 1], ["say", "An elite charges"], ["drag", 7, 6], ["say", "A champion charges"]]},
 	{"title": "Your hero",
 		"body": "Reinforce brings back units from your reserve. Strikes fill the bar under your hero; when it is full, tap your hero's power. Bring the enemy hero to 0 HP to win.",
-		"view": [ROWS4, HERO],
-		"ability": "rally",
-		"meter": 12,
+		"view": [CLASH, HERO],
+		"ability": "bash",
+		"meter": "full",
 		"reserve": ["spear", "spear", "archer", "archer", "rider", "mystic", "shield"],
-		"player": [["spear1"], [], [], ["archer0", "rider2"], [], [], ["mystic1"], []],
-		"enemy": [[], [], [], [], [], [], [], []],
-		"steps": [["wait", 300], ["tap", "reinforce"], ["say", "Reinforcements"], ["tap", "ability"]]},
+		"player": [["spear1"], ["wall"], [], ["archer0", "rider2"], ["wall"], [], ["wall", "mystic1"], []],
+		"enemy": [[], ["spear0"], [], [], ["brute1", "archer1"], [], ["rider2"], []],
+		"steps": [["wait", 300], ["tap", "reinforce"], ["say", "Reinforcements"], ["tap", "ability"],
+			["say", "Shield Bash"]]},
 ]
 
 
@@ -112,7 +113,8 @@ static func sides(i: int) -> Array:
 	var foe := BattleSide.new("The enemy", {}, [], 30, 30, foe_rng)
 	_fill(me, page["player"])
 	_fill(foe, page["enemy"])
-	me.meter = int(page.get("meter", 0))
+	if page.get("meter", "") == "full":
+		me.meter = me.meter_max()
 	me.resolve()
 	foe.resolve()
 	for k in [["turns", me], ["enemy_turns", foe]]:
@@ -126,6 +128,9 @@ static func sides(i: int) -> Array:
 static func _fill(s: BattleSide, cols: Array) -> void:
 	for c in cols.size():
 		for spec in cols[c]:
+			if spec == "wall":
+				s.columns[c].append(s._new_wall([]))
+				continue
 			var p := s.new_unit(str(spec).left(-1), int(str(spec).right(1)))
 			if BattleSide.is_wide(p):
 				s._drop(p, c)

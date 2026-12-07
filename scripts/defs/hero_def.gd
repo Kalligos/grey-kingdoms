@@ -4,7 +4,7 @@ extends ContentDef
 ## GameData's HERO_DATA and ENEMY_DATA.
 
 var title := ""
-var max_hp := 0 ## player heroes; an enemy's HP depends on where it is met (RunState.enemy_for)
+var hp_scale := 1.0 ## player heroes: HP is GameData.hero_hp(level, hp_scale); an enemy's depends on where it is met (RunState.enemy_for)
 var slots: Array = [] ## its 3 core slots' troops (the Grey Emperor has 4)
 var big: Dictionary = {} ## player heroes: {elite or champion id: count} it brings
 var elite := "" ## enemies: the elite they field (how many depends on the place)

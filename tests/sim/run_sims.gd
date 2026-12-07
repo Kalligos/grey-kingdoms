@@ -1,10 +1,12 @@
 extends SceneTree
 ## AI-vs-AI battles under each rule variant, for balancing. The same seeds are used for every config,
 ## cycling through all 9 player-hero / enemy-hero pairings. Both sides have HP hit points (or the
-## third argument).
+## third argument; "L" gives each side the hero HP of its level, GameData.hero_hp).
 ##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
 ##     [AI settings, e.g. discount=0.97,weight=1.5; from=90 starts at seed 90 (keep it a multiple of 9);
-##     hero=ilsa plays only the seeds where the player heroes' side is that hero (a third of them)]
+##     hero=ilsa plays only the seeds where the player heroes' side is that hero (a third of them);
+##     lv=5 plays every config at that hero level as the quick fight has it: troops trained with the hero,
+##     elites from level 3 and the champion from 4 (GameData.troop_level)]
 ## The default is 9 battles per config, all configs. B almost never forms anything, so its battles
 ## run to the 300 side-turn cap and are slow. See rule_variants.gd for what the options mean.
 
@@ -16,7 +18,7 @@ extends SceneTree
 ## {hero id: mods} replaces that hero's passive; "hero_slots" ({hero id: [3 troop ids]}) and "hero_ability"
 ## ({hero id: ability}) replace its core slots and ability; "hero_slot_counts" ({hero id: {troop: slots}})
 ## overrides what its empowered bonus counts. Every core slot gives GameData.SLOT_SIZE units,
-## for the enemies too.
+## for the enemies too. "no_enemy_ability": the enemy heroes' side has none.
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -92,13 +94,17 @@ const CONFIGS := [
 		"hero_mods": {"ilsa": {"wall_thorns": 1.0}}}],
 	# Oro (2026-12-05): what each part of his kit is worth. Run with hero=oro.
 	["OR0", "Oro: no passive", "D", {}, {}, {"hero_mods": {"oro": {}}}],
-	["ORMET", "Oro: +1 meter per strike only", "D", {}, {}, {"hero_mods": {"oro": {"meter_gain": 1}}}],
+	["ORMET", "Oro: a tenth of the meter per strike only", "D", {}, {}, {"hero_mods": {"oro": {"meter_gain": 0.1}}}],
 	["ORFREE", "Oro: free reinforce only", "D", {}, {}, {"hero_mods": {"oro": {"free_reinforce": 1}}}],
 	["ORRALLY", "Oro: Rally instead of Turning Tide", "D", {}, {}, {"hero_ability": {"oro": "rally"}}],
 	["ORFR2", "Oro: free reinforce once every 2 turns", "D", {}, {},
-		{"hero_mods": {"oro": {"free_reinforce": 2, "meter_gain": 1}}}],
+		{"hero_mods": {"oro": {"free_reinforce": 2, "meter_gain": 0.1}}}],
 	["ORFR3", "Oro: free reinforce once every 3 turns", "D", {}, {},
-		{"hero_mods": {"oro": {"free_reinforce": 3, "meter_gain": 1}}}],
+		{"hero_mods": {"oro": {"free_reinforce": 3, "meter_gain": 0.1}}}],
+	["ORFR1M", "Oro: free reinforce every turn, a tenth of the meter per strike", "D", {}, {},
+		{"hero_mods": {"oro": {"free_reinforce": 1, "meter_gain": 0.1}}}],
+	["ORMG2", "Oro: free reinforce every other turn, a fifth of the meter per strike", "D", {}, {},
+		{"hero_mods": {"oro": {"free_reinforce": 2, "meter_gain": 0.2}}}],
 	# The same troop in 2 or 3 core slots (its empowered bonus halves, or is off). Run with hero=oro.
 	["ORAA", "Oro: Archers in 2 slots (and Mystics)", "D", {}, {},
 		{"hero_slots": {"oro": ["archer", "archer", "mystic"]}}],
@@ -112,6 +118,25 @@ const CONFIGS := [
 	["VAAA", "Vesk: Archers in all 3 slots", "D", {}, {}, {"hero_slots": {"vesk": ["archer", "archer", "archer"]}}],
 	["IAAA", "Ilsa: Archers in all 3 slots", "D", {}, {}, {"hero_slots": {"ilsa": ["archer", "archer", "archer"]}}],
 	["ISS", "Ilsa: Shieldbearers in 2 slots (and Archers)", "D", {}, {}, {"hero_slots": {"ilsa": ["shield", "shield", "archer"]}}],
+	# Abilities (2026-12-07): what each is worth, against the same battles without it. Run with lv=N.
+	["NOAB", "player heroes without their ability", "D", {}, {},
+		{"hero_ability": {"ilsa": "", "vesk": "", "oro": ""}}],
+	["NOABE", "enemy heroes without their ability", "D", {}, {}, {"no_enemy_ability": true}],
+	["NOAB2", "no abilities on either side", "D", {}, {},
+		{"hero_ability": {"ilsa": "", "vesk": "", "oro": ""}, "no_enemy_ability": true}],
+	# Every player hero with the same ability, to compare the abilities on equal terms (against NOAB).
+	["AB_BASH", "every player hero with Shield Bash", "D", {}, {},
+		{"hero_ability": {"ilsa": "bash", "vesk": "bash", "oro": "bash"}}],
+	["AB_FIRE", "every player hero with Firestorm", "D", {}, {},
+		{"hero_ability": {"ilsa": "firestorm", "vesk": "firestorm", "oro": "firestorm"}}],
+	["AB_TIDE", "every player hero with Turning Tide", "D", {}, {},
+		{"hero_ability": {"ilsa": "tide", "vesk": "tide", "oro": "tide"}}],
+	["AB_RALLY", "every player hero with Rally", "D", {}, {},
+		{"hero_ability": {"ilsa": "rally", "vesk": "rally", "oro": "rally"}}],
+	["AB_BULW", "every player hero with Bulwark", "D", {}, {},
+		{"hero_ability": {"ilsa": "bulwark", "vesk": "bulwark", "oro": "bulwark"}}],
+	["AB_FBRAND", "every player hero with Firebrand", "D", {}, {},
+		{"hero_ability": {"ilsa": "firebrand", "vesk": "firebrand", "oro": "firebrand"}}],
 ]
 const CAP := 300
 const HP := 30
@@ -119,6 +144,8 @@ const HP := 30
 var Side: GDScript
 var Greedy: GDScript
 var hp := HP
+var hp_by_level := false
+var force_level := 0 ## lv=N
 
 
 func _init() -> void:
@@ -128,6 +155,7 @@ func _init() -> void:
 	var n := int(args[0]) if args.size() > 0 else 9
 	var only: String = args[1] if args.size() > 1 else ""
 	hp = int(args[2]) if args.size() > 2 else HP
+	hp_by_level = args.size() > 2 and args[2] == "L"
 	var first := 0
 	var only_hero := -1 # hero=ilsa: only the battles where the player heroes' side is that hero
 	if args.size() > 3: # BattleAI settings, e.g. discount=0.97,weight=1.5,beam=6,lethal=60
@@ -140,8 +168,10 @@ func _init() -> void:
 				"lethal": BattleAI.lethal = float(p[1])
 				"from": first = int(p[1])
 				"hero": only_hero = GameData.hero_ids().find(p[1])
-	print("%d battles per rule, %d HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f" % [
-		n, hp, BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount, BattleAI.lethal])
+				"lv": force_level = int(p[1])
+	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f%s" % [
+		n, "level" if hp_by_level else str(hp), BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount,
+		BattleAI.lethal, (", hero level %d" % force_level) if force_level > 0 else ""])
 	for cfg in CONFIGS:
 		if only != "" and not only.split(",").has(cfg[0]):
 			continue
@@ -151,7 +181,7 @@ func _init() -> void:
 			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "champs": 0, "champ_emp": 0, "champ_idle": 0,
 			"champ_power": 0, "elite_broken": 0, "champ_broken": 0,
 			"elite_strikes": 0, "elite_hero": 0, "champ_strikes": 0, "champ_hero": 0, "half_hits": 0,
-			"repeat": 0, "last": ["", ""], "fusions": 0, "hero_w": {}, "hero_n": {},
+			"repeat": 0, "last": ["", ""], "fusions": 0, "hero_w": {}, "hero_n": {}, "abilities": [0, 0],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in range(first, first + n):
 			if only_hero >= 0 and g % 3 != only_hero:
@@ -166,6 +196,13 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	rng.seed = seed_value
 	seed(seed_value)
 	var opts: Dictionary = cfg[5] if cfg.size() > 5 else {}
+	if force_level > 0:
+		opts = opts.duplicate()
+		opts.merge({"hero_level": force_level, "core_level": GameData.troop_level("spear", force_level),
+			"elite_level": GameData.troop_level("warden", force_level),
+			"champ_level": GameData.troop_level("castellan", force_level),
+			"elites": 2 if force_level >= GameData.ELITE_LEVEL else 0,
+			"champions": 1 if force_level >= GameData.CHAMPION_LEVEL else 0}, true)
 	var ais: Array = opts.get("ai", ["plan", "plan"])
 	var hkey: String = GameData.hero_ids()[seed_value % 3]
 	var h := GameData.hero(hkey)
@@ -188,12 +225,14 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e.mods.duplicate()
 	emods.merge(cfg[3])
-	var sides := [Side.new("P", hmods, army, hp, hp, rng, hability),
-		Side.new("E", emods, earmy, hp, hp, rng, e.ability)]
+	var lvl: int = opts.get("hero_level", 1)
+	var php := GameData.hero_hp(lvl, h.hp_scale) if hp_by_level else hp
+	var ehp := GameData.hero_hp(lvl) if hp_by_level else hp
+	var sides := [Side.new("P", hmods, army, php, php, rng, hability, lvl),
+		Side.new("E", emods, earmy, ehp, ehp, rng, "" if opts.get("no_enemy_ability", false) else e.ability, lvl)]
 	sides[0].slots = (opts.get("hero_slot_counts", {}) as Dictionary).get(hkey, GameData.slot_counts(hslots))
 	for s in sides:
 		s.rule = cfg[2]
-		s.level = opts.get("hero_level", 1)
 		s.levels = _levels(opts)
 		for field in cfg[4]:
 			s.set(field, cfg[4][field])
@@ -245,6 +284,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 				"reinforce":
 					actions -= me.call_reinforcements()
 				"ability":
+					st["abilities"][turn] += 1
 					var res: Dictionary = me.use_ability(foe)
 					actions += int(res.get("actions", 0))
 					for rd in res.get("ready", []):
@@ -429,7 +469,8 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	var hw: Array = []
 	for hero in st["hero_n"]:
 		hw.append("%s %d%%" % [hero, roundi(100.0 * st["hero_w"].get(hero, 0) / maxf(1, st["hero_n"][hero]))])
-	print("  player hero wins: %s" % ", ".join(hw))
+	print("  player hero wins: %s   abilities per battle: player heroes %.1f, enemies %.1f" % [", ".join(hw),
+		st["abilities"][0] / maxf(1, b), st["abilities"][1] / maxf(1, b)])
 	print("  elite charges per side-turn %.2f (empowered %d%%)" % [st["elites"] / turns,
 		roundi(100.0 * st["elite_emp"] / maxf(1, st["elites"]))])
 	print("  champion charges per battle %.2f (empowered %d%%, avg power %.1f)   side-turns a champion stood idle per charge %.1f" % [

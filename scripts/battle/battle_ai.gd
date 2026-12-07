@@ -28,7 +28,7 @@ static var lethal := 60.0
 ## actions_left: actions this side still has this turn (a second action is only planned if it will get
 ## one, counting the bonus actions the first one earns).
 static func choose(me: BattleSide, foe: BattleSide, actions_left: int = 2) -> Dictionary:
-	if me.can_use_ability():
+	if me.can_use_ability() and me.ability_useful():
 		return {"type": "ability"}
 	var on_board := me.units_on_board()
 	var total := on_board + me.reserve.size()

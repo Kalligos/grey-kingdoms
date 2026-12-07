@@ -63,7 +63,7 @@ func _make_formation(members: Array) -> Dictionary:
 		ids.append(m["unit"])
 	var atk := 0.0
 	var charge := 0
-	var meter_bonus := 0
+	var meter_bonus := 0.0
 	for u in ids:
 		var d := GameData.unit(u)
 		atk += d.atk
@@ -76,7 +76,7 @@ func _make_formation(members: Array) -> Dictionary:
 		"pure" if pure else "mixed")
 
 
-func _formation(color: int, atk: float, charge: int, meter_bonus: int, ids: Array, troop: String,
+func _formation(color: int, atk: float, charge: int, meter_bonus: float, ids: Array, troop: String,
 		rank: String) -> Dictionary:
 	var f := super._formation(color, atk * power_scale, charge, meter_bonus, ids, troop, rank)
 	if not skills:

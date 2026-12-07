@@ -317,6 +317,8 @@ func _use_ability(who: int) -> void:
 	var res := s.use_ability(sides[1 - who])
 	actions += int(res.get("actions", 0))
 	_drain(who)
+	if res.has("bolts"):
+		await _play_bolts(who, res["bolts"])
 	await _play_changes({"side": who, "burst": true})
 	await _announce_links(who, res.get("ready", []))
 	var cascades: int = await _do_strikes(who, res.get("ready", []))
@@ -1101,6 +1103,40 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 	await _play_changes({"events": evs})
 
 
+## Firestorm and Shield Bash: fire falls (or a wall strikes) on each column in turn, onto the first piece
+## in it or onto the hero. The rules have done it already; _play_changes then shows what each lost and
+## what was destroyed.
+func _play_bolts(who: int, bolts: Array) -> void:
+	var up := who == PLAYER
+	for b in bolts:
+		var x := float(BX + int(b["col"]) * CELL)
+		var fk := _key(who, int(b.get("from", 0)))
+		var bash: bool = b.has("from") and vis.has(fk)
+		if bash: # the wall lunges at the enemy and flashes
+			var w: Dictionary = vis[fk]
+			var wy: float = w["y"]
+			var lunge := func(k: float) -> void:
+				w["y"] = wy + (-3.0 if up else 3.0) * sin(k * PI)
+				w["flash"] = 0.6 * sin(k * PI)
+			Sound.play("charge", 1.2)
+			await _anim(T["windup"], lunge)
+		var tk := _key(1 - who, int(b["id"]))
+		var y := 12.0 if up else PANEL_Y[PLAYER] - 9.0
+		if int(b["id"]) != 0 and vis.has(tk):
+			var t: Dictionary = vis[tk]
+			y = t["y"]
+			t["flash"] = 0.8
+			Sound.play("hit", 1.2)
+		else:
+			_number(x + TILE / 2.0, HERO_NUM_Y[1 - who], "-%d" % int(b["dmg"]), true)
+			Sound.play("hero", 1.2)
+		_burst_at(x, y, 12.0, 14, PixelArt.STONE if bash else PixelArt.GOLD)
+		_burst_at(x, y, 12.0, 8, INK if bash else PixelArt.RUBRIC)
+		_shake(T["shake"] * 0.5, 1.5)
+		await _wait(T["hitstop"] * 2)
+	_drain(1 - who)
+
+
 ## Two heads: the champion's blow also lands down a column beside it. A shock runs from the front of that
 ## column through what it hits and into the hero if any power is left.
 func _play_side(who: int, sd: Dictionary, color: int) -> void:
@@ -1435,8 +1471,8 @@ func _draw_panel(side: int) -> void:
 		PixelArt.menu_mark(self, Vector2.ZERO, tx, y)
 		tx += PixelArt.MENU_MARK_W
 	_text(s.name.left(17), tx, y + 4, INK, {"first": PixelArt.RUBRIC})
-	if s.ability != "":
-		_text(str(GameData.ABILITIES[s.ability]["name"]).left(17), tx, y + 11, PixelArt.RUBRIC)
+	if s.ability != "": # the hero's level and ability
+		_text(("LV%d %s" % [s.level, GameData.ABILITIES[s.ability]["name"]]).left(17), tx, y + 11, PixelArt.RUBRIC)
 	var bw := 70
 	var bx := x + w - 6 - bw
 	var hp: float = disp[side].x
@@ -1446,12 +1482,12 @@ func _draw_panel(side: int) -> void:
 	_text("HP %d/%d" % [roundi(hp), s.max_hp], bx + 3, y + 5, PixelArt.HP_TEXT,
 		{"split_x": bx + fill, "split_col": INK})
 	var meter: float = disp[side].y
-	var full := s.ability != "" and meter >= BattleSide.METER_MAX - 0.01
+	var mm := float(s.meter_max())
+	var full := s.ability != "" and meter >= mm - 0.01
 	_rect(bx, y + 14, bw, 4, PixelArt.HP_BG)
-	_rect(bx, y + 14, roundi(bw * clampf(meter / BattleSide.METER_MAX, 0.0, 1.0)), 4,
-		PixelArt.GOLD if full else PixelArt.METER)
-	for k in range(1, BattleSide.METER_MAX):
-		_rect(bx + roundi(bw * k / float(BattleSide.METER_MAX)), y + 14, 1, 2, _a(PixelArt.PANEL, 0.5))
+	_rect(bx, y + 14, roundi(bw * clampf(meter / mm, 0.0, 1.0)), 4, PixelArt.GOLD if full else PixelArt.METER)
+	for k in range(1, 4): # quarters (Lore fills one)
+		_rect(bx + roundi(bw * k / 4.0), y + 14, 1, 2, _a(PixelArt.PANEL, 0.5))
 
 
 func _draw_buttons() -> void:
@@ -1461,14 +1497,14 @@ func _draw_buttons() -> void:
 		var what := "WALL" if me.columns[selected.x][selected.y]["kind"] == "wall" else "UNIT"
 		_draw_button(0, ["DISMISS", what], mine and me.can_delete(selected.x, selected.y))
 	else:
-		var free := "FREE " if me.reinforce_cost() == 0 else "" # Oro: free every other turn
+		var free := "FREE " if me.reinforce_cost() == 0 else "" # Oro: always free
 		_draw_button(0, ["REINFORCE", "%s%d LEFT" % [free, me.reserve.size()]], mine and me.can_reinforce())
 	var ab := "-"
 	if me.ability != "":
 		ab = str(GameData.ABILITIES[me.ability]["name"]).to_upper()
 		if PixelArt.text_width(ab) > BUTTONS[1][1] - 2: # too long: keep the last word
 			ab = ab.get_slice(" ", ab.get_slice_count(" ") - 1)
-	_draw_button(1, [ab, "%d/%d" % [int(disp[PLAYER].y), BattleSide.METER_MAX]], mine and me.can_use_ability())
+	_draw_button(1, [ab, "%d/%d" % [int(disp[PLAYER].y), me.meter_max()]], mine and me.can_use_ability())
 	var show_pips := turn == PLAYER and not over and actions > 0
 	_draw_button(2, ["END TURN", ""] if show_pips else ["END TURN"], mine)
 	if show_pips:

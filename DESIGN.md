@@ -379,9 +379,19 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 
 | Hero | Army | Passive | Ability | Doctrine idea |
 |---|---|---|---|---|
-| Marshal Ilsa | Man-at-arms/Shield/Archer | Walls hit back for 50% of what they take (walls +1 HP until 2026-12-05) | Rally: +2 actions | Walls that hit back harder |
-| Vesk the Burned | Brute/Spear/Archer | +20% power (+25% until 2026-12-05) | Firebrand: 2 dmg to each enemy front | Dismissed units explode for 1 dmg |
-| Oro Stillwater | Archer/Mystic/Rider | Free reinforce every other turn, +1 meter | Turning Tide: advance all charges | Can move *any* unit, not just the back one |
+| Marshal Ilsa | Man-at-arms/Shield/Archer | Walls hit back for 50% of what they take (walls +1 HP until 2026-12-05) | Shield Bash (for now): each wall strikes the first enemy piece in its column for its strength, and stands (Rally until 2026-12-07) | Walls that hit back harder |
+| Vesk the Burned | Brute/Spear/Archer | +20% power (+25% until 2026-12-05) | Firestorm: 5 bolts on random enemy columns that hold pieces, a quarter of the level's hero HP each (Firebrand until 2026-12-07) | Dismissed units explode for 1 dmg |
+| Oro Stillwater | Archer/Mystic/Rider | Free reinforce (every other turn 2026-12-05 to 12-07), a tenth of the meter per strike | Turning Tide: charging banners advance 2 turns (1 until 2026-12-07); costs 0.35 of the hero HP, the cheapest of the three | Can move *any* unit, not just the back one |
+
+**Abilities (the user, 2026-12-07):** really powerful, but each goes off according to its power: the
+meter fills with damage dealt, and an ability needs its cost (a share of its level's hero HP) to go off,
+so stronger ones wait longer and every one comes round about as often at every level. None may leave you
+defenceless or be purely defensive. Costs (share of the level's hero HP): Shield Bash 0.45, Firestorm 0.5,
+Turning Tide 0.35; the enemies' Rally 0.25, Bulwark 0.3, Firebrand 0.35. In the sims (every player hero
+given one ability, against none) each wins about 10-25 points more, Bulwark nothing. Firestorm's bolts
+first burned the hero on empty columns: about 90% won at any cost or size, so they fall only on pieces. Ideas kept for later heroes: **Advance** (every wall charges down
+its column for twice its strength and is spent). Turned down: **Ramparts** (a wall rises in every
+column), purely defensive.
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
 4-colour board; a tactician who sees the enemy's next 2 actions; a hero with 2 actions but 7-row columns.
@@ -499,10 +509,14 @@ struck, piece lost, dismiss); a save system with 3 slots and suspend.
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?
 - Unit skills: the first draft stays for now (the user, 2026-12-06); revisit after play. Is the Brute too
-  strong? Hero abilities and relics still use flat numbers (Firebrand 2, Bulwark +2, Whetstone +1,
-  the Pale Abbess's walls +1): M3 should make them follow the "works at every level" rule too.
+  strong? (Hero abilities, relics and enemy passives became shares on 2026-12-07, so they work at every
+  level.)
 - Fusion: adding the new banner's power is the rule "for now" (the user, 2026-12-06); revisit after
   play.
-- Hero HP by level: the CoH ratios stay (decided 2026-12-05). The exact curve is open: the sims want
-  about 12 → 40 → 38 → 48 (levels 1, 3, 5, 10), while CoH's own grows about x1.22 a level, to 100.
+- Hero HP by level: decided 2026-12-07 (the sims' 12 → 48 was "way too low"): 20, 24, 40 (elites),
+  50 (champion), then about +12% a level to 100 at level 10 (`GameData.HERO_HP`). Tune by play.
+- Enemy abilities: Bulwark (the Pale Abbess) is purely defensive, which the user doesn't like for heroes,
+  and the sims say it adds nothing to a side's wins and makes battles longer. Kept for now, to revisit with
+  the enemy heroes (user, 2026-12-07; offered: Benediction, her charging banners +25% and walls +50%, or
+  Penance, the enemy's charging banners -25% and her walls +50%).
 - Dungeon rules (stakes without permadeath of loved characters).

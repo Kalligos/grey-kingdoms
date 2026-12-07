@@ -35,7 +35,7 @@ static func register(key: String, script: Script) -> void:
 	_extra[key] = script
 
 
-## "free_reinforce": N (Oro: 2). Calling reinforcements costs no action; with N above 1, only once every N
+## "free_reinforce": N (Oro: 1; 2 from 2026-12-05 to 12-07). Calling reinforcements costs no action; with N above 1, only once every N
 ## of the side's turns. side.state["free_at"]: the side's turn from which it is free again.
 class FreeReinforce extends Effect:
 	func hooks() -> Array:

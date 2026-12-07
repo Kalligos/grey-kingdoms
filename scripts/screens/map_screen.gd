@@ -316,7 +316,7 @@ func _draw_panel() -> void:
 	_rect(bx, y + 3, bw, 9, PixelArt.HP_BG)
 	_rect(bx, y + 3, fill, 9, PixelArt.HP)
 	_text("HP %d/%d" % [RunState.hp, RunState.max_hp], bx + 3, y + 5, PixelArt.HP_TEXT)
-	_text("ARMY %d/%d" % [RunState.army_size(), RunState.ARMY_CAP], bx, y + 14, INK)
+	_text("LV %d  ARMY %d/%d" % [RunState.level, RunState.army_size(), RunState.ARMY_CAP], bx, y + 14, INK)
 
 
 ## The army as a row of portraits (an elite's or champion's top cell), each with its count.

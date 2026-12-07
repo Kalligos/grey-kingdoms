@@ -77,6 +77,8 @@ godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
 godot --headless --path . -s tests/smoke_flow.gd    # a full run through the UI, with suspend/resume; SMOKE PASSED
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 VS,SV 30 weight=2   # BattleAI vs the greedy AI
+godot --headless --path . -s tests/sim/run_sims.gd -- 90 D,NOAB L lv=5   # at hero level 5, hero HP by level
+godot --headless --path . -s tests/sim/run_runs.gd -- 10 100   # whole quick-fight runs, AI vs AI
 ```
 The sims are single-threaded: run several Godot processes at once for sweeps (the machine has many cores).
 Run both tests after changing rules or screens. Run the sims for balance changes; the game's rule is
@@ -135,7 +137,8 @@ is installed).
   replaced her Spearmen (user agreed, 2026-12-05); the user thinks the Brute may still be too strong.
 - **Every power must work at every level** (user, 2026-12-05, after Shield wall's flat +2 doubled a
   level-1 wall): a share or multiplier, something that grows with level, or a rule (like flying over
-  walls). This covers unit skills now and hero abilities, passives and relics in M3.
+  walls). This covers unit skills, hero abilities, passives and relics: content uses shares, not flat
+  numbers (the flat `wall_hp` and `power_plus` mods are left for the sims).
 - Mobile-first portrait with touch only; a desktop/landscape port maybe later.
 - Formation rule "D" (2026-12-03, chosen after AI-vs-AI sims of four rules). Colour alone decides the
   match, and the formation fights as one troop type:
@@ -145,9 +148,10 @@ is installed).
 
   **A unit's ATK stat is its formation's power, with no hidden multiplier** (the user found a "x3"
   confusing). **Numbers start small and grow with troop upgrades** (user, 2026-12-04): a Spearman hits
-  for 3, a Brute for 5. Heroes had 14–16 HP; since elites and champions got their Clash of Heroes
-  numbers the quick fight uses 28–32 (hero HP by level is open, DESIGN.md Levels). Prefer flat +1
-  bonuses (small percentages round away), but they must grow with level (see above).
+  for 3, a Brute for 5. Hero HP grows with level (`GameData.HERO_HP`; user, 2026-12-07: the sims' curve
+  of 12 to 48 was "way too low"): 20 at level 1, 40 when the elites join at level 3, 50 with the champion
+  at 4, 100 at level 10, times the hero's `hp_scale`. Prefer flat +1 bonuses (small percentages round
+  away), but they must grow with level (see above).
   The user wants unit types to matter enough that players rotate troops when a type is used up.
 - Charge times are mostly 2–3, a few 4; Archers 1 (user's rule, for core troops). Elites and champions
   charge like Clash of Heroes: elites mostly 4 (a few 2–3), champions 4–6 (user, 2026-12-04).
@@ -165,7 +169,23 @@ is installed).
 - Champions are meant to be really strong when they hit. Their long charge is the counterplay: walls,
   elites or champions (later with defensive abilities) in front of them, and sniping their power with
   fast units while they charge (user, 2026-12-05). The AI should learn to do this.
-- Hero abilities should be really powerful, as in CoH (the user's screenshots, DESIGN.md Levels).
+- Hero abilities should be really powerful, as in CoH (the user's screenshots, DESIGN.md Levels), but
+  each goes off according to its power: an ability needs `cost` times its level's hero HP in meter
+  (`GameData.ABILITIES`, `meter_max`), which damage dealt fills, so stronger ones wait longer and every
+  ability comes round about as often at every level (user, 2026-12-07). No ability may leave you
+  defenceless (walls charging away and spent, "Advance", is kept for a later hero) or be purely
+  defensive (walls rising everywhere, "Ramparts", was turned down); mix attack and defence. Ilsa's is
+  Shield Bash "for now" (each wall strikes the first enemy piece in its column for its strength, and
+  stands), Vesk's Firestorm (5 bolts on random columns that hold pieces), Oro's Turning Tide (charging
+  banners advance 2 turns). The sims price them: each ability is given to every player hero in turn
+  (`run_sims.gd` AB_*, against NOAB at `lv=1,3,5`) and should win about as much more as Shield Bash. A
+  share of the hero's HP dealt straight to the hero is too strong at any cost (Firestorm's bolts on empty
+  columns won about 90% even at 5 bolts of 5%), so Firestorm never hits the hero. The Mystic's Lore fills a quarter of the meter (half was too strong with big abilities). The
+  AI holds its ability until it does something (`BattleSide.ability_useful`).
+- Quick-fight levels (user agreed, 2026-12-07): the hero starts each run at level 1 and gains a level
+  for a won battle, 2 for an elite (`RunState.gain_levels`, the "Level N!" screen). Elites join at 3,
+  the champion at 4, and troops train with the hero (`GameData.troop_level`). Enemies' levels grow
+  with the layer (`RunState.enemy_for`). The campaign will train troops its own way.
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
   Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
@@ -194,7 +214,9 @@ is installed).
   2 battles in a row (`RunState._assign_types`, `MAX_BATTLES`).
 - Hero passives (user, 2026-12-05, after the sims): Ilsa's walls hit the striking hero back for 50% of
   the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%;
-  Oro reinforces free only every other turn (`free_reinforce` 2; more balance after the hero update).
+  Oro reinforces free (`free_reinforce` 1; every other turn from 2026-12-05 until the hero update, when
+  he won half his quick-fight runs to Ilsa's 90%; every turn again, 75%, user 2026-12-07), and each
+  strike adds a tenth of his meter (`meter_gain`, a share since 2026-12-07; a fifth didn't help him).
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
@@ -272,10 +294,17 @@ is installed).
    - The user kept the first-draft skills and fusion adding the new banner's power "for now"
      (2026-12-06). The balance pass (the Brute; Archers in several slots) waits
      until after the hero update (user, 2026-12-06).
-2. **Now (from 2026-12-06): M2 foundations**, then M3 heroes and the M4 Chapter 1 slice. M2 is:
+2. M2 foundations (done 2026-12-06):
    - 3 save slots with suspend at any moment (mid-battle too); each slot holds a quick-fight run until
      the campaign exists (user, 2026-12-06). Done;
    - a settings page (volumes, animation speed, palette, colour-blind mode and the player's name). Done;
    - effect hooks. Done (the sims play out the same as before);
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
      `.tres` files (user, 2026-12-06). Done.
+3. **Now (from 2026-12-07): M3 heroes**, then the M4 Chapter 1 slice. Slice 1 is done: quick-fight
+   levels from 1, the hero HP curve, ability costs by power with Shield Bash, Firestorm on pieces only,
+   Turning Tide at 0.35, Lore at a quarter, Oro's free reinforce every turn again, and the "Level N!"
+   screen. Whole runs (`run_runs.gd`, 40 a hero): Ilsa wins 90%, Vesk 68%, Oro 75%; most lost runs fall
+   at the Grey Emperor or an elite, and heroes arrive at nearly full HP, so ordinary battles barely hurt.
+   Open: battles at level 10 run about 35 rounds against 20 at levels 1-5 (hero HP keeps growing after
+   troops stop at level 5; the campaign's concern); the panel cuts "Captain Rusk (Elite)" at 17 letters.

@@ -4,14 +4,23 @@ extends Node
 const LAYERS := 9
 const MAX_BATTLES := 2 ## battles in a row on any path, at most
 const ARMY_CAP := 36
+## Levels a won battle gives (the user agreed, 2026-12-07: the hero levels up during the run, from 1).
+const LEVELS_FOR := {"battle": 1, "elite": 2}
+## Enemies: their level grows with the layer they stand on (about as fast as a hero who fights on every
+## other layer), elites one more, the Grey Emperor BOSS_LEVEL; their HP is HP_SHARE of a hero's at that
+## level (they don't carry their wounds from battle to battle).
+const ENEMY_LEVEL_PER_LAYER := 0.6
+const BOSS_LEVEL := 6
+const HP_SHARE := {"battle": 0.5, "elite": 0.7, "boss": 1.0}
 
 var hero_id := ""
 var hero: HeroDef = null
+var level := 1 ## the hero's: HP, walls, the meter, when elites and the champion join, troop levels
 var hp := 0
 var max_hp := 0
 var slots: Array = [] ## the army's core slots: a troop id each (GameData.SLOTS)
 var per_slot := GameData.SLOT_SIZE ## units each slot gives (Muster raises it)
-var big: Dictionary = {} ## elites and champions: id -> count
+var big: Dictionary = {} ## elites and champions in the army: id -> count (the hero's, as its level allows)
 var army: Dictionary = {} ## unit_id -> count, rebuilt from the above
 var relics: Array = []
 var map: Array = [] ## Array of layers; each layer is an Array of node Dictionaries
@@ -31,11 +40,12 @@ func new_run(id: String, seed_value: int = 0) -> void:
 		seed(seed_value) # the AI's tie-breaking uses the global RNG
 	hero_id = id
 	hero = GameData.hero(id)
-	max_hp = hero.max_hp
+	level = 1
+	max_hp = GameData.hero_hp(level, hero.hp_scale)
 	hp = max_hp
 	slots = hero.slots.duplicate()
 	per_slot = GameData.SLOT_SIZE
-	big = hero.big.duplicate()
+	big = _big_for(level)
 	_rebuild_army()
 	relics = []
 	pos = Vector2i(-1, -1)
@@ -47,7 +57,7 @@ func new_run(id: String, seed_value: int = 0) -> void:
 
 ## Everything a save needs (plain values; the hero and the army are rebuilt from hero_id and the slots).
 func to_dict() -> Dictionary:
-	return {"hero_id": hero_id, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
+	return {"hero_id": hero_id, "level": level, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
 		"big": big.duplicate(), "relics": relics.duplicate(), "map": map.duplicate(true), "pos": pos,
 		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true)}
 
@@ -55,6 +65,7 @@ func to_dict() -> Dictionary:
 func load_dict(d: Dictionary) -> void:
 	hero_id = d["hero_id"]
 	hero = GameData.hero(hero_id)
+	level = int(d.get("level", 4)) # saved before levels (2026-12-07): the elites and champion were in
 	hp = d["hp"]
 	max_hp = d["max_hp"]
 	slots = d["slots"].duplicate()
@@ -84,7 +95,7 @@ func save_meta() -> Dictionary:
 	var ports: Array = []
 	for uid in army:
 		ports.append([uid, army[uid]])
-	return {"hero": hero.full_name(), "where": where, "hp": hp,
+	return {"hero": hero.full_name(), "level": level, "where": where, "hp": hp,
 		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports,
 		"player": Profile.player_name(), "player_id": Profile.player_id()} # who played, for playtests
 
@@ -113,6 +124,45 @@ static func _add_mods(into: Dictionary, src: Dictionary) -> void:
 
 func army_list() -> Array:
 	return GameData.army_list(slots, big, per_slot)
+
+
+## The hero's elites and champions that a hero of this level fields.
+func _big_for(lv: int) -> Dictionary:
+	var out := {}
+	for id in hero.big:
+		var from := GameData.ELITE_LEVEL if GameData.is_elite(id) else GameData.CHAMPION_LEVEL
+		if lv >= from:
+			out[id] = hero.big[id]
+	return out
+
+
+## Troop levels for the battle: they train with the hero (GameData.troop_levels).
+func troop_levels() -> Dictionary:
+	return GameData.troop_levels(army.keys(), level)
+
+
+## The hero gains n levels (up to GameData.MAX_LEVEL): HP grows (and heals by as much), and elites and
+## the champion join when their level comes. Returns what changed, for the screen after the battle:
+## {from, to, hp (gained), joined: [[id, count]], troops (core level now, 0 if unchanged)}.
+func gain_levels(n: int) -> Dictionary:
+	var from := level
+	level = mini(GameData.MAX_LEVEL, level + n)
+	var up := {"from": from, "to": level, "hp": 0, "joined": [], "troops": 0}
+	if level == from:
+		return up
+	var new_max := GameData.hero_hp(level, hero.hp_scale)
+	up["hp"] = maxi(0, new_max - max_hp)
+	max_hp = maxi(max_hp, new_max)
+	hp = mini(max_hp, hp + up["hp"])
+	var was := big
+	big = _big_for(level)
+	for id in big:
+		if not was.has(id):
+			up["joined"].append([id, big[id]])
+	if GameData.troop_level(slots[0], level) != GameData.troop_level(slots[0], from):
+		up["troops"] = GameData.troop_level(slots[0], level)
+	_rebuild_army()
+	return up
 
 
 func army_size() -> int:
@@ -273,23 +323,25 @@ func enemy_for(type: String, layer: int) -> Dictionary:
 	else:
 		d = GameData.enemy_heroes()[rng.randi() % GameData.enemy_heroes().size()]
 	var e := {"name": d.name, "mods": d.mods.duplicate(true), "ability": d.ability}
+	var lv := 1 + roundi(layer * ENEMY_LEVEL_PER_LAYER)
 	var size := 12 + layer
-	var hp_ := 10 + int(layer * 1.7) # in step with hero HP (see GameData.HERO_DATA)
 	match type:
 		"elite":
+			lv += 1
 			size = 16 + layer
-			hp_ = 18 + int(layer * 1.7)
 			e["name"] += " (Elite)"
 		"boss":
+			lv = BOSS_LEVEL
 			size = 26
-			hp_ = 36
+	lv = mini(lv, GameData.MAX_LEVEL)
 	# core slots of the same size, like the player's (GameData.SLOTS)
 	var army_: Array = GameData.army_list(d.slots, {}, maxi(1, roundi(float(size) / d.slots.size())))
-	var elites: int = {"elite": 2, "boss": 3}.get(type, 1 if layer >= 2 else 0) # Leadership, later
-	for i in elites:
-		army_.append(d.elite)
-	if type == "elite" or type == "boss":
+	if lv >= GameData.ELITE_LEVEL: # Leadership, later
+		for i in int({"elite": 2, "boss": 3}.get(type, 1)):
+			army_.append(d.elite)
+	if type != "battle" and lv >= GameData.CHAMPION_LEVEL:
 		army_.append(d.champion)
 	e["army"] = army_
-	e["hp"] = hp_
+	e["level"] = lv
+	e["hp"] = GameData.hero_hp(lv, HP_SHARE[type])
 	return e
