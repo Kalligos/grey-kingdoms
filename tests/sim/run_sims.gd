@@ -171,9 +171,10 @@ func _init() -> void:
 				"from": first = int(p[1])
 				"hero": only_hero = GameData.hero_ids().find(p[1])
 				"lv": force_level = int(p[1])
-	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f%s" % [
+				"tidehold": BattleSide.tide_hold = int(p[1])
+	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f, tide hold %d%s" % [
 		n, "level" if hp_by_level else str(hp), BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount,
-		BattleAI.lethal, (", hero level %d" % force_level) if force_level > 0 else ""])
+		BattleAI.lethal, BattleSide.tide_hold, (", hero level %d" % force_level) if force_level > 0 else ""])
 	var configs: Array = CONFIGS.duplicate()
 	for hid in GameData.hero_ids():
 		for tid in GameData.talent_ids(hid):

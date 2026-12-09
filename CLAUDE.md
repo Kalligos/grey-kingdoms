@@ -201,6 +201,9 @@ is installed).
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
   Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
   the matches this sets off are that side's cascades ("hole" pieces, `BattleSide.knock_out()`, `settle()`).
+- A column and a row at once (user, 2026-12-09): the shared unit goes into the banner and also leaves a
+  wall with no soldier in its column (`members` empty, so the troop count doesn't change), in front of
+  the banner if the column has room; the rest of the row become walls as usual (`BattleSide._find_matches`).
 - Walls: strength 2 at hero level 1, 6–7 at level 10, the max level in CoH (user, 2026-12-04;
   `GameData.wall_hp`). Walls can be dismissed like units (user).
 - Walls merge with the wall in front, up to double strength; the merged-in soldier returns to the
@@ -320,6 +323,8 @@ is installed).
    Open: battles at level 10 run about 35 rounds against 20 at levels 1-5 (hero HP keeps growing after
    troops stop at level 5; the campaign's concern); elites no longer add "(Elite)" to the name, which the panel cut at 17 letters.
    Slice 2 (2026-12-08): talents, 8 a hero, 2 random offers a level (DESIGN.md, Heroes, has the list
-   and the sims). Open: Oro's six tempo and meter talents add nothing in the sims, as the AI fires
-   Turning Tide at every chance (`BattleSide.ability_useful`); the same holds Shield Bash back
-   (Drilled Shields and Battering Line are Ilsa's weakest).
+   and the sims). The AI now saves Turning Tide for two banners at once or an elite or champion
+   (`BattleSide.tide_hold`, sims `tidehold=N`; it fired at every chance, about 8 times a battle). Open:
+   Oro's four meter talents still add little (his meter is rarely short); Shield Bash is still fired at
+   any two walls (Drilled Shields and Battering Line are Ilsa's weakest); Vesk's whole runs fell to 45%,
+   mostly at the Grey Emperor, whose Tide the hold also times better.

@@ -366,8 +366,14 @@ func can_use_ability() -> bool:
 	return ability != "" and meter >= meter_max()
 
 
+## The AI saves Turning Tide until the banners it sends in at once are worth this much: a core banner 1,
+## an elite or champion 2 (2026-12-09: used whenever a banner charged, it went off about 8 times a battle
+## and more or bigger tides added nothing). 0: whenever a banner charges, the rule before.
+static var tide_hold := 2
+
+
 ## Whether the ability would do much now (the AI waits until it does): Shield Bash wants two walls,
-## Turning Tide a charging banner, Bulwark a wall.
+## Turning Tide to send in two banners or an elite or champion (tide_hold), Bulwark a wall.
 func ability_useful() -> bool:
 	match ability:
 		"bash":
@@ -375,10 +381,20 @@ func ability_useful() -> bool:
 			for e in pieces():
 				walls += 1 if e[1]["kind"] == "wall" else 0
 			return walls >= 2
-		"tide", "bulwark":
-			var kind := "formation" if ability == "tide" else "wall"
+		"tide":
+			var reach := GameData.TIDE_TURNS + int(mod("tide_turns"))
+			var charging := false
+			var worth := 0
 			for e in pieces():
-				if e[1]["kind"] == kind:
+				var p: Dictionary = e[1]
+				if p["kind"] == "formation":
+					charging = true
+					if int(p["turns"]) <= reach:
+						worth += 2 if p.has("full") else 1
+			return charging and worth >= tide_hold
+		"bulwark":
+			for e in pieces():
+				if e[1]["kind"] == "wall":
 					return true
 			return false
 	return true
@@ -1129,8 +1145,10 @@ func _would_match(c: int, color: int, unit_id: String = "") -> bool:
 ##   cgroups [champion, its 4 units]: 2 units right behind each half of a champion;
 ##   egroups [column, [elite, unit, unit]]: 2 units of its colour right behind an elite;
 ##   vgroups [column, [3 units]]: vertical runs (chains());
-##   hgroups [[column, unit], ...]: 3+ same-colour units side by side in a row.
+##   hgroups [[column, unit, in a banner], ...]: 3+ same-colour units side by side in a row.
 ## Champions claim their units first, then elites and runs, then rows. "ids" holds every claimed id.
+## A unit already in a banner still counts towards a row: it goes into the banner and also leaves a wall
+## with no soldier in it, so the troop count doesn't change (the user, 2026-12-09).
 func _find_matches() -> Dictionary:
 	var claimed := {}
 	var cgroups: Array = []
@@ -1189,17 +1207,18 @@ func _find_matches() -> Dictionary:
 		var c := 0
 		while c < COLS:
 			var p = g[c][r]
-			if p == null or p["kind"] != "unit" or claimed.has(p["id"]):
+			if p == null or p["kind"] != "unit":
 				c += 1
 				continue
 			var e := c
-			while e < COLS and _is_unit(g[e][r], p["color"]) and not claimed.has(g[e][r]["id"]):
+			while e < COLS and _is_unit(g[e][r], p["color"]):
 				e += 1
 			if e - c >= 3:
 				var grp: Array = []
 				for x in range(c, e):
-					grp.append([x, g[x][r]])
-					claimed[g[x][r]["id"]] = true
+					grp.append([x, g[x][r], claimed.has(g[x][r]["id"])])
+				for entry in grp:
+					claimed[entry[1]["id"]] = true
 				hgroups.append(grp)
 			c = e
 	return {"cgroups": cgroups, "egroups": egroups, "vgroups": vgroups, "hgroups": hgroups, "ids": claimed}
@@ -1234,8 +1253,15 @@ func _apply_matches() -> Dictionary:
 	for hg in found["hgroups"]:
 		for entry in hg:
 			var col: Array = columns[entry[0]]
-			var w := _make_wall(entry[1])
-			col[_index_of(col, entry[1]["id"])] = w
+			var w: Dictionary
+			if entry[2]: # its unit went into a banner: a wall with no soldier, in front, if the column has room
+				if heights()[entry[0]] >= ROWS:
+					continue
+				w = _new_wall([], GameData.unit(entry[1]["unit"]).wall)
+				col.insert(0, w)
+			else:
+				w = _make_wall(entry[1])
+				col[_index_of(col, entry[1]["id"])] = w
 			gain_meter(meter_share(float(mod("wall_meter", 0.0)))) # Stonemason's Pay
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})

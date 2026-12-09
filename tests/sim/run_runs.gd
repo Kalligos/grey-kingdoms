@@ -3,7 +3,7 @@ extends SceneTree
 ## player's side plays with BattleAI, walks a random road and takes the spoils a plain player would
 ## (Muster when it can, else Bind wounds; the first relic and the first talent offered). Prints how many runs reach the boss
 ## and win, where the others fell, and the hero's level and HP along the way.
-##   godot --headless --path . -s tests/sim/run_runs.gd -- [runs per hero] [first seed]
+##   godot --headless --path . -s tests/sim/run_runs.gd -- [runs per hero] [first seed] [tidehold=N]
 ## No screens, saves or animation: the same rules main.gd applies between battles (RunState, GameData).
 
 const CAP := 300 ## side-turns before a battle counts as lost
@@ -16,6 +16,8 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 else 10
 	var first := int(args[1]) if args.size() > 1 else 1
+	if args.size() > 2 and args[2].begins_with("tidehold="): # the AI's Turning Tide threshold (BattleSide.tide_hold)
+		BattleSide.tide_hold = int(args[2].get_slice("=", 1))
 	var t0 := Time.get_ticks_msec()
 	for hero in GameData.hero_ids():
 		var st := {"runs": 0, "won": 0, "died_at": {}, "level_at": {}, "hp_at": {}, "battles": 0,

@@ -146,6 +146,10 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   hero's level: 2 at level 1, 7 at level 10 (the user's numbers; Clash of Heroes walls end at 6–7),
   plus hero bonuses, then +50% for Shieldbearers. Walls can be dismissed like units (the soldier goes
   back to the reserve).
+- **A column and a row at once** (the user, 2026-12-09): a unit that completes both a banner and a row
+  goes into the banner and also leaves a wall in its column, in front of the banner. That wall holds no
+  soldier, so the troop count stays the same (dismissing it brings no one back); it needs a free cell.
+  Before, the banner took the unit and the row was one short, so only the banner formed.
 - **Walls merge:** a wall right behind another wall merges into it, up to double a single wall's
   strength (iron-strapped look). The stones join the front wall and the soldier returns to the
   reserve, so merging frees a cell and a unit. A damaged double wall tops up the same way.
@@ -419,7 +423,13 @@ noise): Vesk's all add 3-7; Ilsa's 2.5 (Drilled Shields) to 14 (Warden's Oath), 
 Stonemason's Pay about 13; Oro's Swift Arrows 6.5 and Riptide 4, but his six tempo and meter talents add
 about nothing, as the AI fires Turning Tide at every chance (about 8 times a battle) and more or bigger
 tides change little. Whole runs taking the first talent offered (40 a hero): Ilsa 92%, Vesk 75%,
-Oro 65% (without talents 90%, 68%, 75%). The hero page (pause menu, "Your hero") lists the talents
+Oro 65% (without talents 90%, 68%, 75%). So the AI now saves the Tide until it sends in two banners at
+once, or an elite or champion (`BattleSide.tide_hold` 2, 2026-12-09; 3 was also tried). Oro's talents
+then add: Riptide 8, Knight's Vow 5, Undertow 4, Swift Arrows 3, but Tidal Lore 2, Moon's Pull 1, Spring
+Tide and Second Wave 0: he still has the Tide about 7 times a battle, so more meter adds little. The
+hold also makes the Grey Emperor's Tide better timed: whole runs (with the bigger enemies and the
+column-and-row walls) gave Ilsa 75%, Vesk 45%, Oro 70%, Vesk mostly falling to the Emperor (hold 3:
+77%, 32%, 70%). The hero page (pause menu, "Your hero") lists the talents
 and relics taken.
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a

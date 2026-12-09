@@ -902,6 +902,24 @@ func _init() -> void:
 	td.columns[0] = [td.new_unit("archer", 0)]
 	var tf := form_on(td, ["rider", "rider", "rider"])
 	check(tf["turns"] == 3, "a rider banner charges for 3")
+	check(not td.ability_useful(), "the AI saves Turning Tide for more than one core banner")
+	var td2 := BattleSide.new("O", {}, [], 20, 20, rng, "tide")
+	form_on(td2, ["rider", "rider", "rider"])
+	td2.columns[4] = [td2.new_unit("archer", 1), td2.new_unit("archer", 1), td2.new_unit("archer", 1)]
+	td2.resolve()
+	check(not td2.ability_useful(), "a 3-turn banner is out of its reach")
+	td2.columns[6] = [td2.new_unit("archer", 2), td2.new_unit("archer", 2), td2.new_unit("archer", 2)]
+	td2.resolve()
+	check(td2.ability_useful(), "two banners it sends in at once are worth it")
+	var td3 := BattleSide.new("O", {}, [], 20, 20, rng, "tide")
+	td3.columns[2] = [td3.new_unit("knight", 2), td3.new_unit("rider", 2), td3.new_unit("rider", 2)]
+	td3.resolve()
+	var td3f: Dictionary = td3.columns[2][0]
+	td3f["turns"] = GameData.TIDE_TURNS + 1
+	var td3_far := td3.ability_useful()
+	td3f["turns"] = GameData.TIDE_TURNS
+	check(td3f["kind"] == "formation" and td3f.has("full") and not td3_far and td3.ability_useful(),
+		"so is a charging elite it sends in")
 	td.use_ability(BattleSide.new("F", {}, [], 20, 20, rng))
 	check(tf["turns"] == 1, "Turning Tide: 2 turns nearer")
 	var bw := BattleSide.new("A", {}, [], 20, 20, rng, "bulwark", 10)
@@ -988,6 +1006,24 @@ func _init() -> void:
 		"it destroys the first enemy piece in its column, and never hits the hero")
 	k_burn.columns[3] = [k_burn._new_wall([])]
 	check(not k_burn.delete(3, 0).has("burns"), "a dismissed wall doesn't explode")
+
+	# A column and a row at once (the user's game, 2026-12-09): the banner and the walls both form
+	var lt := BattleSide.new("L", {}, [], 20, 20, rng)
+	lt.columns[2] = [lt.new_unit("spear", 0), lt.new_unit("spear", 2)]
+	lt.columns[3] = [lt.new_unit("spear", 2), lt.new_unit("archer", 1), lt.new_unit("spear", 2), lt.new_unit("spear", 2)]
+	lt.columns[4] = [lt.new_unit("spear", 0), lt.new_unit("spear", 2)]
+	check(lt._find_matches()["ids"].is_empty(), "no match before the dismiss")
+	var lt_r := lt.delete(3, 1)
+	check(lt_r["formations"] == 1 and lt_r["walls"] == 3 and lt.columns[3][0]["kind"] == "wall"
+		and lt.columns[3][1]["kind"] == "formation" and lt.columns[2][0]["kind"] == "wall"
+		and lt.columns[4][0]["kind"] == "wall" and lt_r["bonus"] == 2,
+		"a dismiss that lines up a column and a row: the banner and three walls, each a cascade")
+	check(lt.columns[3][0]["members"].is_empty() and lt.units_on_board() + lt.reserve.size() == 8,
+		"the shared unit's wall holds no soldier: the troop count stays the same")
+	var lt2 := BattleSide.new("L", {}, [], 20, 20, rng)
+	for c in [2, 3]:
+		lt2.columns[c] = [lt2.new_unit("spear", 2), lt2.new_unit("spear", 2), lt2.new_unit("spear", 2)]
+	check(lt2.resolve()["walls"] == 0, "two banners side by side make no walls")
 
 	# How to play: every lesson's moves still show what its text says (Lessons, DemoBattle)
 	var lz: Array = []
