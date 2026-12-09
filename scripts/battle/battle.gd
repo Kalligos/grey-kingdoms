@@ -1497,8 +1497,8 @@ func _draw_panel(side: int) -> void:
 	var full := s.ability != "" and meter >= mm - 0.01
 	_rect(bx, y + 14, bw, 4, PixelArt.HP_BG)
 	_rect(bx, y + 14, roundi(bw * clampf(meter / mm, 0.0, 1.0)), 4, PixelArt.GOLD if full else PixelArt.METER)
-	for k in range(1, 4): # quarters (Lore fills one)
-		_rect(bx + roundi(bw * k / 4.0), y + 14, 1, 2, _a(PixelArt.PANEL, 0.5))
+	for k in range(1, 8): # eighths (Lore fills one)
+		_rect(bx + roundi(bw * k / 8.0), y + 14, 1, 2, _a(PixelArt.PANEL, 0.5))
 
 
 func _draw_buttons() -> void:

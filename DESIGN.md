@@ -118,7 +118,7 @@ board, not just the numbers. Roguelike dungeons are side content, not the main g
   | Archer | fast | **Volley:** flies over walls (skips them) |
   | Spearman | special | **Pikes:** x2 vs charging banners |
   | Shieldbearer | special | **Shield wall:** its walls +50% (rounded down) |
-  | Mystic | special | **Lore:** fills half the hero meter when it strikes |
+  | Mystic | special | **Lore:** fills an eighth of the hero meter when it strikes (half, then a quarter, before) |
   | Outrider | heavy | **Pursuit:** +50% to the damage that reaches the hero |
   | Brute | heavy | **Smash:** x2 vs walls |
   | Man-at-arms | heavy | **Poleaxe:** x2 vs elites and champions, idle or charging |
@@ -385,13 +385,19 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 |---|---|---|---|---|
 | Marshal Ilsa | Man-at-arms/Shield/Archer | Walls hit back for 50% of what they take (walls +1 HP until 2026-12-05) | Shield Bash (for now): each wall strikes the first enemy piece in its column for its strength, and stands (Rally until 2026-12-07) | Walls that hit back harder |
 | Vesk the Burned | Brute/Spear/Archer | +20% power (+25% until 2026-12-05) | Firestorm: 5 bolts on random enemy columns that hold pieces, a quarter of the level's hero HP each (Firebrand until 2026-12-07) | Dismissed units explode for 1 dmg |
-| Oro Stillwater | Archer/Mystic/Rider | Free reinforce (every other turn 2026-12-05 to 12-07), a tenth of the meter per strike | Turning Tide: charging banners advance 2 turns (1 until 2026-12-07); costs 0.35 of the hero HP, the cheapest of the three | Can move *any* unit, not just the back one |
+| Oro Stillwater | Archer/Mystic/Rider | Free reinforce (every other turn 2026-12-05 to 12-07), a twentieth of the meter per strike (a tenth until the meters doubled, 2026-12-09) | Turning Tide: charging banners advance 2 turns (1 until 2026-12-07); costs 0.35 of the hero HP, the cheapest of the three | Can move *any* unit, not just the back one |
 
 **Abilities (the user, 2026-12-07):** really powerful, but each goes off according to its power: the
 meter fills with damage dealt, and an ability needs its cost (a share of its level's hero HP) to go off,
 so stronger ones wait longer and every one comes round about as often at every level. None may leave you
 defenceless or be purely defensive. Costs (share of the level's hero HP): Shield Bash 0.45, Firestorm 0.5,
-Turning Tide 0.35; the enemies' Rally 0.25, Bulwark 0.3, Firebrand 0.35. In the sims (every player hero
+Turning Tide 0.35; the enemies' Rally 0.25, Bulwark 0.3, Firebrand 0.35. Every meter is twice that
+(`METER_SCALE`, the user, 2026-12-09: "slower to charge all around"), and Lore, Oro's passive, the Runed
+Stone and the meter talents fill half the share they did. Abilities then came about a third less
+often (level 5: Ilsa 3.5 a battle to 2.3, Vesk 4.4 to 2.5, Oro 7 to 4.5), battles ran about a tenth
+longer, and whole runs gave Ilsa 75%, Vesk 60%, Oro 60% (before: 75%, 45%, 70%). With the bigger meters
+Kindling and Scars add about 8 each, Drilled Shields 4, Stonemason's Pay 1, and Oro's four meter talents
+still nothing (-4 to +1): he still has the Tide 4-5 times a battle. In the sims (every player hero
 given one ability, against none) each wins about 10-25 points more, Bulwark nothing. Firestorm's bolts
 first burned the hero on empty columns: about 90% won at any cost or size, so they fall only on pieces. Ideas kept for later heroes: **Advance** (every wall charges down
 its column for twice its strength and is spent). Turned down: **Ramparts** (a wall rises in every
@@ -405,15 +411,19 @@ change numbers, some rules. Each hero's pool leans on that hero's kit:
 - **Ilsa (walls):** Masonry (walls +25%), Mending Crews (walls mended to full at the turn's start),
   Iron Thorns (walls hit back for 75%, not half), Drilled Shields (Shield Bash a third cheaper),
   Battering Line (Shield Bash +50%), Poleaxe Drill (heavy troops +20%), Warden's Oath (elites charge a
-  turn faster), Stonemason's Pay (each wall raised fills a tenth of the meter).
+  turn faster), Stonemason's Pay (each wall raised fills a twentieth of the meter; the meter talents
+  were halved with the meters, 2026-12-09).
 - **Vesk (power and fire):** Bloodlust (formations +10%), Wildfire (6 bolts), Kindling (Firestorm a
   third cheaper), Brute Strength (heavy troops +20%), Pack Howl (linked banners +10% more), Burning Ranks
   (a dismissed unit burns the first enemy piece in its column for 10% of Vesk's full HP), Berserker (below
   half HP, new formations +25%), Scars (damage taken fills the meter as damage dealt does).
-- **Oro (tempo and the meter):** Undertow (Turning Tide advances 3 turns), Moon's Pull (a third
-  cheaper), Spring Tide (start with half the meter), Tidal Lore (each strike adds a fifth of the meter,
-  not a tenth), Swift Arrows (fast troops +25%), Knight's Vow (elites a turn faster), Second Wave (a
-  reinforce that brings units fills 5% of the meter), Riptide (banners the Tide sends in at once +20%).
+- **Oro (tempo):** Undertow (Turning Tide advances 3 turns), Ebb Tide (the Tide also holds the enemy's
+  charging banners back a turn), Slack Water (the Tide gives one more action), Breakwater (the Tide also
+  makes each wall a quarter stronger), Swift Arrows (fast troops +25%), Knight's Vow (elites a turn
+  faster), Quick Rein (heavy troops, his Outriders, charge a turn faster), Riptide (banners the Tide sends
+  in at once +20%). Ebb Tide, Slack Water, Breakwater and Quick Rein replaced his four meter talents
+  (Moon's Pull, Spring Tide, Tidal Lore, Second Wave; 2026-12-09), which added nothing in the sims even
+  with the bigger meters: he has the Tide 4-5 times a battle anyway.
 
 The sims price each talent (`run_sims.gd` T_<id>, against the same hero without it, at `lv=5`; their
 "HP margin" tells talents apart where a hero wins nearly every battle). Deep Ranks (walls merge to triple

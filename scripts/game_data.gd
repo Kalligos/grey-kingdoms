@@ -33,7 +33,7 @@ const UNIT_DATA := {
 		"family": "foot", "role": "heavy", "skill": "poleaxe", "desc": "A soldier in plate with a poleaxe. Fells giants."},
 	"rider": {"name": "Outrider", "glyph": "R", "atk": 4, "hp": 1, "charge": 3, "wall": 0, "meter": 0,
 		"family": "riders", "role": "heavy", "skill": "pursuit", "desc": "Strong all-rounder."},
-	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 0.25, # a quarter of the meter (half until 2026-12-07)
+	"mystic": {"name": "Mystic", "glyph": "M", "atk": 3, "hp": 1, "charge": 2, "wall": 0, "meter": 0.125, # an eighth of the meter (half until 2026-12-07, a quarter until 12-09)
 		"family": "wild", "role": "special", "skill": "lore", "desc": "Its formations feed your hero's ability meter."},
 }
 
@@ -97,7 +97,7 @@ const SKILLS := {
 	"shield_wall": {"name": "Shield wall", "short": "its walls +50%"},
 	"poleaxe": {"name": "Poleaxe", "short": "x2 vs elites, champions"},
 	"pursuit": {"name": "Pursuit", "short": "+50% to the hero"},
-	"lore": {"name": "Lore", "short": "fills 1/4 of the hero meter"},
+	"lore": {"name": "Lore", "short": "fills 1/8 of the hero meter"},
 	"brace": {"name": "Brace", "short": "half damage while charging"},
 	"lance": {"name": "Lance", "short": "x2 vs the first piece hit"},
 	"regrowth": {"name": "Regrowth", "short": "heals 1/8 each turn"},
@@ -334,9 +334,13 @@ const WALL_HP_MAX := 7
 ## may leave you defenceless (a hero's walls charging away and spent, "Advance", is kept for a later hero)
 ## or be purely defensive (walls rising in every column, "Ramparts", was turned down).
 ## The meter fills with the damage your banners deal (plus Lore and meter_gain). An ability needs "cost"
-## times the hero HP of its level (HERO_HP) to go off, so it comes round about as often at every level
+## times the hero HP of its level (HERO_HP), times METER_SCALE, to go off, so it comes round about as often at every level
 ## and a stronger one waits longer. Their numbers grow with level as well (burn, the walls). "%d" in a
 ## desc is the ability's number at the hero's level (ability_desc).
+## Every meter is this much bigger than its abilities' costs (the user, 2026-12-09: meters should charge
+## slower all around). The shares that fill it (Lore, meter_gain, the talents') were halved with it.
+static var METER_SCALE := 2.0
+
 const ABILITIES := {
 	"bash": {"name": "Shield Bash", "cost": 0.45,
 		"desc": "Each of your walls strikes the first enemy piece in its column (or the hero) for its strength, and stands."},
@@ -362,7 +366,7 @@ const BULWARK_SHARE := 0.5
 static func meter_max(ability: String, level: int, cut: float = 0.0) -> int:
 	if not ABILITIES.has(ability):
 		return 1
-	return maxi(4, roundi(float(ABILITIES[ability]["cost"]) * (1.0 + cut) * HERO_HP[clampi(level, 1, MAX_LEVEL)]))
+	return maxi(4, roundi(float(ABILITIES[ability]["cost"]) * (1.0 + cut) * HERO_HP[clampi(level, 1, MAX_LEVEL)] * METER_SCALE))
 
 
 ## An ability's number at a hero level (the damage of a bolt or a burn; 0 if it has none).
@@ -388,7 +392,9 @@ static func ability_desc(ability: String, level: int) -> String:
 ## heal_after (share of max HP healed after a won battle, outside the rules). Talents add: ability_cost
 ## (share off the meter the ability needs), bash_share (Shield Bash hits this share harder),
 ## firestorm_bolts, tide_turns (more), tide_power (share added to the banners Turning Tide sends in at
-## once), power_fast / power_heavy / power_special (share added to formations of troops of that role),
+## once), tide_ebb (turns Turning Tide holds the foe's charging banners back), tide_actions (actions it
+## gives), tide_walls (share it adds to every wall), power_fast / power_heavy / power_special (share added
+## to formations of troops of that role), charge_minus_fast / _heavy / _special (turns off their charge),
 ## rage (share added to formations made while the hero is below half HP), elite_charge_minus, wall_meter
 ## / reinforce_meter (share of the meter each wall raised / each reinforce that brings units fills, at
 ## least 1), meter_on_hurt (share of the damage the hero takes that fills the meter), dismiss_burn (a
@@ -411,8 +417,8 @@ const HERO_DATA := {
 		"mods": {"power_bonus": 0.2}, "passive_desc": "Formations hit 20% harder.", "ability": "firestorm"},
 	"oro": {"name": "Oro Stillwater", "title": "of the Tides", "hp_scale": 1.0,
 		"slots": ["archer", "mystic", "rider"], "big": {"knight": 2, "destrier": 1},
-		"mods": {"free_reinforce": 1, "meter_gain": 0.1},
-		"passive_desc": "Reinforcing costs no action; each strike adds a tenth of the meter.",
+		"mods": {"free_reinforce": 1, "meter_gain": 0.05},
+		"passive_desc": "Reinforcing costs no action; each strike adds a twentieth of the meter.",
 		"ability": "tide"},
 }
 
@@ -447,7 +453,7 @@ const RELIC_DATA := {
 	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with half the meter.", "mods": {"start_meter": 0.5}},
 	"field_medic": {"name": "Field Medic", "desc": "Heal a tenth of your HP after each victory.",
 		"mods": {"heal_after": 0.1}},
-	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a sixth of the meter.", "mods": {"meter_gain": 0.17}},
+	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a twelfth of the meter.", "mods": {"meter_gain": 0.08}},
 }
 
 ## Talents (first draft, 2026-12-08): each level a hero gains offers 2 at random from its own pool (TalentDef).
@@ -469,8 +475,8 @@ const TALENT_DATA := {
 		"desc": "Heavy troops (Men-at-arms, Brutes, Outriders) hit 20% harder.", "mods": {"power_heavy": 0.2}},
 	"wardens_oath": {"hero": "ilsa", "name": "Warden's Oath", "desc": "Your elites charge a turn faster.",
 		"mods": {"elite_charge_minus": 1}},
-	"stonemasons_pay": {"hero": "ilsa", "name": "Stonemason's Pay", "desc": "Every wall you raise fills a tenth of the meter.",
-		"mods": {"wall_meter": 0.1}},
+	"stonemasons_pay": {"hero": "ilsa", "name": "Stonemason's Pay", "desc": "Every wall you raise fills a twentieth of the meter.",
+		"mods": {"wall_meter": 0.05}},
 	# Vesk the Burned: power and fire
 	"bloodlust": {"hero": "vesk", "name": "Bloodlust", "desc": "Formations hit 10% harder.",
 		"mods": {"power_bonus": 0.1}},
@@ -492,18 +498,18 @@ const TALENT_DATA := {
 	# Oro Stillwater: tempo and the meter
 	"undertow": {"hero": "oro", "name": "Undertow", "desc": "Turning Tide advances banners 3 turns, not 2.",
 		"mods": {"tide_turns": 1}},
-	"moons_pull": {"hero": "oro", "name": "Moon's Pull", "desc": "Turning Tide needs a third less meter.",
-		"mods": {"ability_cost": -0.33}},
-	"spring_tide": {"hero": "oro", "name": "Spring Tide", "desc": "Start each battle with half the meter.",
-		"mods": {"start_meter": 0.5}},
-	"tidal_lore": {"hero": "oro", "name": "Tidal Lore", "desc": "Each strike adds a fifth of the meter, not a tenth.",
-		"mods": {"meter_gain": 0.1}},
+	"ebb_tide": {"hero": "oro", "name": "Ebb Tide", "desc": "Turning Tide also holds the enemy's charging banners back a turn.",
+		"mods": {"tide_ebb": 1}},
+	"slack_water": {"hero": "oro", "name": "Slack Water", "desc": "Turning Tide gives you one more action.",
+		"mods": {"tide_actions": 1}},
+	"breakwater": {"hero": "oro", "name": "Breakwater", "desc": "Turning Tide also makes each of your walls a quarter stronger.",
+		"mods": {"tide_walls": 0.25}},
 	"swift_arrows": {"hero": "oro", "name": "Swift Arrows", "desc": "Fast troops (Archers) hit 25% harder.",
 		"mods": {"power_fast": 0.25}},
 	"knights_vow": {"hero": "oro", "name": "Knight's Vow", "desc": "Your elites charge a turn faster.",
 		"mods": {"elite_charge_minus": 1}},
-	"second_wave": {"hero": "oro", "name": "Second Wave", "desc": "Calling reinforcements fills 5% of the meter.",
-		"mods": {"reinforce_meter": 0.05}},
+	"quick_rein": {"hero": "oro", "name": "Quick Rein",
+		"desc": "Heavy troops (Outriders, Men-at-arms, Brutes) charge a turn faster.", "mods": {"charge_minus_heavy": 1}},
 	"riptide": {"hero": "oro", "name": "Riptide", "desc": "Banners Turning Tide sends in at once hit 20% harder.",
 		"mods": {"tide_power": 0.2}},
 }

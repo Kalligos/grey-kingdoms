@@ -171,7 +171,8 @@ is installed).
   elites or champions (later with defensive abilities) in front of them, and sniping their power with
   fast units while they charge (user, 2026-12-05). The AI should learn to do this.
 - Hero abilities should be really powerful, as in CoH (the user's screenshots, DESIGN.md Levels), but
-  each goes off according to its power: an ability needs `cost` times its level's hero HP in meter
+  each goes off according to its power: an ability needs `cost` times its level's hero HP, times `GameData.METER_SCALE` (2: the user, 2026-12-09,
+  "slower to charge all around"; the shares that fill it were halved with it), in meter
   (`GameData.ABILITIES`, `meter_max`), which damage dealt fills, so stronger ones wait longer and every
   ability comes round about as often at every level (user, 2026-12-07). No ability may leave you
   defenceless (walls charging away and spent, "Advance", is kept for a later hero) or be purely
@@ -181,7 +182,7 @@ is installed).
   banners advance 2 turns). The sims price them: each ability is given to every player hero in turn
   (`run_sims.gd` AB_*, against NOAB at `lv=1,3,5`) and should win about as much more as Shield Bash. A
   share of the hero's HP dealt straight to the hero is too strong at any cost (Firestorm's bolts on empty
-  columns won about 90% even at 5 bolts of 5%), so Firestorm never hits the hero. The Mystic's Lore fills a quarter of the meter (half was too strong with big abilities). The
+  columns won about 90% even at 5 bolts of 5%), so Firestorm never hits the hero. The Mystic's Lore fills an eighth of the meter (half was too strong with big abilities; a quarter until the meters doubled). The
   AI holds its ability until it does something (`BattleSide.ability_useful`).
 - Quick-fight levels (user agreed, 2026-12-07): the hero starts each run at level 1 and gains a level
   for a won battle, 2 for an elite (`RunState.gain_levels`, the "Level N!" screen). Elites join at 3,
@@ -230,7 +231,8 @@ is installed).
   the damage they take (`wall_thorns`), instead of walls +1; Vesk's formations hit 20% harder, not 25%;
   Oro reinforces free (`free_reinforce` 1; every other turn from 2026-12-05 until the hero update, when
   he won half his quick-fight runs to Ilsa's 90%; every turn again, 75%, user 2026-12-07), and each
-  strike adds a tenth of his meter (`meter_gain`, a share since 2026-12-07; a fifth didn't help him).
+  strike adds a twentieth of his meter (`meter_gain`, a share since 2026-12-07; a fifth didn't help him;
+  a tenth until the meters doubled, 2026-12-09).
 - Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
   arrive; then it becomes their tray. Relics never wear out; only gear has durability.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
@@ -324,7 +326,10 @@ is installed).
    troops stop at level 5; the campaign's concern); elites no longer add "(Elite)" to the name, which the panel cut at 17 letters.
    Slice 2 (2026-12-08): talents, 8 a hero, 2 random offers a level (DESIGN.md, Heroes, has the list
    and the sims). The AI now saves Turning Tide for two banners at once or an elite or champion
-   (`BattleSide.tide_hold`, sims `tidehold=N`; it fired at every chance, about 8 times a battle). Open:
-   Oro's four meter talents still add little (his meter is rarely short); Shield Bash is still fired at
+   (`BattleSide.tide_hold`, sims `tidehold=N`; it fired at every chance, about 8 times a battle). Oro's
+   four meter talents, which added nothing (his meter is rarely short), became Ebb Tide, Slack Water,
+   Breakwater and Quick Rein (2026-12-09; with Ebb Tide the AI also uses the Tide to hold back a charging
+   elite or champion, `ability_useful(foe)`). Every meter is now twice as big (`METER_SCALE`). Open:
+   Shield Bash is still fired at
    any two walls (Drilled Shields and Battering Line are Ilsa's weakest); Vesk's whole runs fell to 45%,
    mostly at the Grey Emperor, whose Tide the hold also times better.

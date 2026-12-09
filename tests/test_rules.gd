@@ -33,8 +33,8 @@ func _init() -> void:
 	check(fm["troop"] == "militia" and fm["rank"] == "neutral" and fm["power"] == 3 and fm["turns"] == 3,
 		"3 different = militia")
 	var fe := form(["mystic", "mystic", "mystic"])
-	check(fe["rank"] == "empowered" and fe["power"] == 5 and is_equal_approx(fe["meter"], 0.375),
-		"empowered = ATK and Lore +50% (4.5 rounds to 5; a quarter of the meter becomes 3/8)")
+	check(fe["rank"] == "empowered" and fe["power"] == 5 and is_equal_approx(fe["meter"], 0.1875),
+		"empowered = ATK and Lore +50% (4.5 rounds to 5; an eighth of the meter becomes 3/16)")
 	check(form(["brute", "brute", "brute"])["power"] == 8, "empowered Brutes: 7.5 rounds to 8")
 	check(form(["brute", "brute", "brute"], {"empowered_bonus": 0.25})["power"] == 9, "empowered_bonus mod")
 	check(form(["brute", "brute", "brute"], {"power_bonus": 0.25})["power"] == 9, "power_bonus on top")
@@ -72,7 +72,7 @@ func _init() -> void:
 	check(f2["rank"] == "empowered" and f2["power"] == 6, "Brutes in 2 slots: +25% (6.25 rounds to 6)")
 	var f3 := form(["brute", "brute", "brute"], {}, {"brute": 3})
 	check(f3["rank"] == "standard" and f3["power"] == 5, "Brutes in all 3 slots: never empowered")
-	check(is_equal_approx(form(["mystic", "mystic", "mystic"], {}, {"mystic": 2})["meter"], 0.3125),
+	check(is_equal_approx(form(["mystic", "mystic", "mystic"], {}, {"mystic": 2})["meter"], 0.15625),
 		"the meter bonus halves too")
 	check(form(["brute", "brute", "brute"], {}, {"mystic": 2})["power"] == 8, "only the doubled troop is affected")
 
@@ -824,7 +824,7 @@ func _init() -> void:
 	var known := ["wall_share", "wall_mend", "wall_thorns", "ability_cost", "bash_share", "power_heavy",
 		"power_fast", "power_special", "elite_charge_minus", "wall_meter", "power_bonus", "firestorm_bolts",
 		"link_bonus", "dismiss_burn", "rage", "meter_on_hurt", "tide_turns", "tide_power", "start_meter",
-		"meter_gain", "reinforce_meter"]
+		"meter_gain", "reinforce_meter", "tide_ebb", "tide_actions", "tide_walls", "charge_minus_heavy"]
 	for hid in GameData.hero_ids():
 		var pool := GameData.talent_ids(hid)
 		check(pool.size() == 8, "%s has 8 talents" % hid)
@@ -929,11 +929,13 @@ func _init() -> void:
 	check(bwall["hp"] == 10 and GameData.wall_hp(10) == 7, "Bulwark: a level-10 wall of 7 grows by half")
 	var ly := BattleSide.new("M", {}, [], 20, 20, rng, "bash", 5)
 	var lyf := form_on(ly, ["mystic", "mystic", "archer"])
-	check(is_equal_approx(lyf["meter"], 0.25), "a Mystic banner carries a quarter of the meter")
+	check(is_equal_approx(lyf["meter"], 0.125), "a Mystic banner carries an eighth of the meter")
 	var lfoe := BattleSide.new("F", {}, [], 20, 20, rng)
 	lyf["turns"] = 0
 	var lr := ly.strike(0, lyf["id"], lfoe)
-	check(ly.meter == lr["dealt"] + roundi(0.25 * ly.meter_max()), "Lore: the damage plus a quarter of the meter")
+	check(ly.meter == lr["dealt"] + roundi(0.125 * ly.meter_max()), "Lore: the damage plus an eighth of the meter")
+	check(ly.meter_max() == roundi(GameData.ABILITIES["bash"]["cost"] * GameData.HERO_HP[5] * 2),
+		"every meter is twice its ability's cost in HP (slower all around)")
 
 	# Talents in battle (GameData.TALENT_DATA)
 	check(BattleSide.new("I", {"ability_cost": -0.33}, [], 20, 20, rng, "bash", 5).meter_max()
@@ -968,6 +970,32 @@ func _init() -> void:
 	var k_tide_r := k_tide.use_ability(BattleSide.new("F", {}, [], 20, 20, rng))
 	check(k_tide_r["ready"].size() == 1 and k_tide_f["power"] == int(k_tide_p * 1.2),
 		"Undertow and Riptide: the 3-turn banner strikes at once, 20% harder")
+	var k_ebb := BattleSide.new("O", {"tide_ebb": 1, "tide_actions": 1, "tide_walls": 0.25}, [], 20, 20, rng, "tide", 3)
+	k_ebb.columns[5] = [k_ebb._new_wall([])]
+	var k_ebb_wall: int = k_ebb.columns[5][0]["hp"]
+	var k_ebb_foe := BattleSide.new("F", {}, [], 20, 20, rng, "", 3)
+	var k_ebb_f := form_on(k_ebb_foe, ["rider", "rider", "rider"])
+	k_ebb_foe.columns[2] = [k_ebb_foe.new_unit("knight", 2), k_ebb_foe.new_unit("rider", 2), k_ebb_foe.new_unit("rider", 2)]
+	k_ebb_foe.resolve()
+	var k_ebb_e: Dictionary = k_ebb_foe.columns[2][0]
+	var k_ebb_turns: int = k_ebb_e["turns"]
+	k_ebb_e["turns"] -= 2 # two turns into its charge
+	k_ebb_foe.tick_formations(0)
+	var k_ebb_ramp: int = BattleSide.ramp_at(k_ebb_e, k_ebb_e["turns"])
+	k_ebb_e["power"] = k_ebb_ramp
+	check(not BattleSide.new("O", {}, [], 20, 20, rng, "tide").ability_useful(k_ebb_foe) and k_ebb.ability_useful(k_ebb_foe),
+		"with Ebb Tide the AI also uses the Tide to hold back a charging elite")
+	k_ebb.meter = k_ebb.meter_max()
+	var k_ebb_r := k_ebb.use_ability(k_ebb_foe)
+	check(k_ebb_f["turns"] == 4 and k_ebb_e["turns"] == k_ebb_turns - 1
+		and k_ebb_e["power"] == k_ebb_ramp + BattleSide.ramp_at(k_ebb_e, k_ebb_turns - 1) - BattleSide.ramp_at(k_ebb_e, k_ebb_turns - 2)
+		and k_ebb_e["power"] < k_ebb_ramp, "Ebb Tide: the enemy's banners fall back a turn, an elite losing what it grew")
+	check(k_ebb_r["actions"] == 1, "Slack Water: one more action")
+	check(k_ebb.columns[5][0]["hp"] == k_ebb_wall + maxi(1, int(k_ebb_wall * 0.25)), "Breakwater: walls a quarter stronger")
+	check(form(["rider", "rider", "archer"], {"charge_minus_heavy": 1})["turns"] == 2
+		and form(["archer", "archer", "rider"], {"charge_minus_heavy": 1})["turns"] == 1
+		and form(["man_at_arms", "man_at_arms", "spear"], {"charge_minus_heavy": 1})["turns"] == 3,
+		"Quick Rein: heavy troops a turn faster")
 	check(form(["man_at_arms", "man_at_arms", "spear"], {"power_heavy": 0.2})["power"] == 6
 		and form(["man_at_arms", "man_at_arms", "spear"])["power"] == 5, "Poleaxe Drill: heavy troops +20%")
 	check(form(["archer", "archer", "spear"], {"power_fast": 0.25})["power"] == 3

@@ -373,8 +373,9 @@ static var tide_hold := 2
 
 
 ## Whether the ability would do much now (the AI waits until it does): Shield Bash wants two walls,
-## Turning Tide to send in two banners or an elite or champion (tide_hold), Bulwark a wall.
-func ability_useful() -> bool:
+## Turning Tide to send in two banners or an elite or champion (tide_hold), or with Ebb Tide to hold back
+## the foe's charging elite or champion; Bulwark a wall.
+func ability_useful(foe: BattleSide = null) -> bool:
 	match ability:
 		"bash":
 			var walls := 0
@@ -391,6 +392,10 @@ func ability_useful() -> bool:
 					charging = true
 					if int(p["turns"]) <= reach:
 						worth += 2 if p.has("full") else 1
+			if foe != null and int(mod("tide_ebb")) > 0:
+				for e in foe.pieces():
+					if e[1]["kind"] == "formation" and e[1].has("full"):
+						return true
 			return charging and worth >= tide_hold
 		"bulwark":
 			for e in pieces():
@@ -796,6 +801,19 @@ func _row_map() -> Dictionary:
 ## The hero's ability (GameData.ABILITIES); the meter empties. Returns what the view needs: "actions"
 ## (extra actions), "ready" (banners to strike now), "bolts" (Firestorm and Shield Bash: {col, id of the
 ## piece hit, or 0 for the hero, dmg, and for a bash "from", the wall that struck}).
+## Ebb Tide: this side's charging banners fall back n turns; an elite or champion loses the power it
+## would have gained in them (ramp_at).
+func hold_back(n: int) -> void:
+	for e in pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] != "formation":
+			continue
+		var before: int = p["turns"]
+		p["turns"] = before + n
+		if p.has("full"):
+			p["power"] = maxi(1, int(p["power"]) + ramp_at(p, p["turns"]) - ramp_at(p, before))
+
+
 func use_ability(enemy: BattleSide) -> Dictionary:
 	meter = 0
 	var power := GameData.ability_power(ability, level)
@@ -839,7 +857,17 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 				for rd in ready:
 					var f: Dictionary = columns[rd[0]][_index_of(columns[rd[0]], rd[1])]
 					f["power"] = int(f["power"] * (1.0 + boost))
-			return {"ready": ready}
+			if int(mod("tide_ebb")) > 0: # Ebb Tide
+				enemy.hold_back(int(mod("tide_ebb")))
+			var walls := float(mod("tide_walls", 0.0)) # Breakwater
+			if walls > 0.0:
+				for e in pieces():
+					var p: Dictionary = e[1]
+					if p["kind"] == "wall":
+						var add := maxi(1, int(p["hp"] * walls))
+						p["hp"] += add
+						p["max_hp"] += add
+			return {"ready": ready, "actions": int(mod("tide_actions"))} # Slack Water: actions
 		"rally":
 			return {"actions": 2}
 		"bulwark":
@@ -1390,14 +1418,16 @@ func _start_ramp(f: Dictionary) -> Dictionary:
 func _formation(color: int, atk: float, charge: int, meter_bonus: float, ids: Array, troop: String,
 		rank: String) -> Dictionary:
 	var bonus := float(mod("power_bonus", 0.0))
-	if GameData.has_unit(troop): # talents for a role (fast, heavy, special)
+	var faster := int(mod("charge_minus"))
+	if GameData.has_unit(troop) and GameData.unit(troop).role != "": # talents for a role (fast, heavy, special)
 		bonus += float(mod("power_" + GameData.unit(troop).role, 0.0))
+		faster += int(mod("charge_minus_" + GameData.unit(troop).role)) # Quick Rein
 	if hp * 2 < max_hp: # Berserker
 		bonus += float(mod("rage", 0.0))
 	var power := int(round(atk * (1.0 + bonus))) + int(mod("power_plus"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "formation", "color": color, "power": power, "max_power": power,
-		"base": power, "turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,
+		"base": power, "turns": maxi(1, charge - faster), "height": 3, "members": ids,
 		"troop": troop, "rank": rank, "meter": meter_bonus, "skill": GameData.skill_of(troop)}
 
 
