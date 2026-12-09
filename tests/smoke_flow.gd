@@ -15,6 +15,7 @@ var expect: Dictionary = {} ## the checkpoint a resumed battle must come back as
 var resumes := 0
 var lesson_frames := 0
 var failures := 0
+var talents_taken := 0
 
 
 func _initialize() -> void:
@@ -148,6 +149,12 @@ func _process(_d: float) -> bool:
 		elif title == "Defeat" or body.contains("march is won"):
 			check(SaveGame.latest() == -1, "the end of a run frees its slot")
 			btns[0].pressed.emit()
+		elif title.begins_with("Level") and rs.talents.size() < GameData.talent_ids(rs.hero_id).size():
+			var had: int = rs.talents.size()
+			check(btns.size() == 2, "a new level offers two talents")
+			btns[0].pressed.emit()
+			check(rs.talents.size() == had + 1, "the talent tapped is taken")
+			talents_taken += 1
 		else:
 			btns[0].pressed.emit()
 	elif cur != null and cur.has_method("_on_end"):
@@ -163,6 +170,10 @@ func _process(_d: float) -> bool:
 			check(cur.paused, "the pause menu pauses the battle")
 			main._settings(true)
 			check(main.overlay != null and main.overlay.get("_title") == "Settings", "settings open from the pause menu")
+			main._hero_page()
+			check(main.overlay != null and main.overlay.get("_title") == rs.hero.full_name(), "the pause menu shows the hero")
+			main._list_page("Talents", [])
+			check(main.overlay.get("_body") == "None yet.", "and its talents")
 			main._how_to(4, main._pause_menu, true)
 			check(main.overlay != null and main.overlay.get("_title") == Lessons.PAGES[4]["title"] and cur.paused,
 				"How to play opens over the paused battle")
@@ -222,6 +233,8 @@ func _check_resumed(cur: Node) -> void:
 func _end(why: String) -> bool:
 	print("run ended (%s) after %d battles, %d frames, %d resumes" % [why, battles, frames, resumes])
 	check(resumes == 2, "both suspends were tested")
+	print("talents taken: %d" % talents_taken)
+	check(battles < 2 or talents_taken > 0, "a won battle brings a level and a talent")
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)
 	Profile.erase()

@@ -18,7 +18,9 @@ extends SceneTree
 ## {hero id: mods} replaces that hero's passive; "hero_slots" ({hero id: [3 troop ids]}) and "hero_ability"
 ## ({hero id: ability}) replace its core slots and ability; "hero_slot_counts" ({hero id: {troop: slots}})
 ## overrides what its empowered bonus counts. Every core slot gives GameData.SLOT_SIZE units,
-## for the enemies too. "no_enemy_ability": the enemy heroes' side has none.
+## for the enemies too. "no_enemy_ability": the enemy heroes' side has none. "add_mods" ({hero id: mods})
+## adds to that hero's passive. Every talent is a config too: "T_" + its id (T_masonry) adds its mods
+## and plays only its hero's battles; compare it with D at the same lv= and hero=.
 const CONFIGS := [
 	["A", "A  colour only, sum of members (the rule before D)", "A", {}, {}],
 	["B", "B  colour + type", "B", {}, {}],
@@ -172,11 +174,20 @@ func _init() -> void:
 	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f%s" % [
 		n, "level" if hp_by_level else str(hp), BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount,
 		BattleAI.lethal, (", hero level %d" % force_level) if force_level > 0 else ""])
-	for cfg in CONFIGS:
+	var configs: Array = CONFIGS.duplicate()
+	for hid in GameData.hero_ids():
+		for tid in GameData.talent_ids(hid):
+			var td := GameData.talent(tid)
+			configs.append(["T_" + tid, "%s: %s (talent: %s)" % [GameData.hero(hid).name, td.name, td.desc], "D", {}, {},
+				{"add_mods": {hid: td.mods}, "only_hero": hid}])
+	for cfg in configs:
 		if only != "" and not only.split(",").has(cfg[0]):
 			continue
+		var cfg_hero := only_hero
+		if cfg.size() > 5 and cfg[5].has("only_hero"):
+			cfg_hero = GameData.hero_ids().find(cfg[5]["only_hero"])
 		var t0 := Time.get_ticks_msec()
-		var st := {"battles": 0, "wins0": 0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
+		var st := {"battles": 0, "wins0": 0, "margin": 0.0, "margin2": 0.0, "turns": 0, "capped": 0, "side_turns": 0, "dead": 0,
 			"forms": 0, "power": 0, "walls": 0, "combos": 0, "strikes": 0, "hero_dmg": 0, "hero_hits": 0,
 			"linked": 0, "settle": 0, "elites": 0, "elite_emp": 0, "champs": 0, "champ_emp": 0, "champ_idle": 0,
 			"champ_power": 0, "elite_broken": 0, "champ_broken": 0,
@@ -184,7 +195,7 @@ func _init() -> void:
 			"repeat": 0, "last": ["", ""], "fusions": 0, "hero_w": {}, "hero_n": {}, "abilities": [0, 0],
 			"charge": {}, "rank": {}, "troop": {}}
 		for g in range(first, first + n):
-			if only_hero >= 0 and g % 3 != only_hero:
+			if cfg_hero >= 0 and g % 3 != cfg_hero:
 				continue
 			_battle(g, cfg, st)
 		_report(cfg[1], st, Time.get_ticks_msec() - t0)
@@ -222,6 +233,9 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 	for i in opts.get("elites", 2):
 		earmy.append(e.elite)
 	var hmods: Dictionary = (opts.get("hero_mods", {}) as Dictionary).get(hkey, h.mods).duplicate()
+	var add: Dictionary = (opts.get("add_mods", {}) as Dictionary).get(hkey, {})
+	for k in add:
+		hmods[k] = hmods.get(k, 0) + add[k]
 	hmods.merge(cfg[3])
 	var emods: Dictionary = e.mods.duplicate()
 	emods.merge(cfg[3])
@@ -281,6 +295,7 @@ func _battle(seed_value: int, cfg: Array, st: Dictionary) -> void:
 					var r: Dictionary = me.delete(a["c"], a["i"])
 					actions += r["bonus"]
 					st["combos"] += r["bonus"]
+					foe.burn_columns(r.get("burns", []))
 				"reinforce":
 					actions -= me.call_reinforcements()
 				"ability":
@@ -430,6 +445,11 @@ func _finish(st: Dictionary, winner: int, t: int, sides: Array, hero: String) ->
 	st["turns"] += t + 1
 	if winner == 0:
 		st["wins0"] += 1
+	# HP margin: the player heroes' side's HP left minus the enemy's, as shares of full HP (a finer measure
+	# than wins when one side wins nearly every battle).
+	var m: float = float(sides[0].hp) / sides[0].max_hp - float(sides[1].hp) / sides[1].max_hp
+	st["margin"] += m
+	st["margin2"] += m * m
 	_tally(st, winner, sides, hero)
 
 
@@ -457,6 +477,8 @@ func _report(label: String, st: Dictionary, ms: int) -> void:
 	print("\n== %s  (%.0fs)" % [label, ms / 1000.0])
 	print("  player-hero side wins %d%%   rounds per battle %.1f   capped at %d side-turns: %d" % [
 		roundi(100.0 * st["wins0"] / b), st["turns"] / 2.0 / b, CAP, st["capped"]])
+	var mean: float = st["margin"] / b
+	print("  HP margin %+.1f%% (+-%.1f)" % [100.0 * mean, 100.0 * sqrt(maxf(0.0, st["margin2"] / b - mean * mean) / b)])
 	print("  per side-turn: formations %.2f   strikes %.2f   hero damage %.1f   walls %.2f   bonus actions %.2f (at turn start %.2f)" % [
 		f / turns, st["strikes"] / turns, st["hero_dmg"] / turns, st["walls"] / turns, st["combos"] / turns,
 		st["settle"] / turns])

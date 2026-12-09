@@ -60,6 +60,8 @@ func _init() -> void:
 		"heroes keep their names and passives")
 	check(GameData.enemy_heroes().size() == 3 and GameData.boss().slots.size() == 4
 		and GameData.enemy_heroes()[1].elite == "warden", "enemy heroes and the boss")
+	var army_ok := func(a: ArmyDef) -> bool: return a.slots.size() == 3 and GameData.is_elite(a.elite) and a.name != ""
+	check(GameData.armies().size() == 3 and GameData.armies().all(army_ok), "armies with no leader: 3 core slots and an elite")
 	check(GameData.relic_ids().size() == 7 and GameData.item("whetstone").mods == {"power_bonus": 0.15},
 		"relics are items with their mods")
 	for id in GameData.unit_ids() + GameData.unit_ids("elite") + GameData.unit_ids("champion"):
@@ -808,9 +810,46 @@ func _init() -> void:
 	var eb: Dictionary = run.enemy_for("boss", 8)
 	check(e1["level"] == 1 and e1["hp"] == 10 and not e1["army"].any(func(u): return GameData.tier(u) != "unit"),
 		"the first enemy: level 1, half a hero's HP, cores only")
+	check(e1["ability"] == "" and e1["mods"].is_empty()
+		and GameData.armies().any(func(a): return a.name == e1["name"]), "an ordinary battle: an army with no leader")
+	check(e1["army"].size() == 21 and e1["army"].size() >= GameData.SLOTS * GameData.SLOT_SIZE,
+		"never fewer troops than the player starts with")
+	check(GameData.enemy_heroes().any(func(h): return h.name == e6["name"] and h.ability == e6["ability"])
+		and e6["ability"] != "", "an elite place: an enemy hero, with its ability")
 	check(e6["level"] > e1["level"] and e6["hp"] > e1["hp"] and e6["army"].any(func(u): return GameData.is_champion(u)),
 		"enemies deeper in grow, and elites there bring a champion")
 	check(eb["level"] == RS.BOSS_LEVEL and eb["hp"] == GameData.hero_hp(RS.BOSS_LEVEL), "the Grey Emperor")
+
+	# Talents: two offered at random from the hero's own pool, none taken twice; their mods count
+	var known := ["wall_share", "wall_mend", "wall_thorns", "ability_cost", "bash_share", "power_heavy",
+		"power_fast", "power_special", "elite_charge_minus", "wall_meter", "power_bonus", "firestorm_bolts",
+		"link_bonus", "dismiss_burn", "rage", "meter_on_hurt", "tide_turns", "tide_power", "start_meter",
+		"meter_gain", "reinforce_meter"]
+	for hid in GameData.hero_ids():
+		var pool := GameData.talent_ids(hid)
+		check(pool.size() == 8, "%s has 8 talents" % hid)
+		for t in pool:
+			var td := GameData.talent(t)
+			check(td.name != "" and td.desc != "" and not td.mods.is_empty()
+				and td.mods.keys().all(func(k): return known.has(k)), "talent %s: a name, a text and known mods" % t)
+	var offers: Array = run.talent_offers()
+	check(offers.size() == 2 and offers[0] != offers[1]
+		and offers.all(func(t): return GameData.talent(t).hero == "ilsa"), "two of the hero's own talents")
+	run.talents.append("iron_thorns")
+	var seen := {}
+	for i in 30:
+		for t in run.talent_offers():
+			seen[t] = true
+	check(not seen.has("iron_thorns") and seen.size() == 7, "a talent taken isn't offered again")
+	check(is_equal_approx(float(run.mods()["wall_thorns"]), 0.75), "Iron Thorns adds to Ilsa's walls that hit back")
+	var saved: Dictionary = run.to_dict()
+	var run2: Node = RS.new()
+	run2.load_dict(saved)
+	check(run2.talents == ["iron_thorns"], "talents are saved")
+	saved.erase("talents")
+	run2.load_dict(saved)
+	check(run2.talents.is_empty(), "a save from before talents has none")
+	run2.free()
 	run.free()
 
 	# Abilities: the meter they need grows with their power and the level
@@ -877,6 +916,78 @@ func _init() -> void:
 	lyf["turns"] = 0
 	var lr := ly.strike(0, lyf["id"], lfoe)
 	check(ly.meter == lr["dealt"] + roundi(0.25 * ly.meter_max()), "Lore: the damage plus a quarter of the meter")
+
+	# Talents in battle (GameData.TALENT_DATA)
+	check(BattleSide.new("I", {"ability_cost": -0.33}, [], 20, 20, rng, "bash", 5).meter_max()
+		== GameData.meter_max("bash", 5, -0.33) and GameData.meter_max("bash", 5, -0.33) < GameData.meter_max("bash", 5),
+		"Drilled Shields: a third less meter")
+	var k_mend := BattleSide.new("I", {"wall_mend": 1}, [], 20, 20, rng)
+	var k_mend_off := BattleSide.new("I", {}, [], 20, 20, rng)
+	for k_s in [k_mend, k_mend_off]:
+		k_s.columns[0] = [k_s._new_wall([])]
+		k_s.columns[0][0]["max_hp"] = 5
+		k_s.columns[0][0]["hp"] = 1
+		k_s.start_turn()
+	check(k_mend.columns[0][0]["hp"] == 5 and k_mend_off.columns[0][0]["hp"] == 1,
+		"Mending Crews: walls are mended to full strength at the turn's start")
+	var k_bash := BattleSide.new("I", {"bash_share": 0.5}, [], 20, 20, rng, "bash")
+	k_bash.columns[0] = [k_bash._new_wall([])]
+	k_bash.columns[1] = [k_bash._new_wall([])]
+	k_bash.meter = k_bash.meter_max()
+	var k_bash_foe := BattleSide.new("T", {}, [], 20, 20, rng)
+	k_bash.use_ability(k_bash_foe)
+	check(k_bash_foe.hp == 20 - 2 * int(GameData.wall_hp(1) * 1.5), "Battering Line: Shield Bash hits half as hard again")
+	var k_fire := BattleSide.new("V", {"firestorm_bolts": 1}, [], 20, 20, rng, "firestorm")
+	var k_fire_foe := BattleSide.new("T", {}, [], 20, 20, rng)
+	for c in BattleSide.COLS:
+		k_fire_foe.columns[c] = [k_fire_foe.new_unit("spear", 0)]
+	k_fire.meter = k_fire.meter_max()
+	check(k_fire.use_ability(k_fire_foe)["bolts"].size() == GameData.FIRESTORM_BOLTS + 1, "Wildfire: one bolt more")
+	var k_tide := BattleSide.new("O", {"tide_turns": 1, "tide_power": 0.2}, [], 20, 20, rng, "tide")
+	var k_tide_f := form_on(k_tide, ["rider", "rider", "rider"])
+	var k_tide_p: int = k_tide_f["power"]
+	k_tide.meter = k_tide.meter_max()
+	var k_tide_r := k_tide.use_ability(BattleSide.new("F", {}, [], 20, 20, rng))
+	check(k_tide_r["ready"].size() == 1 and k_tide_f["power"] == int(k_tide_p * 1.2),
+		"Undertow and Riptide: the 3-turn banner strikes at once, 20% harder")
+	check(form(["man_at_arms", "man_at_arms", "spear"], {"power_heavy": 0.2})["power"] == 6
+		and form(["man_at_arms", "man_at_arms", "spear"])["power"] == 5, "Poleaxe Drill: heavy troops +20%")
+	check(form(["archer", "archer", "spear"], {"power_fast": 0.25})["power"] == 3
+		and form(["spear", "spear", "archer"], {"power_fast": 0.25})["power"] == 3, "Swift Arrows: the fast troop only")
+	var k_rage := BattleSide.new("V", {"rage": 0.25}, [], 4, 10, rng)
+	check(form_on(k_rage, ["brute", "brute", "spear"])["power"] == 6
+		and form(["brute", "brute", "spear"], {"rage": 0.25})["power"] == 5, "Berserker: +25% below half HP only")
+	check(form(["knight", "rider", "archer"], {"elite_charge_minus": 1})["turns"]
+		== form(["knight", "rider", "archer"])["turns"] - 1, "Warden's Oath, Knight's Vow: elites a turn faster")
+	var k_wall := BattleSide.new("I", {"wall_meter": 0.05}, [], 20, 20, rng, "bash", 5)
+	for c in 3:
+		k_wall.columns[c] = [k_wall.new_unit("spear", 1)]
+	k_wall.resolve()
+	check(k_wall.columns[0][0]["kind"] == "wall" and k_wall.meter == 3 * k_wall.meter_share(0.05)
+		and k_wall.meter_share(0.05) >= 1, "Stonemason's Pay: each wall raised fills the meter")
+	var k_wave := BattleSide.new("O", {"reinforce_meter": 0.05}, ["spear", "archer"], 20, 20, rng, "tide", 5)
+	k_wave.call_reinforcements()
+	check(k_wave.meter == k_wave.meter_share(0.05) and k_wave.meter > 0, "Second Wave: a reinforce fills the meter")
+	k_wave.call_reinforcements()
+	check(k_wave.meter == k_wave.meter_share(0.05), "but not when no one comes")
+	var k_scar := BattleSide.new("V", {"meter_on_hurt": 0.5}, [], 20, 20, rng, "firestorm", 5)
+	var k_scar_a := BattleSide.new("A", {}, [], 20, 20, rng)
+	var k_scar_f := form_on(k_scar_a, ["spear", "spear", "spear"])
+	k_scar_f["turns"] = 0
+	var k_scar_r := k_scar_a.strike(0, k_scar_f["id"], k_scar)
+	check(k_scar_r["hero_dmg"] > 0 and k_scar.meter == roundi(k_scar_r["hero_dmg"] * 0.5),
+		"Scars: half the damage taken fills the meter")
+	var k_burn := BattleSide.new("V", {"dismiss_burn": 0.1}, [], 30, 30, rng)
+	k_burn.columns[2] = [k_burn.new_unit("spear", 0)]
+	var k_burn_r := k_burn.delete(2, 0)
+	check(k_burn_r["burns"] == [{"col": 2, "dmg": 3}], "Burning Ranks: a dismissed unit burns for a tenth of the full HP")
+	var k_burn_foe := BattleSide.new("F", {}, [], 20, 20, rng)
+	k_burn_foe.columns[2] = [k_burn_foe.new_unit("spear", 0)]
+	check(k_burn_foe.burn_columns(k_burn_r["burns"]).size() == 1 and k_burn_foe.columns[2][0]["kind"] == "hole"
+		and k_burn_foe.burn_columns([{"col": 5, "dmg": 3}]).is_empty() and k_burn_foe.hp == 20,
+		"it destroys the first enemy piece in its column, and never hits the hero")
+	k_burn.columns[3] = [k_burn._new_wall([])]
+	check(not k_burn.delete(3, 0).has("burns"), "a dismissed wall doesn't explode")
 
 	# How to play: every lesson's moves still show what its text says (Lessons, DemoBattle)
 	var lz: Array = []

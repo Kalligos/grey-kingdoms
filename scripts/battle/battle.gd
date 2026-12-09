@@ -190,6 +190,13 @@ func _after_action(r: Dictionary, cost: int = 1, hint: Dictionary = {}) -> void:
 		evs.append([side, e])
 	h["events"] = evs
 	await _play_changes(h)
+	var burns: Array = r.get("burns", [])
+	if not burns.is_empty(): # Burning Ranks: the dismissed unit explodes on the foe's board
+		var bolts: Array = sides[1 - side].burn_columns(burns)
+		if not bolts.is_empty():
+			Sound.play("ability")
+			await _play_bolts(side, bolts)
+			await _play_changes({"side": side, "burst": true})
 	if _check_over():
 		return
 	if actions <= 0:
@@ -1473,6 +1480,8 @@ func _draw_panel(side: int) -> void:
 	_text(s.name.left(17), tx, y + 4, INK, {"first": PixelArt.RUBRIC})
 	if s.ability != "": # the hero's level and ability
 		_text(("LV%d %s" % [s.level, GameData.ABILITIES[s.ability]["name"]]).left(17), tx, y + 11, PixelArt.RUBRIC)
+	else: # an army with no leader: its level, and no meter
+		_text("LV%d" % s.level, tx, y + 11, PixelArt.RUBRIC)
 	var bw := 70
 	var bx := x + w - 6 - bw
 	var hp: float = disp[side].x
@@ -1481,6 +1490,8 @@ func _draw_panel(side: int) -> void:
 	_rect(bx, y + 3, fill, 9, PixelArt.HP)
 	_text("HP %d/%d" % [roundi(hp), s.max_hp], bx + 3, y + 5, PixelArt.HP_TEXT,
 		{"split_x": bx + fill, "split_col": INK})
+	if s.ability == "":
+		return
 	var meter: float = disp[side].y
 	var mm := float(s.meter_max())
 	var full := s.ability != "" and meter >= mm - 0.01

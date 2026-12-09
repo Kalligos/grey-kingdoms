@@ -141,9 +141,11 @@ const HERO_HP := [0, 20, 24, 40, 50, 56, 63, 70, 79, 89, 100]
 
 static var _units := {} ## id -> UnitDef: cores, then elites, then champions
 static var _heroes := {} ## id -> HeroDef, the heroes the player can lead
-static var _enemies: Array = [] ## HeroDef, the enemy heroes met on the road
+static var _enemies: Array = [] ## HeroDef, the enemy heroes who lead the elites
+static var _armies: Array = [] ## ArmyDef, the armies with no leader in ordinary battles
 static var _boss: HeroDef = null
 static var _items := {} ## id -> ItemDef
+static var _talents := {} ## id -> TalentDef
 
 
 ## Builds the definitions from the tables, once.
@@ -160,8 +162,12 @@ static func _load() -> void:
 	for id in ENEMY_DATA:
 		_enemies.append(HeroDef.new().fill(id, ENEMY_DATA[id]))
 	_boss = HeroDef.new().fill("emperor", BOSS_DATA) as HeroDef
+	for id in ARMY_DATA:
+		_armies.append(ArmyDef.new().fill(id, ARMY_DATA[id]))
 	for id in RELIC_DATA:
 		_items[id] = ItemDef.new().fill(id, RELIC_DATA[id])
+	for id in TALENT_DATA:
+		_talents[id] = TalentDef.new().fill(id, TALENT_DATA[id])
 
 
 ## A core unit's, an elite's or a champion's definition.
@@ -214,6 +220,12 @@ static func enemy_heroes() -> Array:
 	return _enemies
 
 
+## The armies with no leader that ordinary battles are fought against.
+static func armies() -> Array:
+	_load()
+	return _armies
+
+
 static func boss() -> HeroDef:
 	_load()
 	return _boss
@@ -228,6 +240,17 @@ static func item(id: String) -> ItemDef:
 static func relic_ids() -> Array:
 	_load()
 	return _items.keys().filter(func(id: String) -> bool: return _items[id].kind == "relic")
+
+
+static func talent(id: String) -> TalentDef:
+	_load()
+	return _talents[id]
+
+
+## A hero's talent pool, in the table's order.
+static func talent_ids(hero_id: String) -> Array:
+	_load()
+	return _talents.keys().filter(func(id: String) -> bool: return _talents[id].hero == hero_id)
 
 
 ## A troop's atk or hp at a level (1 = the base stats above). Growth rounds down, so a +0.25 a level
@@ -335,10 +358,11 @@ const BULWARK_SHARE := 0.5
 
 
 ## The meter an ability needs at a hero level (see ABILITIES).
-static func meter_max(ability: String, level: int) -> int:
+## cut: a share off the cost (a talent's "ability_cost", e.g. -0.2).
+static func meter_max(ability: String, level: int, cut: float = 0.0) -> int:
 	if not ABILITIES.has(ability):
 		return 1
-	return maxi(4, roundi(float(ABILITIES[ability]["cost"]) * HERO_HP[clampi(level, 1, MAX_LEVEL)]))
+	return maxi(4, roundi(float(ABILITIES[ability]["cost"]) * (1.0 + cut) * HERO_HP[clampi(level, 1, MAX_LEVEL)]))
 
 
 ## An ability's number at a hero level (the damage of a bolt or a burn; 0 if it has none).
@@ -357,12 +381,20 @@ static func ability_desc(ability: String, level: int) -> String:
 	return d % ability_power(ability, level) if d.contains("%d") else d
 
 ## Mods are summed from hero + relics. Most keys are plain numbers the rules read:
-## wall_hp (flat: the sims only), wall_share (fraction added to wall strength), wall_merge (walls merge up
+## wall_hp (flat: the sims only), wall_share (fraction added to wall strength), wall_mend (share of their lost strength walls win back at the side's turn start; an Effect), wall_merge (walls merge up
 ## to 2 + this x a single wall), power_bonus (fraction), power_plus (flat, added to every formation; the
 ## sims only), empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions,
 ## start_meter (share of the meter at the start), meter_gain (share of the meter each strike adds),
-## heal_after (share of max HP healed after a won battle, outside the rules). Content uses shares, not
-## flat numbers, so every power works at every level (the user, 2026-12-05).
+## heal_after (share of max HP healed after a won battle, outside the rules). Talents add: ability_cost
+## (share off the meter the ability needs), bash_share (Shield Bash hits this share harder),
+## firestorm_bolts, tide_turns (more), tide_power (share added to the banners Turning Tide sends in at
+## once), power_fast / power_heavy / power_special (share added to formations of troops of that role),
+## rage (share added to formations made while the hero is below half HP), elite_charge_minus, wall_meter
+## / reinforce_meter (share of the meter each wall raised / each reinforce that brings units fills, at
+## least 1), meter_on_hurt (share of the damage the hero takes that fills the meter), dismiss_burn (a
+## dismissed unit burns the first enemy piece in its column for this share of the hero's full HP; the
+## battle passes it on, BattleSide.burn_columns). Content uses shares, not flat numbers, so every power
+## works at every level (the user, 2026-12-05).
 ## Others switch on a rule effect, the value being its parameter (Effects; see Effect for the hooks):
 ## wall_thorns (walls hit the striking hero for this share of the damage they take), free_reinforce
 ## (1: reinforcing costs no action; N: free once every N turns).
@@ -395,6 +427,14 @@ const ENEMY_DATA := {
 		"elite": "knight", "champion": "destrier", "ability": "rally"},
 }
 
+## Armies with no leader (the user, 2026-12-09: only elites and the keep have enemy heroes): each fights
+## with the troops of one enemy hero's people, but no passive and no ability.
+const ARMY_DATA := {
+	"warband": {"name": "Marsh Warband", "slots": ["spear", "brute", "archer"], "elite": "wodewose"},
+	"levy": {"name": "Abbey Levy", "slots": ["shield", "mystic", "spear"], "elite": "warden"},
+	"company": {"name": "Free Company", "slots": ["rider", "archer", "spear"], "elite": "knight"},
+}
+
 const BOSS_DATA := {"name": "The Grey Emperor", "mods": {"power_bonus": 0.15, "wall_share": 0.5},
 	"slots": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
 	"ability": "tide"}
@@ -408,4 +448,62 @@ const RELIC_DATA := {
 	"field_medic": {"name": "Field Medic", "desc": "Heal a tenth of your HP after each victory.",
 		"mods": {"heal_after": 0.1}},
 	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a sixth of the meter.", "mods": {"meter_gain": 0.17}},
+}
+
+## Talents (first draft, 2026-12-08): each level a hero gains offers 2 at random from its own pool (TalentDef).
+## Shares or rules, so they work at every level; the "power_<role>" keys follow the troop's role, so they
+## move with a retrained slot.
+const TALENT_DATA := {
+	# Marshal Ilsa: walls
+	"masonry": {"hero": "ilsa", "name": "Masonry", "desc": "Walls are a quarter stronger.",
+		"mods": {"wall_share": 0.25}},
+	"mending_crews": {"hero": "ilsa", "name": "Mending Crews",
+		"desc": "Your walls are mended to full strength at the start of your turn.", "mods": {"wall_mend": 1}},
+	"iron_thorns": {"hero": "ilsa", "name": "Iron Thorns", "desc": "Walls hit back for 75% of what they take, not half.",
+		"mods": {"wall_thorns": 0.25}},
+	"drilled_shields": {"hero": "ilsa", "name": "Drilled Shields", "desc": "Shield Bash needs a third less meter.",
+		"mods": {"ability_cost": -0.33}},
+	"battering_line": {"hero": "ilsa", "name": "Battering Line", "desc": "Shield Bash strikes for half as much again.",
+		"mods": {"bash_share": 0.5}},
+	"poleaxe_drill": {"hero": "ilsa", "name": "Poleaxe Drill",
+		"desc": "Heavy troops (Men-at-arms, Brutes, Outriders) hit 20% harder.", "mods": {"power_heavy": 0.2}},
+	"wardens_oath": {"hero": "ilsa", "name": "Warden's Oath", "desc": "Your elites charge a turn faster.",
+		"mods": {"elite_charge_minus": 1}},
+	"stonemasons_pay": {"hero": "ilsa", "name": "Stonemason's Pay", "desc": "Every wall you raise fills a tenth of the meter.",
+		"mods": {"wall_meter": 0.1}},
+	# Vesk the Burned: power and fire
+	"bloodlust": {"hero": "vesk", "name": "Bloodlust", "desc": "Formations hit 10% harder.",
+		"mods": {"power_bonus": 0.1}},
+	"wildfire": {"hero": "vesk", "name": "Wildfire", "desc": "Firestorm throws 6 bolts.",
+		"mods": {"firestorm_bolts": 1}},
+	"kindling": {"hero": "vesk", "name": "Kindling", "desc": "Firestorm needs a third less meter.",
+		"mods": {"ability_cost": -0.33}},
+	"brute_strength": {"hero": "vesk", "name": "Brute Strength",
+		"desc": "Heavy troops (Brutes, Men-at-arms, Outriders) hit 20% harder.", "mods": {"power_heavy": 0.2}},
+	"pack_howl": {"hero": "vesk", "name": "Pack Howl", "desc": "Linked banners hit 10% harder still.",
+		"mods": {"link_bonus": 0.1}},
+	"burning_ranks": {"hero": "vesk", "name": "Burning Ranks",
+		"desc": "A unit you dismiss explodes: the first enemy piece in its column burns for 10% of your full HP.",
+		"mods": {"dismiss_burn": 0.1}},
+	"berserker": {"hero": "vesk", "name": "Berserker", "desc": "Below half HP, new formations hit 25% harder.",
+		"mods": {"rage": 0.25}},
+	"scars": {"hero": "vesk", "name": "Scars", "desc": "Damage you take fills the meter as damage you deal does.",
+		"mods": {"meter_on_hurt": 1.0}},
+	# Oro Stillwater: tempo and the meter
+	"undertow": {"hero": "oro", "name": "Undertow", "desc": "Turning Tide advances banners 3 turns, not 2.",
+		"mods": {"tide_turns": 1}},
+	"moons_pull": {"hero": "oro", "name": "Moon's Pull", "desc": "Turning Tide needs a third less meter.",
+		"mods": {"ability_cost": -0.33}},
+	"spring_tide": {"hero": "oro", "name": "Spring Tide", "desc": "Start each battle with half the meter.",
+		"mods": {"start_meter": 0.5}},
+	"tidal_lore": {"hero": "oro", "name": "Tidal Lore", "desc": "Each strike adds a fifth of the meter, not a tenth.",
+		"mods": {"meter_gain": 0.1}},
+	"swift_arrows": {"hero": "oro", "name": "Swift Arrows", "desc": "Fast troops (Archers) hit 25% harder.",
+		"mods": {"power_fast": 0.25}},
+	"knights_vow": {"hero": "oro", "name": "Knight's Vow", "desc": "Your elites charge a turn faster.",
+		"mods": {"elite_charge_minus": 1}},
+	"second_wave": {"hero": "oro", "name": "Second Wave", "desc": "Calling reinforcements fills 5% of the meter.",
+		"mods": {"reinforce_meter": 0.05}},
+	"riptide": {"hero": "oro", "name": "Riptide", "desc": "Banners Turning Tide sends in at once hit 20% harder.",
+		"mods": {"tide_power": 0.2}},
 }

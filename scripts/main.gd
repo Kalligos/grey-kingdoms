@@ -253,9 +253,33 @@ func _pause() -> void:
 func _pause_menu() -> void:
 	_show_overlay(MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
 		["Resume", "", _unpause],
+		["Your hero", "Level, passive, ability, talents and relics.", _hero_page],
 		["How to play", "", _how_to.bind(0, _pause_menu, true)],
 		["Settings", "", _settings.bind(true)],
 		["Save and quit", "Back to the title. Continue from the same moment later.", _title]]))
+
+
+## The hero of the run as it stands: level, HP, passive and ability, then its talents and relics.
+func _hero_page() -> void:
+	var h := RunState.hero
+	var ab: Dictionary = GameData.ABILITIES[h.ability]
+	var body := "Level %d.\nPassive: %s\n%s: %s" % [RunState.level, h.passive_desc, ab["name"],
+		GameData.ability_desc(h.ability, RunState.level)]
+	var tal: Array = RunState.talents.map(func(t): return GameData.talent(t).name)
+	var rel: Array = RunState.relics.map(func(r): return GameData.item(r).name)
+	_show_overlay(MenuScreen.new().setup(h.full_name(), body, [
+		["Talents (%d)" % tal.size(), ", ".join(tal) if not tal.is_empty() else "One to pick at every level.",
+			_list_page.bind("Talents", RunState.talents.map(func(t): return GameData.talent(t)))],
+		["Relics (%d)" % rel.size(), ", ".join(rel) if not rel.is_empty() else "Elites and shrines give them.",
+			_list_page.bind("Relics", RunState.relics.map(func(r): return GameData.item(r)))],
+		["Back", "", _pause_menu]]))
+
+
+## Talents or relics, a line each: "Masonry: Walls are a quarter stronger."
+func _list_page(title: String, defs: Array) -> void:
+	var lines: Array = defs.map(func(d): return "%s: %s" % [d.name, d.desc])
+	_show_overlay(MenuScreen.new().setup(title, "\n\n".join(lines) if not lines.is_empty() else "None yet.",
+		[["Back", "", _hero_page]]))
 
 
 func _show_overlay(m: Node) -> void:
@@ -396,14 +420,24 @@ func _battle_done(won: bool, hp_left: int, type: String, b: Node) -> void:
 				"body": "Among the spoils you find something of power.", "offers": offers}
 	var up := RunState.gain_levels(int(RunState.LEVELS_FOR.get(type, 0)))
 	if up["to"] > up["from"]:
-		_go({"screen": "levelup", "up": up, "next": spoils})
+		_go({"screen": "levelup", "up": up, "next": spoils, "picks": up["to"] - up["from"],
+			"offers": RunState.talent_offers()})
 	else:
 		_go(spoils)
 
 
-## What a hero's new level brings: HP, stronger walls, elites or the champion joining, troops trained.
+## What a hero's new level brings: HP, stronger walls, elites or the champion joining, troops trained,
+## and a talent to choose from two (one for each level gained; the offers are rolled with the stage).
 func _show_levelup(st: Dictionary) -> void:
 	var up: Dictionary = st["up"]
+	var offers: Array = st.get("offers", [])
+	var talents: Array = []
+	for t in offers:
+		var d := GameData.talent(t)
+		talents.append([d.name, d.desc, _take_talent.bind(t, st)])
+	if st.get("again", false): # the second level of two
+		_menu("Level %d!" % up["to"], "Two levels: choose one more talent.", talents, "banners")
+		return
 	var lines: Array = ["%s reaches level %d." % [RunState.hero.name, up["to"]]]
 	lines.append("HP +%d (now %d)." % [up["hp"], GameData.hero_hp(up["to"], RunState.hero.hp_scale)])
 	if GameData.wall_hp(up["to"]) > GameData.wall_hp(up["from"]):
@@ -416,8 +450,21 @@ func _show_levelup(st: Dictionary) -> void:
 	var ab: String = RunState.hero.ability
 	if GameData.ability_power(ab, up["to"]) > GameData.ability_power(ab, up["from"]):
 		lines.append("%s grows: %s" % [GameData.ABILITIES[ab]["name"], GameData.ability_desc(ab, up["to"])])
-	var ports: Array = up["joined"].duplicate()
-	_menu("Level %d!" % up["to"], " ".join(lines), [["Continue", "", _go.bind(st["next"]), ports]], "banners")
+	if talents.is_empty(): # every talent taken
+		_menu("Level %d!" % up["to"], " ".join(lines), [["Continue", "", _go.bind(st["next"]), up["joined"].duplicate()]],
+			"banners")
+		return
+	lines.append("Choose a talent:")
+	_menu("Level %d!" % up["to"], " ".join(lines), talents, "banners")
+
+
+func _take_talent(t: String, st: Dictionary) -> void:
+	RunState.talents.append(t)
+	var nx: Dictionary = st.duplicate(true)
+	nx["picks"] = int(st.get("picks", 1)) - 1
+	nx["offers"] = RunState.talent_offers() if nx["picks"] > 0 else []
+	nx["again"] = true
+	_go(nx if not nx["offers"].is_empty() else st["next"])
 
 
 func _show_end(st: Dictionary) -> void:

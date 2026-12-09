@@ -141,7 +141,8 @@ func reinforce_cost() -> int:
 ## Reinforce as an action: returns the actions it cost.
 func call_reinforcements() -> int:
 	var cost := reinforce_cost()
-	reinforce()
+	if reinforce() > 0:
+		gain_meter(meter_share(float(mod("reinforce_meter", 0.0))))
 	for e in hooked("on_reinforce"):
 		e.on_reinforce(self, cost)
 	return cost
@@ -353,7 +354,12 @@ func _spots(unit_id: String, h: Array) -> Array:
 
 ## The meter the ability needs at this side's level (GameData.meter_max: stronger abilities need more).
 func meter_max() -> int:
-	return GameData.meter_max(ability, level)
+	return GameData.meter_max(ability, level, float(mod("ability_cost", 0.0)))
+
+
+## The meter a share of it gives (talents: walls raised, reinforcements): at least 1 if the share is any.
+func meter_share(share: float) -> int:
+	return maxi(1, roundi(share * meter_max())) if share > 0.0 else 0
 
 
 func can_use_ability() -> bool:
@@ -459,7 +465,22 @@ func delete(c: int, i: int) -> Dictionary:
 	return_members(p)
 	for e in hooked("on_dismiss"):
 		e.on_dismiss(self, p)
-	return _all_cascades(resolve())
+	var r := _all_cascades(resolve())
+	var burn := float(mod("dismiss_burn", 0.0))
+	if burn > 0.0 and is_idle(p): # Burning Ranks: the battle burns the foe (burn_columns)
+		r["burns"] = [{"col": c, "dmg": maxi(1, roundi(burn * max_hp))}]
+	return r
+
+
+## Fire on the first piece of each column given ({col, dmg}); a column with no piece is spared (only
+## pieces burn, never the hero). Returns the bolts that landed, for the battle to show: {col, id, dmg}.
+func burn_columns(burns: Array) -> Array:
+	var bolts: Array = []
+	for b in burns:
+		var c: int = b["col"]
+		if not in_path([c]).is_empty():
+			bolts.append({"col": c, "id": _burn(c, int(b["dmg"])), "dmg": int(b["dmg"])})
+	return bolts
 
 
 ## Take a piece found in column c off the board (out of both columns if it is wide).
@@ -620,6 +641,7 @@ func strike(c: int, pid: int, enemy: BattleSide) -> Dictionary:
 	if hero_dmg > 0:
 		enemy.hp = maxi(0, enemy.hp - hero_dmg)
 		dealt += hero_dmg
+		enemy.gain_meter(roundi(hero_dmg * float(enemy.mod("meter_on_hurt", 0.0)))) # Scars
 	gain_meter(dealt + roundi((float(f.get("meter", 0.0)) + float(mod("meter_gain", 0.0))) * meter_max()))
 	var own_r := _all_cascades(resolve()) # the gap the formation left can set off matches
 	var r := {"col": c, "cols": cols, "power": f["power"], "dealt": dealt, "kills": kills,
@@ -767,8 +789,8 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 			for e in pieces():
 				var w: Dictionary = e[1]
 				if w["kind"] == "wall":
-					bolts.append({"col": e[0], "id": enemy._burn(e[0], int(w["hp"])), "dmg": int(w["hp"]),
-						"from": w["id"]})
+					var dmg := int(int(w["hp"]) * (1.0 + float(mod("bash_share", 0.0))))
+					bolts.append({"col": e[0], "id": enemy._burn(e[0], dmg), "dmg": dmg, "from": w["id"]})
 			return {"bolts": bolts}
 		"firestorm": # distinct columns with pieces, never the hero (it was too strong; 2026-12-07); a
 			# champion in two of them burns twice
@@ -782,7 +804,7 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 				cols[i] = cols[j]
 				cols[j] = t
 			var bolts: Array = []
-			for c in cols.slice(0, GameData.FIRESTORM_BOLTS):
+			for c in cols.slice(0, GameData.FIRESTORM_BOLTS + int(mod("firestorm_bolts"))):
 				bolts.append({"col": c, "id": enemy._burn(c, power), "dmg": power})
 			return {"bolts": bolts}
 		"firebrand": # the nearest piece in each column; a champion in front of two columns burns once
@@ -795,7 +817,13 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 				enemy._burn(c, power)
 			return {}
 		"tide":
-			return {"ready": tick_formations(GameData.TIDE_TURNS)}
+			var ready := tick_formations(GameData.TIDE_TURNS + int(mod("tide_turns")))
+			var boost := float(mod("tide_power", 0.0)) # Riptide: the banners it sends in at once
+			if boost > 0.0:
+				for rd in ready:
+					var f: Dictionary = columns[rd[0]][_index_of(columns[rd[0]], rd[1])]
+					f["power"] = int(f["power"] * (1.0 + boost))
+			return {"ready": ready}
 		"rally":
 			return {"actions": 2}
 		"bulwark":
@@ -1208,6 +1236,7 @@ func _apply_matches() -> Dictionary:
 			var col: Array = columns[entry[0]]
 			var w := _make_wall(entry[1])
 			col[_index_of(col, entry[1]["id"])] = w
+			gain_meter(meter_share(float(mod("wall_meter", 0.0)))) # Stonemason's Pay
 			wall_cols.append(entry[0])
 			events.append({"type": "wall", "col": entry[0], "id": w["id"], "from": [entry[1]["id"]]})
 			for e in hooked("on_wall"):
@@ -1297,7 +1326,8 @@ func _make_elite(members: Array) -> Dictionary:
 	var d := GameData.unit(e["unit"])
 	var ids: Array = [e["unit"], members[1]["unit"], members[2]["unit"]]
 	var atk := stat(e["unit"], "atk")
-	var f := _formation(e["color"], atk, d.charge, d.meter, ids, e["unit"], "standard")
+	var f := _formation(e["color"], atk, d.charge - int(mod("elite_charge_minus")), d.meter, ids, e["unit"],
+		"standard")
 	f["height"] = 2
 	f["elite"] = true
 	return _start_ramp(f)
@@ -1333,7 +1363,12 @@ func _start_ramp(f: Dictionary) -> Dictionary:
 
 func _formation(color: int, atk: float, charge: int, meter_bonus: float, ids: Array, troop: String,
 		rank: String) -> Dictionary:
-	var power := int(round(atk * (1.0 + float(mod("power_bonus", 0.0))))) + int(mod("power_plus"))
+	var bonus := float(mod("power_bonus", 0.0))
+	if GameData.has_unit(troop): # talents for a role (fast, heavy, special)
+		bonus += float(mod("power_" + GameData.unit(troop).role, 0.0))
+	if hp * 2 < max_hp: # Berserker
+		bonus += float(mod("rage", 0.0))
+	var power := int(round(atk * (1.0 + bonus))) + int(mod("power_plus"))
 	_next_id += 1
 	return {"id": _next_id, "kind": "formation", "color": color, "power": power, "max_power": power,
 		"base": power, "turns": maxi(1, charge - int(mod("charge_minus"))), "height": 3, "members": ids,

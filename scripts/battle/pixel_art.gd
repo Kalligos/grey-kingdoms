@@ -921,6 +921,8 @@ static func wrap(s: String, max_px: int, sc: int = 1) -> Array:
 				line = word
 		if line != "":
 			lines.append(line)
+		elif para.strip_edges() == "" and not lines.is_empty(): # "\n\n": a blank line between paragraphs
+			lines.append("")
 	return lines
 
 

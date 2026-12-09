@@ -393,6 +393,35 @@ first burned the hero on empty columns: about 90% won at any cost or size, so th
 its column for twice its strength and is spent). Turned down: **Ramparts** (a wall rises in every
 column), purely defensive.
 
+**Talents (first draft, 2026-12-08):** each level a hero gains offers 2 talents at random from that hero's
+own pool of 8, none taken twice (two levels at once: pick one, then one more). The quick fight keeps the
+random offers; the campaign will be less random (the user, 2026-12-08). Like every power they are shares
+or rules, so they work at every level (`GameData.TALENT_DATA`, `TalentDef`, `RunState.talents`). Some
+change numbers, some rules. Each hero's pool leans on that hero's kit:
+- **Ilsa (walls):** Masonry (walls +25%), Mending Crews (walls mended to full at the turn's start),
+  Iron Thorns (walls hit back for 75%, not half), Drilled Shields (Shield Bash a third cheaper),
+  Battering Line (Shield Bash +50%), Poleaxe Drill (heavy troops +20%), Warden's Oath (elites charge a
+  turn faster), Stonemason's Pay (each wall raised fills a tenth of the meter).
+- **Vesk (power and fire):** Bloodlust (formations +10%), Wildfire (6 bolts), Kindling (Firestorm a
+  third cheaper), Brute Strength (heavy troops +20%), Pack Howl (linked banners +10% more), Burning Ranks
+  (a dismissed unit burns the first enemy piece in its column for 10% of Vesk's full HP), Berserker (below
+  half HP, new formations +25%), Scars (damage taken fills the meter as damage dealt does).
+- **Oro (tempo and the meter):** Undertow (Turning Tide advances 3 turns), Moon's Pull (a third
+  cheaper), Spring Tide (start with half the meter), Tidal Lore (each strike adds a fifth of the meter,
+  not a tenth), Swift Arrows (fast troops +25%), Knight's Vow (elites a turn faster), Second Wave (a
+  reinforce that brings units fills 5% of the meter), Riptide (banners the Tide sends in at once +20%).
+
+The sims price each talent (`run_sims.gd` T_<id>, against the same hero without it, at `lv=5`; their
+"HP margin" tells talents apart where a hero wins nearly every battle). Deep Ranks (walls merge to triple
+strength) added nothing and was replaced by Mending Crews; the meter talents started at half their
+values. At level 5 (120 battles each, HP margin in points against the hero without it; about +-5 is
+noise): Vesk's all add 3-7; Ilsa's 2.5 (Drilled Shields) to 14 (Warden's Oath), with Iron Thorns and
+Stonemason's Pay about 13; Oro's Swift Arrows 6.5 and Riptide 4, but his six tempo and meter talents add
+about nothing, as the AI fires Turning Tide at every chance (about 8 times a battle) and more or bigger
+tides change little. Whole runs taking the first talent offered (40 a hero): Ilsa 92%, Vesk 75%,
+Oro 65% (without talents 90%, 68%, 75%). The hero page (pause menu, "Your hero") lists the talents
+and relics taken.
+
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
 4-colour board; a tactician who sees the enemy's next 2 actions; a hero with 2 actions but 7-row columns.
 
@@ -425,7 +454,11 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 ## 4. Side content
 - **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.
   Its map never joins two places of the same kind by a road, and no path has more than 2 battles in
-  a row (the user asked for fewer repeats, 2026-12-05).
+  a row (the user asked for fewer repeats, 2026-12-05). Ordinary battles are against an army with no
+  leader (the Marsh Warband, the Abbey Levy, the Free Company: the troops of an enemy hero's people,
+  with no passive or ability); only elite places and the keep have enemy heroes (the user, 2026-12-09).
+  No enemy army is smaller than the player's starting 21: battles 21 troops plus one a layer, elites
+  24 plus one a layer, the keep 32. With 12 at first, enemies built a few walls and had nothing left.
 - **Dungeons (later):** roguelike runs inside the campaign: one hero, temporary relics, loot to take
   home. No permadeath for loved characters (to be discussed).
 
@@ -455,7 +488,8 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
 ```
 scripts/
   game_data.gd          static content (units, heroes, abilities, relics, enemies) as literal tables
-  defs/                 typed definitions read from those tables: UnitDef, HeroDef, ItemDef
+  defs/                 typed definitions read from those tables: UnitDef, HeroDef, ItemDef, TalentDef,
+                        ArmyDef
   run_state.gd          autoload: the run in progress, its slot and stage (to_dict/load_dict)
   save_game.gd          the 3 save slots (files in user://saves)
   profile.gd            the player across runs: name, id and settings (user://profile.cfg)
@@ -519,4 +553,6 @@ struck, piece lost, dismiss); a save system with 3 slots and suspend.
   and the sims say it adds nothing to a side's wins and makes battles longer. Kept for now, to revisit with
   the enemy heroes (user, 2026-12-07; offered: Benediction, her charging banners +25% and walls +50%, or
   Penance, the enemy's charging banners -25% and her walls +50%).
+- Talents in the campaign: less random than the quick fight's 2 random offers (the user, 2026-12-08).
+  A fixed tree per hero, or offers from a list the player can see ahead?
 - Dungeon rules (stakes without permadeath of loved characters).

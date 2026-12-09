@@ -1,5 +1,5 @@
 extends Node
-## Autoload: everything that persists across one roguelite run (hero, army, relics, map position, HP).
+## Autoload: everything that persists across one roguelite run (hero, army, relics, talents, map position, HP).
 
 const LAYERS := 9
 const MAX_BATTLES := 2 ## battles in a row on any path, at most
@@ -12,6 +12,9 @@ const LEVELS_FOR := {"battle": 1, "elite": 2}
 const ENEMY_LEVEL_PER_LAYER := 0.6
 const BOSS_LEVEL := 6
 const HP_SHARE := {"battle": 0.5, "elite": 0.7, "boss": 1.0}
+## Their core troops at the first layer; battles and elites bring one more each layer. Never fewer than the
+## player's starting army (the user, 2026-12-09: 12 were too few, they made some walls and had nothing left).
+const ENEMY_SIZE := {"battle": 21, "elite": 24, "boss": 32}
 
 var hero_id := ""
 var hero: HeroDef = null
@@ -23,6 +26,7 @@ var per_slot := GameData.SLOT_SIZE ## units each slot gives (Muster raises it)
 var big: Dictionary = {} ## elites and champions in the army: id -> count (the hero's, as its level allows)
 var army: Dictionary = {} ## unit_id -> count, rebuilt from the above
 var relics: Array = []
+var talents: Array = [] ## the hero's talents, in the order taken (GameData.talent)
 var map: Array = [] ## Array of layers; each layer is an Array of node Dictionaries
 var pos := Vector2i(-1, -1)
 var rng := RandomNumberGenerator.new()
@@ -48,6 +52,7 @@ func new_run(id: String, seed_value: int = 0) -> void:
 	big = _big_for(level)
 	_rebuild_army()
 	relics = []
+	talents = []
 	pos = Vector2i(-1, -1)
 	stage = {}
 	generate_map()
@@ -58,7 +63,7 @@ func new_run(id: String, seed_value: int = 0) -> void:
 ## Everything a save needs (plain values; the hero and the army are rebuilt from hero_id and the slots).
 func to_dict() -> Dictionary:
 	return {"hero_id": hero_id, "level": level, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
-		"big": big.duplicate(), "relics": relics.duplicate(), "map": map.duplicate(true), "pos": pos,
+		"big": big.duplicate(), "relics": relics.duplicate(), "talents": talents.duplicate(), "map": map.duplicate(true), "pos": pos,
 		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true)}
 
 
@@ -72,6 +77,7 @@ func load_dict(d: Dictionary) -> void:
 	per_slot = d["per_slot"]
 	big = d["big"].duplicate()
 	relics = d["relics"].duplicate()
+	talents = d.get("talents", []).duplicate() # saved before talents (2026-12-08): none
 	map = d["map"].duplicate(true)
 	pos = d["pos"]
 	rng.seed = d["rng_seed"]
@@ -114,6 +120,8 @@ func mods() -> Dictionary:
 		_add_mods(m, hero.mods)
 	for r in relics:
 		_add_mods(m, GameData.item(r).mods)
+	for t in talents:
+		_add_mods(m, GameData.talent(t).mods)
 	return m
 
 
@@ -198,6 +206,13 @@ func heal(n: int) -> void:
 
 func unit_offers(n: int) -> Array:
 	var keys: Array = GameData.unit_ids()
+	_shuffle(keys)
+	return keys.slice(0, n)
+
+
+## Talents to choose from when the hero gains a level: n at random from its pool, none it has.
+func talent_offers(n: int = 2) -> Array:
+	var keys: Array = GameData.talent_ids(hero_id).filter(func(k): return not talents.has(k))
 	_shuffle(keys)
 	return keys.slice(0, n)
 
@@ -316,31 +331,39 @@ func reachable() -> Array:
 	return out
 
 
+## The enemy at a place: an army with no leader in an ordinary battle (no passive, no ability; the user,
+## 2026-12-09), an enemy hero at an elite place, the Grey Emperor at the keep.
 func enemy_for(type: String, layer: int) -> Dictionary:
-	var d: HeroDef
-	if type == "boss":
-		d = GameData.boss()
+	var e := {"mods": {}, "ability": ""}
+	var slots_: Array = []
+	var elite := ""
+	var champion := ""
+	if type == "battle":
+		var a: ArmyDef = GameData.armies()[rng.randi() % GameData.armies().size()]
+		e["name"] = a.name
+		slots_ = a.slots
+		elite = a.elite
 	else:
-		d = GameData.enemy_heroes()[rng.randi() % GameData.enemy_heroes().size()]
-	var e := {"name": d.name, "mods": d.mods.duplicate(true), "ability": d.ability}
+		var h: HeroDef = GameData.boss() if type == "boss" else GameData.enemy_heroes()[rng.randi() % GameData.enemy_heroes().size()]
+		e = {"name": h.name, "mods": h.mods.duplicate(true), "ability": h.ability}
+		slots_ = h.slots
+		elite = h.elite
+		champion = h.champion
 	var lv := 1 + roundi(layer * ENEMY_LEVEL_PER_LAYER)
-	var size := 12 + layer
+	var size: int = ENEMY_SIZE[type] + (0 if type == "boss" else layer)
 	match type:
 		"elite":
 			lv += 1
-			size = 16 + layer
-			e["name"] += " (Elite)"
 		"boss":
 			lv = BOSS_LEVEL
-			size = 26
 	lv = mini(lv, GameData.MAX_LEVEL)
 	# core slots of the same size, like the player's (GameData.SLOTS)
-	var army_: Array = GameData.army_list(d.slots, {}, maxi(1, roundi(float(size) / d.slots.size())))
+	var army_: Array = GameData.army_list(slots_, {}, maxi(1, roundi(float(size) / slots_.size())))
 	if lv >= GameData.ELITE_LEVEL: # Leadership, later
 		for i in int({"elite": 2, "boss": 3}.get(type, 1)):
-			army_.append(d.elite)
+			army_.append(elite)
 	if type != "battle" and lv >= GameData.CHAMPION_LEVEL:
-		army_.append(d.champion)
+		army_.append(champion)
 	e["army"] = army_
 	e["level"] = lv
 	e["hp"] = GameData.hero_hp(lv, HP_SHARE[type])

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Whole quick-fight runs, AI against AI, for balancing a run (hero levels, HP, enemy levels): the
 ## player's side plays with BattleAI, walks a random road and takes the spoils a plain player would
-## (Muster when it can, else Bind wounds; the first relic offered). Prints how many runs reach the boss
+## (Muster when it can, else Bind wounds; the first relic and the first talent offered). Prints how many runs reach the boss
 ## and win, where the others fell, and the hero's level and HP along the way.
 ##   godot --headless --path . -s tests/sim/run_runs.gd -- [runs per hero] [first seed]
 ## No screens, saves or animation: the same rules main.gd applies between battles (RunState, GameData).
@@ -53,7 +53,11 @@ func _run(hero: String, seed_value: int, st: Dictionary) -> void:
 				if type == "boss":
 					st["won"] += 1
 					break
-				run.gain_levels(int(RS.LEVELS_FOR.get(type, 0)))
+				var up: Dictionary = run.gain_levels(int(RS.LEVELS_FOR.get(type, 0)))
+				for i in int(up["to"]) - int(up["from"]): # a talent each level: the first offered
+					var tal: Array = run.talent_offers()
+					if not tal.is_empty():
+						run.talents.append(tal[0])
 				if type == "elite" and not run.relic_offers(3).is_empty():
 					run.relics.append(run.relic_offers(3)[0])
 				else:
@@ -108,7 +112,9 @@ func _fight(run: Node, e: Dictionary, st: Dictionary) -> bool:
 				"move":
 					actions += int(a.move(act["a"], act["b"])["bonus"]) - 1
 				"delete":
-					actions += int(a.delete(act["c"], act["i"])["bonus"]) - 1
+					var dr: Dictionary = a.delete(act["c"], act["i"])
+					actions += int(dr["bonus"]) - 1
+					b.burn_columns(dr.get("burns", []))
 				"reinforce":
 					actions -= a.call_reinforcements()
 				"ability":

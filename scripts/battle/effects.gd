@@ -13,6 +13,8 @@ static func make(key: String) -> Effect:
 			return FreeReinforce.new()
 		"wall_thorns":
 			return WallThorns.new()
+		"wall_mend":
+			return WallMend.new()
 	if _extra.has(key):
 		return _extra[key].new()
 	return null
@@ -72,3 +74,17 @@ class WallThorns extends Effect:
 		var thorns := int(soaked * float(value))
 		attacker.hp = maxi(0, attacker.hp - thorns)
 		r["thorns"] = int(r["thorns"]) + thorns
+
+
+## "wall_mend": share (Ilsa's talent Mending Crews: 1). At the start of the side's turn its walls win back
+## this share of the strength they have lost (rounded up), up to their full strength.
+class WallMend extends Effect:
+	func hooks() -> Array:
+		return ["on_turn_start"]
+
+	func on_turn_start(side) -> void:
+		for e in side.pieces():
+			var p: Dictionary = e[1]
+			if p["kind"] == "wall" and int(p["hp"]) > 0 and int(p["hp"]) < int(p["max_hp"]):
+				var lost: int = int(p["max_hp"]) - int(p["hp"])
+				p["hp"] = mini(int(p["max_hp"]), int(p["hp"]) + ceili(lost * float(value)))

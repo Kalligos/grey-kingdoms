@@ -18,11 +18,11 @@ and README.md for how to run, test and deploy.
 - `scripts/game_data.gd`: `GameData`, all static content (units, heroes, abilities, relics, enemies),
   written as literal tables (`UNIT_DATA`, `HERO_DATA`, `RELIC_DATA`...) and read only through typed
   definitions in `scripts/defs/`: `GameData.unit(id)` gives a `UnitDef`, `hero(id)` a `HeroDef`,
-  `item(id)` an `ItemDef` (`unit_ids()`, `hero_ids()`, `enemy_heroes()`, `boss()`, `relic_ids()`). A key
+  `item(id)` an `ItemDef`, `talent(id)` a `TalentDef`, `armies()` the `ArmyDef`s (`unit_ids()`, `talent_ids(hero)`, `hero_ids()`, `enemy_heroes()`, `boss()`, `relic_ids()`). A key
   a def doesn't have is an error (`ContentDef.fill`). Abilities and skills are still plain tables.
 - Effects (`scripts/battle/effect.gd`, `effects.gd`): a hero's or relic's `mods` hold plain numbers
   (summed, read by the rules) and keys that switch on a rule `Effect` (`Effects.make`), the value being
-  its parameter: `wall_thorns` and `free_reinforce` so far. `BattleSide` calls the hooks an effect
+  its parameter: `wall_thorns`, `free_reinforce` and `wall_mend` so far. `BattleSide` calls the hooks an effect
   lists (`on_turn_start`, `reinforce_cost`, `on_reinforce`, `on_formation`, `on_wall`, `on_strike`,
   `on_struck`, `on_lost`, `on_dismiss`; add more as content needs them). Effects are shared by clones and
   keep their battle state in `side.state` (cloned and saved). `BattleAI.forecast` still models
@@ -46,7 +46,7 @@ and README.md for how to run, test and deploy.
 - `scripts/audio/synth.gd`: `Synth`, every sound effect and both music loops synthesized in code (a
   Karplus-Strong pluck read at any pitch, shaped noise, tones). `scripts/audio/sound.gd`: autoload
   `Sound` (`Sound.play("hit")`, `Sound.music("battle")`). No audio files.
-- `scripts/run_state.gd`: autoload `RunState`, the run in progress (map, enemies, offers), its save slot and
+- `scripts/run_state.gd`: autoload `RunState`, the run in progress (map, enemies, offers, the talents taken), its save slot and
   its stage, the screen it is on as plain data (`to_dict`/`load_dict`, `save()`).
 - `scripts/main.gd`: screen flow. Every screen of a run is a stage with its random picks made, saved as it
   changes (`_go`), so Continue resumes on the same screen with the same choices. `scripts/screens/`: menu
@@ -54,7 +54,8 @@ and README.md for how to run, test and deploy.
 - `scripts/save_game.gd`: `SaveGame`, the 3 save slots (`store_var` files under `user://saves`, written
   through a temporary file). The battle sends a checkpoint at the start of every turn and whenever the
   player may act (`Battle.checkpoint`, `BattleSide.to_dict`/`from_dict`), with a seed for the AI's ties,
-  so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu.
+  so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu; its
+  "Your hero" page lists the level, passive, ability, talents and relics (`main._hero_page`).
 - `scripts/profile.gd`: `Profile`, the player across runs (`user://profile.cfg`): the name asked on first
   launch, so playtest saves show who played (the user, 2026-12-06), a random player id, and the settings
   (music and effects volume, animation speed, palette, colour-blind mode). Every save's meta carries the name and id. The settings
@@ -186,6 +187,16 @@ is installed).
   for a won battle, 2 for an elite (`RunState.gain_levels`, the "Level N!" screen). Elites join at 3,
   the champion at 4, and troops train with the hero (`GameData.troop_level`). Enemies' levels grow
   with the layer (`RunState.enemy_for`). The campaign will train troops its own way.
+- Enemies in the quick fight (user, 2026-12-09): ordinary battles are against an army with no leader (no
+  passive or ability; `GameData.ARMY_DATA`, `ArmyDef`, each with one enemy hero's troops); only elite
+  places and the keep have enemy heroes. No enemy army is smaller than the player's starting 21 (12 ran
+  out of troops after a few walls): `RunState.ENEMY_SIZE`, plus one a layer.
+- Talents (user, 2026-12-08: random offers, "but in the end in the campaign there will be less random
+  stuff"): each level gained offers 2 at random from the hero's own pool of 8 (`GameData.TALENT_DATA`,
+  `RunState.talent_offers`), saved in the stage. Their mods add to the hero's and relics'. A mix of numbers
+  and rules (Mending Crews is an Effect; Burning Ranks makes `delete()` report `burns`, which the view
+  and the sims apply with `burn_columns`). The sims price each one: `run_sims.gd -- 360 T_<id> L lv=5`
+  plays only its hero's battles; compare with `D` at `lv=5,hero=<hero>`, by the "HP margin" line too.
 - Bonus actions: a combo (extra matches from one move) and every cascade (a match set off by a gap or
   slide: after a dismiss, after a formation sorts forward, after your own formation charges away).
   Pieces the enemy breaks leave gaps that only close when the struck side's turn starts (user's rule);
@@ -307,4 +318,8 @@ is installed).
    screen. Whole runs (`run_runs.gd`, 40 a hero): Ilsa wins 90%, Vesk 68%, Oro 75%; most lost runs fall
    at the Grey Emperor or an elite, and heroes arrive at nearly full HP, so ordinary battles barely hurt.
    Open: battles at level 10 run about 35 rounds against 20 at levels 1-5 (hero HP keeps growing after
-   troops stop at level 5; the campaign's concern); the panel cuts "Captain Rusk (Elite)" at 17 letters.
+   troops stop at level 5; the campaign's concern); elites no longer add "(Elite)" to the name, which the panel cut at 17 letters.
+   Slice 2 (2026-12-08): talents, 8 a hero, 2 random offers a level (DESIGN.md, Heroes, has the list
+   and the sims). Open: Oro's six tempo and meter talents add nothing in the sims, as the AI fires
+   Turning Tide at every chance (`BattleSide.ability_useful`); the same holds Shield Bash back
+   (Drilled Shields and Battering Line are Ilsa's weakest).
