@@ -216,10 +216,10 @@ static func hero(id: String) -> HeroDef:
 	return _heroes[id]
 
 
-## The heroes the player can lead, in the tables' order.
-static func hero_ids() -> Array:
+## The heroes the player can lead in the quick fight, in the tables' order (campaign: the campaign's too).
+static func hero_ids(campaign: bool = false) -> Array:
 	_load()
-	return _heroes.keys()
+	return _heroes.keys().filter(func(id: String) -> bool: return campaign or not _heroes[id].campaign)
 
 
 static func enemy_heroes() -> Array:
@@ -439,6 +439,12 @@ const HERO_DATA := {
 		"mods": {"free_reinforce": 1, "meter_gain": 0.05},
 		"passive_desc": "Reinforcing costs no action; each strike adds a twentieth of the meter.",
 		"ability": "tide"},
+	# Chapter 0 (2026-12-10): the campaign follows him, so he is not offered in the quick fight. His troops,
+	# elite and champion are a draft (DESIGN.md, Chapter 0); his passive and ability are placeholders until
+	# his kit is drafted and priced by the sims.
+	"rook": {"name": "Rook", "title": "of the Grey Company", "hp_scale": 1.0, "campaign": true,
+		"slots": ["spear", "archer", "man_at_arms"], "big": {"knight": 2, "destrier": 1},
+		"mods": {}, "passive_desc": "None yet: his own is still to come.", "ability": "rally"},
 }
 
 ## slots: their core slots, all the same size (the Grey Emperor has 4); elite, champion: the ones they

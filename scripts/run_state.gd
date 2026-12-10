@@ -1,7 +1,9 @@
 extends Node
-## Autoload: everything that persists across one roguelite run (hero, army, equipment, talents, map position, HP).
-## The quick fight is an endgame extension; the campaign is the main game (the user, 2026-12-10), so what
-## a hero carries is an Equipment that the campaign will keep per hero, with a shared stash for the pack.
+## Autoload: the game in a save slot. A quick fight (one roguelite run: hero, army, equipment, talents, map
+## position, HP) or the campaign (campaign holds its progress; the hero is the one its chapter follows, Rook
+## in Chapter 0, kept in the same fields). The quick fight is an endgame extension; the campaign is the main
+## game (the user, 2026-12-10), so what a hero carries is an Equipment that the campaign will keep per hero,
+## with a shared stash for the pack.
 
 const LAYERS := 9
 const MAX_BATTLES := 2 ## battles in a row on any path, at most
@@ -36,12 +38,29 @@ var map: Array = [] ## Array of layers; each layer is an Array of node Dictionar
 var pos := Vector2i(-1, -1)
 var rng := RandomNumberGenerator.new()
 var slot := -1 ## the save slot this run lives in (SaveGame), -1 for none
+var campaign: Campaign = null ## the campaign's progress, or null in a quick fight
 ## The screen the run is on, as plain data with every random pick made (see main.gd), so a saved run
 ## resumes on the same screen with the same choices. A battle adds its last checkpoint ("snapshot").
 var stage: Dictionary = {}
 
 
 func new_run(id: String, seed_value: int = 0) -> void:
+	_fresh(id, seed_value)
+	big = _big_for(level)
+	_rebuild_army()
+	take(START_POTION)
+	generate_map()
+
+
+## The campaign from the start of a chapter, with the hero it follows at level 1 and no elites or
+## champions (its steps bring them, Chapters).
+func new_campaign(chapter: int, seed_value: int = 0) -> void:
+	_fresh(Chapters.hero_of(chapter), seed_value)
+	campaign = Campaign.new()
+	campaign.chapter = chapter
+
+
+func _fresh(id: String, seed_value: int) -> void:
 	if seed_value == 0:
 		rng.randomize()
 	else:
@@ -54,15 +73,15 @@ func new_run(id: String, seed_value: int = 0) -> void:
 	hp = max_hp
 	slots = hero.slots.duplicate()
 	per_slot = GameData.SLOT_SIZE
-	big = _big_for(level)
+	big = {}
 	_rebuild_army()
 	equip = Equipment.new()
 	pack = []
-	take(START_POTION)
 	talents = []
+	map = []
 	pos = Vector2i(-1, -1)
 	stage = {}
-	generate_map()
+	campaign = null
 
 
 # ---------------------------------------------------------------- saving
@@ -71,7 +90,8 @@ func new_run(id: String, seed_value: int = 0) -> void:
 func to_dict() -> Dictionary:
 	return {"hero_id": hero_id, "level": level, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
 		"big": big.duplicate(), "equip": equip.to_dict(), "pack": pack.duplicate(true), "talents": talents.duplicate(), "map": map.duplicate(true), "pos": pos,
-		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true)}
+		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true),
+		"campaign": campaign.to_dict() if campaign != null else {}}
 
 
 func load_dict(d: Dictionary) -> void:
@@ -93,11 +113,25 @@ func load_dict(d: Dictionary) -> void:
 	rng.seed = d["rng_seed"]
 	rng.state = d["rng_state"] # after the seed, which resets the state
 	stage = d["stage"].duplicate(true)
+	var c: Dictionary = d.get("campaign", {}) # none in saves before the campaign (2026-12-10)
+	campaign = Campaign.from_dict(c) if not c.is_empty() else null
 	_rebuild_army()
 
 
 ## What the slot list shows: the hero, where the run stands and its army.
 func save_meta() -> Dictionary:
+	var ports: Array = []
+	for uid in army:
+		ports.append([uid, army[uid]])
+	if campaign != null:
+		var at := campaign.part if campaign.part != "" else Chapters.title(campaign.chapter)
+		match str(stage.get("screen", "")):
+			"battle", "retreat":
+				at += ", in battle"
+			"chapter_end":
+				at = Chapters.title(campaign.chapter) + ", complete"
+		return {"hero": hero.name, "campaign": true, "level": level, "where": at, "hp": hp, "max_hp": max_hp,
+			"army": ports, "player": Profile.player_name(), "player_id": Profile.player_id()}
 	var where := "On the march"
 	match str(stage.get("screen", "map")):
 		"battle":
@@ -108,9 +142,6 @@ func save_meta() -> Dictionary:
 			where = "At camp"
 		"shrine":
 			where = "At a shrine"
-	var ports: Array = []
-	for uid in army:
-		ports.append([uid, army[uid]])
 	return {"hero": hero.full_name(), "level": level, "where": where, "hp": hp,
 		"max_hp": max_hp, "place": pos.x + 1, "places": LAYERS, "army": ports,
 		"player": Profile.player_name(), "player_id": Profile.player_id()} # who played, for playtests
@@ -153,13 +184,37 @@ func _big_for(lv: int) -> Dictionary:
 	return out
 
 
-## Troop levels for the battle: they train with the hero (GameData.troop_levels).
+## Troop levels for the battle: in the quick fight they train with the hero (GameData.troop_levels); the
+## campaign keeps its own (Campaign.troops).
 func troop_levels() -> Dictionary:
+	if campaign != null:
+		return campaign.troop_levels(army.keys())
 	return GameData.troop_levels(army.keys(), level)
 
 
-## The hero gains n levels (up to GameData.MAX_LEVEL): HP grows (and heals by as much), and elites and
-## the champion join when their level comes. Returns what changed, for the screen after the battle:
+## The army as a campaign step finds it (Chapters, "hero" steps): its core slots, units a slot, elites and
+## champions, troop levels. Returns the elites and champions that joined: [[id, count]].
+func set_army(s: Dictionary) -> Array:
+	if s.has("slots"):
+		slots = s["slots"].duplicate()
+	if s.has("per_slot"):
+		per_slot = int(s["per_slot"])
+	var joined: Array = []
+	if s.has("big"):
+		for id in s["big"]:
+			var more := int(s["big"][id]) - int(big.get(id, 0))
+			if more > 0:
+				joined.append([id, more])
+		big = s["big"].duplicate()
+	if s.has("troops") and campaign != null:
+		campaign.raise_troops(s["troops"])
+	_rebuild_army()
+	return joined
+
+
+## The hero gains n levels (up to GameData.MAX_LEVEL): HP grows (and heals by as much), and in the quick
+## fight elites and the champion join when their level comes and troops train (the campaign's story brings
+## them, set_army). Returns what changed, for the screen after the battle:
 ## {from, to, hp (gained), joined: [[id, count]], troops (core level now, 0 if unchanged)}.
 func gain_levels(n: int) -> Dictionary:
 	var from := level
@@ -171,6 +226,8 @@ func gain_levels(n: int) -> Dictionary:
 	up["hp"] = maxi(0, new_max - max_hp)
 	max_hp = maxi(max_hp, new_max)
 	hp = mini(max_hp, hp + up["hp"])
+	if campaign != null:
+		return up
 	var was := big
 	big = _big_for(level)
 	for id in big:

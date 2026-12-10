@@ -74,24 +74,36 @@ and README.md for how to run, test and deploy.
   dragging through the battle's own touch code, so a demo always looks like the real game. It saves
   nothing, skips the turn's RNG seed (`_seed_turn`), its enemy only ends its turn, and its sounds play
   quieter (`Sound.damp_db`). `MenuScreen.with_demo` renders it in a SubViewport and shows strips of it.
-- Campaign talk test (user, 2026-12-10, a first look): `scripts/screens/talk_screen.gd`, `TalkScreen`, Rook (the
-  player, bottom left) and his lieutenant Hadrik (top right) talking, from the title's "Campaign test". The
-  portraits (`scripts/art/portraits.gd`, `Portraits`) are engraved after Urs Graf the Elder (user) at a pixel a
-  design unit, with eyes and mouths that blink and talk. Node scripts in `tools/portraits` paint them
-  (`node preview.js <who> <dir>`) and `node bake.js` writes `scripts/art/portrait_data.gd` (generated: don't edit).
+- The campaign (2026-12-10): an empty save slot offers it or a quick fight. `RunState.campaign` (`Campaign`,
+  `scripts/campaign/campaign.gd`) holds its progress: the chapter, the step, the gold, troop-type levels and
+  flags. The hero it follows (Rook) lives in RunState's usual hero fields; `campaign` is null in a quick fight.
+  - A chapter is a script of steps (`Chapters`, which documents the format; Chapter 0 is `Chapter0`): title
+    cards, talk scenes, "hero" steps that set the level and army by story, battles (an enemy, gold, levels,
+    scenes that cut in on a player turn), and the end.
+  - `main._campaign_step` turns each step into a saved stage. An "advance" stage moves on.
+  - Campaign battles start at full HP. A lost one retreats and is offered again, as if unfought.
+  - Elites, champions and troop levels come from the story, not the hero's level (`RunState.set_army`;
+    `gain_levels` leaves them alone).
+  - `Chapters.check` validates a chapter in `test_rules`.
+  - Talk scenes: `TalkScreen` (`setup(scene)`), people from `Chapters.PEOPLE`, several to a side. The
+    portraits (`scripts/art/portraits.gd`, `Portraits`) are engraved after Urs Graf the Elder (user) at a
+    pixel a design unit, with eyes and mouths that blink and talk. Someone not drawn yet shows an initial.
+    Node scripts in `tools/portraits` paint them (`node preview.js <who> <dir>`), and `node bake.js`
+    writes `scripts/art/portrait_data.gd` (generated: don't edit).
 
 ## Commands
 ```
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
 godot --headless --path . -s tests/smoke_flow.gd    # a full run through the UI, with suspend/resume; SMOKE PASSED
+godot --headless --path . -s tests/smoke_campaign.gd   # Chapter 0 through the UI: suspends, a retreat, cut-ins; CAMPAIGN SMOKE PASSED
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 VS,SV 30 weight=2   # BattleAI vs the greedy AI
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 D,NOAB L lv=5   # at hero level 5, hero HP by level
 godot --headless --path . -s tests/sim/run_runs.gd -- 10 100   # whole quick-fight runs, AI vs AI
 ```
 The sims are single-threaded: run several Godot processes at once for sweeps (the machine has many cores).
-Run both tests after changing rules or screens. Run the sims for balance changes; the game's rule is
+Run the tests after changing rules or screens (the smoke tests share their save folder: one at a time). Run the sims for balance changes; the game's rule is
 "D". `tests/sim/rule_variants.gd` subclasses `BattleSide` (overriding `chains`/`_make_formation`) for
 the old rules A-C.
 
@@ -246,6 +258,17 @@ is installed).
   Relics never wear out; only gear has durability.
 - **The campaign is the main game; the quick fight is an endgame extension** (user, 2026-12-10). Design
   systems for the campaign first and let the quick fight use them.
+- **Chapter 0, the tutorial, comes next** (user, 2026-12-10; DESIGN.md, Campaign, Chapter 0). It follows
+  Rook (the hero throughout) in three parts:
+  1. Training in his town at level 1, with Hadrik as his teacher: a tap-to-walk town map, drills, then a
+     spar.
+  2. The middle of a war at levels 3-5: a war map, elites, items, and troop-type levels bought with
+     battle gold. Hadrik throws himself in front of a huge charge in the final battle, and Rook comes home
+     to his wife and child.
+  3. Two winnable fights at level 7 against an unknown army of existing troops in a dark palette,
+     teaching champions. Then the Dark Knight (the only new art) kills Rook in a scene.
+
+  Rook's child, grown up, is Chapter 1's player character. Troop promotions come later in the campaign.
 - Equipment (user, 2026-12-10; DESIGN.md, Heroes, Equipment): slots open by level and every worn item
   takes affinity points, to balance strong ones. All six potions are in to try; Firepot and Smoke Pot are
   marked possibly problematic; Mason's Lime stops at the wall merge cap (going past it by less is the
@@ -333,7 +356,7 @@ is installed).
    - effect hooks. Done (the sims play out the same as before);
    - typed content definitions (`UnitDef`, `HeroDef`, `ItemDef`) as GDScript classes in code, not
      `.tres` files (user, 2026-12-06). Done.
-3. **Now (from 2026-12-07): M3 heroes**, then the M4 Chapter 1 slice. Slice 1 is done: quick-fight
+3. **M3 heroes (from 2026-12-07); next, M4 Chapter 0** (the tutorial, above), then the Chapter 1 slice. Slice 1 is done: quick-fight
    levels from 1, the hero HP curve, ability costs by power with Shield Bash, Firestorm on pieces only,
    Turning Tide at 0.35, Lore at a quarter, Oro's free reinforce every turn again, and the "Level N!"
    screen. Whole runs (`run_runs.gd`, 40 a hero): Ilsa wins 90%, Vesk 68%, Oro 75%; most lost runs fall

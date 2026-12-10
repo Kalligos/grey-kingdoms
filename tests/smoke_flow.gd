@@ -10,7 +10,7 @@ var main: Node
 var frames := 0
 var battles := 0
 var actions := 0
-var phase := "name" ## name, lessons (How to play), title, settings, title2, slots, hero, play, then quit_ready / quit_enemy while testing resumes
+var phase := "name" ## name, lessons (How to play), title, settings, title2, slots, mode, hero, play, then quit_ready / quit_enemy while testing resumes
 var expect: Dictionary = {} ## the checkpoint a resumed battle must come back as
 var resumes := 0
 var lesson_frames := 0
@@ -141,8 +141,11 @@ func _process(_d: float) -> bool:
 			phase = "title2"
 			check(press(cur, "Back"), "settings has Back")
 		elif phase == "slots":
-			phase = "hero"
+			phase = "mode"
 			check(press(cur, "Slot 1: empty"), "slot 1 starts empty")
+		elif phase == "mode":
+			phase = "hero"
+			check(press(cur, "Quick fight"), "an empty slot offers a quick fight")
 		elif phase == "hero":
 			phase = "play"
 			check(press(cur, "Oro"), "Oro can be chosen")

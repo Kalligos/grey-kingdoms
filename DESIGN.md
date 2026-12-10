@@ -515,6 +515,75 @@ Further hero ideas: a necromancer whose dead return as weak undead units; a beas
   sims model it as troop-type levels 1–5 with flat steps (see 1. Battle, Levels).
 - **Currency:** gold (recruit, upgrade, buy). Supplies only if travel needs a cost.
 
+### Chapter 0: Rook (the tutorial; the user, 2026-12-10)
+Before Chapter 1, a tutorial chapter follows Rook through three points of his life. It takes about an
+hour to play. Rook is the hero you play throughout; Hadrik, the gruff lieutenant with the eyepatch, was
+his teacher. Rook's child, grown up, is the player character of Chapter 1 (a person, not a battle hero).
+
+**The user's decisions:**
+- **Part 1, the town:** young Rook trains in his home town, with Hadrik as his teacher. Rook is level 1,
+  with no elites or champions. The town is a painted map: tap a place and Rook walks the streets to it.
+  The lessons are drills (a set board with one goal, Hadrik talking you through it), then a full
+  sparring bout against Hadrik.
+- **Part 2, the war:** a world map of a war campaign, starting in the middle of Rook's campaign and
+  ending with Hadrik's sacrifice in the final battle and Rook coming home to his wife and child. It
+  teaches elites, items, and troop upgrades bought with the gold the battles give. Rook goes from level
+  3 to 5. Troop upgrades are levels of a whole troop type; promotions (Spearman to Pikeman) come later
+  in the campaign. The enemies are the peoples already in the game.
+- **Hadrik's sacrifice:** Rook fights every battle. In the final battle, when a huge enemy charge is
+  about to land, a scene cuts in: Hadrik throws himself in front of it and dies, and the battle goes on.
+- **Part 3, the last days:** two fights against an unknown army, teaching champions, with Rook at level
+  7. Both are harder, but not too hard. The unknown army uses the existing troops in a dark palette;
+  only the Dark Knight is new art. Both fights can be won. After the second, the Dark Knight arrives and
+  kills Rook in a story scene, so the player never has to lose on purpose.
+
+**Draft outline (Claude's, for the user to change):**
+- **Rook's kit:** a new hero, Rook, Captain of the Grey Company: Spearmen, Archers and Men-at-arms
+  (the special, fast and heavy roles), the Knight as his elite and the Destrier as his champion. His
+  passive and ability are to be drafted and priced by the sims like the others.
+- **Unlocks by story:** in the campaign, elites and champions join at story points, not at the quick
+  fight's levels 3 and 4 (part 2 is at levels 3-5 but has no champions).
+- **Levels skipped between parts** (1 to 3, 5 to 7): Rook takes the talent picks of the skipped levels
+  at the start of the next part.
+- **Losing** a battle in Chapter 0 retreats and offers it again, as everywhere in the campaign.
+- **No days** in Chapter 0: the war map is a road of missions with a camp. Days come in Chapter 1.
+- **Part 1 (about 15 minutes):**
+  - Places in town: home, the training yard, the smithy, the tavern and the gate. The girl Rook will
+    marry lives in the town, so the homecoming in part 2 lands.
+  - Four drills: a formation that charges and strikes; a wall that stops a charge; dismissing,
+    reinforcing and bonus actions; linked charges.
+  - The spar against Hadrik shows the hero's ability.
+  - It ends with Rook leaving with Hadrik to join the Grey Company, then years pass.
+- **Part 2 (about 35 minutes):** 6-7 battles along the war road.
+  - The camp, between battles, sells troop levels, potions and gear.
+  - The first battle brings Rook's Knights in a scene, teaching elites.
+  - Later battles teach breaking an enemy elite early, the camp, a relic with a power and the satchel,
+    and gear.
+  - An enemy hero leads the last battle before the final one.
+  - The final battle is against Gorran Mudjaw's Marsh Warband (elites only), with Hadrik's sacrifice.
+  - Rook reaches level 4 and then 5 along the road. Then Hadrik is buried, and Rook comes home.
+- **Part 3 (about 10 minutes):**
+  - Years later, the unknown army comes to the town.
+  - The first fight brings Rook's champion and teaches blocking a champion's charge and sniping its
+    power while it charges.
+  - The second fight is the harder one.
+  - The Dark Knight then kills Rook, while the child hides.
+  - New portraits: young Rook, Rook's wife, the child and the Dark Knight.
+- **Placeholder names:** Maren (the wife) and Wren (the child: a bird, like Rook).
+- **Building order:**
+  1. The campaign framework: chapter progress in a save slot, scene scripts as data (the talk screen
+     generalised), battle setups from data (fixed armies, levels, unlocks, scripted events), retry on a
+     loss. **Done 2026-12-10**:
+     - An empty save slot offers the campaign or a quick fight.
+     - Chapter 0 is a skeleton that runs through every kind of step: a part 1 spar with Hadrik (a scene
+       cuts in on turn 2), part 2 with one battle, part 3 with one fight, and the scenes between.
+     - Campaign battles start at full HP. A lost one is offered again as if unfought (potions come back).
+     - Rook's passive and ability are placeholders (none, and Rally) until his kit is drafted.
+     - People not drawn yet (young Rook, Maren, Wren, the Dark Knight) show an initial.
+  2. Part 1: the town map, the drills (from the How to play lessons, with goals) and the spar.
+  3. Part 2: the war map, gold and the camp, the item and elite lessons, Hadrik's sacrifice.
+  4. Part 3: the dark palette, the champion lessons, the two fights, the Dark Knight and the ending.
+
 ## 4. Side content
 - **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.
   Its map never joins two places of the same kind by a road, and no path has more than 2 battles in
@@ -592,8 +661,10 @@ struck, piece lost, dismiss); a save system with 3 slots and suspend.
 2. **M2 — Foundations (now, from 2026-12-06):** typed content definitions in code, 3 save slots with suspend, effect hooks, settings page.
 3. **M3 — Heroes:** levels, talents, Leadership, affinities, equipment slots, relics, durability items,
    potions, relic powers, more heroes.
-4. **M4 — Chapter 1 slice:** the road map with days, a town, the barracks and drafting, tired troops,
-   about 6 missions, 2 recruitment quests, story scenes. About an hour of play; playtest on a phone.
+4. **M4 — Chapter 0, the tutorial (next, the user 2026-12-10):** Rook's town, war and last days (see 3.
+   Campaign, Chapter 0). About an hour of play; playtest on a phone. Then the Chapter 1 slice: the road
+   map with days, a town, the barracks and drafting, tired troops, about 6 missions, 2 recruitment
+   quests and story scenes. Leadership and troop affinities (M3) can wait for the barracks.
 5. **M5 — Parallel missions:** several heroes out at once, auto-resolve with battle reports.
 6. **M6 — The campaign:** more chapters, the story structure, more heroes, units and enemies.
 7. **M7 — Side content:** dungeons; quick fight polish.

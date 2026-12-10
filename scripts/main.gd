@@ -1,5 +1,6 @@
 extends Node
-## Top-level flow: title -> save slot -> hero select -> map <-> (battle | event) -> reward -> ... -> boss.
+## Top-level flow: title -> save slot -> the campaign (its chapter's steps: cards, scenes, the hero, battles;
+## Chapters) or a quick fight (hero select -> map <-> (battle | event) -> reward -> ... -> boss).
 ##
 ## A run moves through stages (RunState.stage): plain data for the screen it is on, with every random pick
 ## already made (the enemy, the offers), so a saved run resumes on the same screen with the same choices.
@@ -51,19 +52,9 @@ func _title() -> void:
 	opts.append(["Save slots", "Start a new run, or carry on with another.", _slots])
 	opts.append(["How to play", "", _how_to.bind(0, _title)])
 	opts.append(["Settings", "", _settings])
-	opts.append(["Campaign test", "A first look at a conversation in the campaign.", _talk_test])
 	_menu("Records of the\nGrey Kingdoms",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.\n\nPlaying as %s." % Profile.player_name(),
 		opts, "banners")
-
-
-## A first test of a campaign conversation (2026-12-10): two woodcut portraits that blink and talk. Back to
-## the title after the last line.
-func _talk_test() -> void:
-	Sound.music("camp")
-	var t := TalkScreen.new()
-	t.finished.connect(_title)
-	_swap(t)
 
 
 ## Asked on first launch: the name goes with every save, so playtest reports show who played.
@@ -170,8 +161,11 @@ func _recolor() -> void:
 			n.queue_redraw()
 
 
-## "In battle, place 4 of 9. Level 3, HP 22/40. Saved 5 min ago."
+## "In battle, place 4 of 9. Level 3, HP 22/40. Saved 5 min ago."; the campaign: "Part One: The Town. Level
+## 1. Saved just now."
 func _describe(m: Dictionary) -> String:
+	if m.get("campaign", false):
+		return "%s. Level %d. Saved %s." % [m["where"], m["level"], SaveGame.age(int(m.get("saved_at", 0)))]
 	var lv := "Level %d, " % int(m["level"]) if m.has("level") else ""
 	return "%s, place %d of %d. %sHP %d/%d. Saved %s." % [m["where"], maxi(1, int(m["place"])), m["places"],
 		lv, m["hp"], m["max_hp"], SaveGame.age(int(m.get("saved_at", 0)))]
@@ -182,7 +176,7 @@ func _slots() -> void:
 	for i in SaveGame.SLOTS:
 		var m := SaveGame.meta(i)
 		if m.is_empty():
-			opts.append(["Slot %d: empty" % (i + 1), "Start a new quick fight here.", _new_run_in.bind(i)])
+			opts.append(["Slot %d: empty" % (i + 1), "Start the campaign or a quick fight here.", _new_in.bind(i)])
 		else:
 			opts.append(["Slot %d: %s" % [i + 1, m["hero"]], _describe(m), _slot_menu.bind(i), m.get("army", [])])
 	opts.append(["Back", "", _title])
@@ -196,7 +190,8 @@ func _slot_menu(i: int) -> void:
 		return
 	_menu("Slot %d" % (i + 1), "%s. %s" % [m["hero"], _describe(m)], [
 		["Continue", "", _resume.bind(i)],
-		["Abandon this run", "The run is lost and the slot is free again.", _confirm_abandon.bind(i)],
+		["Abandon this %s" % ("campaign" if m.get("campaign", false) else "run"), "It is lost and the slot is free again.",
+			_confirm_abandon.bind(i)],
 		["Back", "", _slots]])
 
 
@@ -209,6 +204,20 @@ func _confirm_abandon(i: int) -> void:
 func _abandon(i: int) -> void:
 	SaveGame.erase(i)
 	_slots()
+
+
+## An empty slot: the campaign (the main game, from Chapter 0) or a quick fight.
+func _new_in(i: int) -> void:
+	_menu("Slot %d" % (i + 1), "What will you play?", [
+		["The campaign", "Chapter 0: Rook's story, which teaches the game.", _start_campaign.bind(i)],
+		["Quick fight", "One hero's march across a shattered land, to the Grey Emperor's keep.", _new_run_in.bind(i)],
+		["Back", "", _slots]])
+
+
+func _start_campaign(i: int) -> void:
+	RunState.slot = i
+	RunState.new_campaign(0, _url_seed())
+	_campaign_step()
 
 
 func _new_run_in(i: int) -> void:
@@ -416,6 +425,16 @@ func _show_stage() -> void:
 			_menu("Campfire", "Your company rests. You recover %d HP.%s" % [st["amount"], pot], [["March on", "", _march_on]])
 		"end":
 			_show_end(st)
+		"card":
+			_menu(st["title"], st["body"], [["Continue", "", _go.bind(st["next"])]], "banners")
+		"scene":
+			_show_scene(st)
+		"advance":
+			_campaign_next()
+		"retreat":
+			_show_retreat(st)
+		"chapter_end":
+			_menu(st["title"], st["body"], [["Back to title", "", _title]], "banners")
 		_:
 			_show_map()
 
@@ -451,13 +470,18 @@ func _on_node(p: Vector2i) -> void:
 			_go({"screen": "shrine", "offers": RunState.relic_offers(2)})
 
 
-## A battle starts fresh from its enemy, or resumes from its last checkpoint.
+## A battle starts fresh from its enemy, or resumes from its last checkpoint. A campaign battle names its
+## setup in the chapter (Chapters) and starts at full HP.
 func _show_battle(st: Dictionary) -> void:
 	var b := BattleScreen.new()
-	var label: String = str(st["type"]).capitalize()
+	var camp := st.has("campaign")
+	var def: Dictionary = Chapters.battle(RunState.campaign.chapter, st["campaign"]) if camp else {}
+	var label: String = str(def.get("label", "Battle")) if camp else str(st["type"]).capitalize()
 	var snap: Dictionary = st.get("snapshot", {})
 	if snap.is_empty():
-		var e: Dictionary = st["enemy"]
+		var e: Dictionary = Campaign.enemy(def["enemy"]) if camp else st["enemy"]
+		if camp:
+			RunState.hp = RunState.max_hp
 		var player := BattleSide.new(RunState.hero.name, RunState.mods(), RunState.army_list(),
 			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero.ability, RunState.level)
 		player.items = RunState.equip.battle_items()
@@ -466,7 +490,7 @@ func _show_battle(st: Dictionary) -> void:
 		var elv := int(e.get("level", 1))
 		var enemy := BattleSide.new(e["name"], e["mods"], e["army"], e["hp"], e["hp"], RunState.rng, e["ability"],
 			elv)
-		enemy.levels = GameData.troop_levels(GameData.slot_counts(e["army"]).keys(), elv)
+		enemy.levels = e["levels"] if e.has("levels") else GameData.troop_levels(GameData.slot_counts(e["army"]).keys(), elv)
 		b.setup(player, enemy, label)
 	else:
 		b.setup(BattleSide.from_dict(snap["sides"][0], RunState.rng),
@@ -474,7 +498,11 @@ func _show_battle(st: Dictionary) -> void:
 		b.resume = snap
 	# Bound to this battle: one that was left (Save and quit) may still finish an animation before it is
 	# freed, and must not save over the run or end it.
-	b.finished.connect(_battle_done.bind(str(st["type"]), b))
+	if camp:
+		b.finished.connect(_campaign_battle_done.bind(b))
+		b.player_ready.connect(_on_player_ready.bind(b))
+	else:
+		b.finished.connect(_battle_done.bind(str(st["type"]), b))
 	b.checkpoint.connect(_on_checkpoint.bind(b))
 	b.menu_requested.connect(_pause)
 	Sound.music("battle")
@@ -673,6 +701,132 @@ func _show_shrine(st: Dictionary) -> void:
 		opts.append(["Take the %s (costs 6 HP)" % d.name, d.desc, _take_relic.bind(r, 6)])
 	opts.append(["Leave it be", "", _march_on])
 	_menu("Forgotten Shrine", "An old altar hums. Its gifts are paid for in blood.", opts)
+
+
+# ---------------------------------------------------------------- the campaign
+
+## The campaign's current step (Chapters), as a stage: saved, then shown.
+func _campaign_step() -> void:
+	var c: Campaign = RunState.campaign
+	var s := c.current()
+	match str(s.get("kind", "end")):
+		"card":
+			if s.has("part"):
+				c.part = s["part"]
+			_go({"screen": "card", "title": s["title"], "body": s.get("body", ""), "next": {"screen": "advance"}})
+		"scene":
+			_go({"screen": "scene", "id": s["id"]})
+		"hero":
+			_hero_step(s)
+		"battle":
+			_go({"screen": "battle", "campaign": s["id"]})
+		_:
+			_go({"screen": "chapter_end", "title": s.get("title", "The end"), "body": s.get("body", "")})
+
+
+## The step is done: on to the next. (Saved as an "advance" stage first, so a save made in between moves on
+## once when it is loaded.)
+func _campaign_next() -> void:
+	RunState.campaign.step += 1
+	_campaign_step()
+
+
+## The hero as the story finds them: the army set, then the level screen if levels were gained (a talent
+## pick for each), or a card if only the army grew. Every step starts at full HP.
+func _hero_step(s: Dictionary) -> void:
+	var raised := 0
+	for id in s.get("troops", {}):
+		if int(s["troops"][id]) > RunState.campaign.troop_level(id):
+			raised = maxi(raised, int(s["troops"][id]))
+	var joined: Array = RunState.set_army(s)
+	var up: Dictionary = RunState.gain_levels(maxi(0, int(s.get("level", RunState.level)) - RunState.level))
+	up["joined"] = joined
+	up["troops"] = raised
+	RunState.hp = RunState.max_hp
+	var next := {"screen": "advance"}
+	if up["to"] > up["from"]:
+		_go({"screen": "levelup", "up": up, "next": next, "picks": up["to"] - up["from"],
+			"offers": RunState.talent_offers()})
+	elif not joined.is_empty() or raised > 0:
+		var lines: Array = []
+		for j in joined:
+			var n: String = GameData.unit(j[0]).name
+			lines.append(("A %s joins your army." % n) if int(j[1]) == 1 else ("%d %ss join your army." % [j[1], n]))
+		if raised > 0:
+			lines.append("Your troops train to level %d." % raised)
+		_go({"screen": "card", "title": "Your army grows", "body": " ".join(lines), "next": next})
+	else:
+		_go(next)
+
+
+func _show_scene(st: Dictionary) -> void:
+	Sound.music("camp")
+	var t := TalkScreen.new().setup(Chapters.scene(RunState.campaign.chapter, st["id"]))
+	t.finished.connect(_go.bind({"screen": "advance"}))
+	_swap(t)
+
+
+## Won: the gold and levels it gives, then on. Lost: no game over in the campaign; the company falls back and
+## the battle is offered again, as if it hadn't been fought (potions used in it come back).
+func _campaign_battle_done(won: bool, hp_left: int, b: Node) -> void:
+	if b != current:
+		return
+	var id: String = RunState.stage["campaign"]
+	var def := Chapters.battle(RunState.campaign.chapter, id)
+	if not won:
+		RunState.hp = RunState.max_hp
+		_go({"screen": "retreat", "id": id})
+		return
+	RunState.hp = hp_left
+	var broke: Array = RunState.equip.after_battle(b.sides[0].items)
+	var next := {"screen": "advance"}
+	var lv := int(def.get("levels", 0))
+	if lv > 0:
+		var up: Dictionary = RunState.gain_levels(lv)
+		if up["to"] > up["from"]:
+			next = {"screen": "levelup", "up": up, "next": next, "picks": up["to"] - up["from"],
+				"offers": RunState.talent_offers()}
+	var gold := int(def.get("gold", 0))
+	if gold > 0 or not broke.is_empty():
+		RunState.campaign.gold += gold
+		var body := ("The spoils come to %d gold (%d in the war chest)." % [gold, RunState.campaign.gold]) if gold > 0 else ""
+		if not broke.is_empty():
+			body += " Worn out: %s." % ", ".join(broke)
+		next = {"screen": "card", "title": "Victory!", "body": body.strip_edges(), "next": next}
+	_go(next)
+
+
+func _show_retreat(st: Dictionary) -> void:
+	var def := Chapters.battle(RunState.campaign.chapter, st["id"])
+	_menu("Retreat", str(def.get("lost", "Your company falls back to regroup.")),
+		[["Try again", "", _go.bind({"screen": "battle", "campaign": st["id"]})]])
+
+
+## A scene that cuts into a campaign battle when the player's turn of its number begins, once (the stage
+## keeps the ones "seen", so a resumed battle doesn't play it again). The battle waits under it.
+func _on_player_ready(n: int, b: Node) -> void:
+	if b != current or overlay != null:
+		return
+	var st: Dictionary = RunState.stage
+	var evs: Array = Chapters.battle(RunState.campaign.chapter, st["campaign"]).get("events", [])
+	var seen: Array = st.get("seen", [])
+	for i in evs.size():
+		if int(evs[i]["turn"]) != n or seen.has(i):
+			continue
+		seen.append(i)
+		st["seen"] = seen
+		RunState.save()
+		b.set_paused(true)
+		var t := TalkScreen.new().setup(Chapters.scene(RunState.campaign.chapter, evs[i]["scene"]))
+		t.finished.connect(_event_done.bind(b))
+		_show_overlay(t)
+		return
+
+
+func _event_done(b: Node) -> void:
+	_close_overlay()
+	if b == current:
+		b.set_paused(false)
 
 
 ## On the web build, "?seed=1234" in the URL makes a run repeatable (handy for bug reports).

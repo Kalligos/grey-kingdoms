@@ -12,6 +12,7 @@ var champion := "" ## enemies: the champion they field at elite places and the k
 var mods: Dictionary = {} ## its passive: numbers and rule effects (see GameData, above HERO_DATA)
 var passive_desc := ""
 var ability := "" ## GameData.ABILITIES
+var campaign := false ## a hero the campaign follows, not offered in the quick fight (Rook)
 
 
 ## "Marshal Ilsa the Unbending"

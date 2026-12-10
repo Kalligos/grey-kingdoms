@@ -1192,6 +1192,32 @@ func _init() -> void:
 	it_flags.start_turn()
 	check(it_first == 4 and it_flags.actions_per_turn() == 3, "Signal Flags: +1 action on the first turn")
 
+	# The campaign (2026-12-10): the chapter scripts hold together, and its progress saves
+	for problem in Chapters.check(0):
+		check(false, "Chapter 0: %s" % problem)
+	check(Chapters.check(9) == ["no chapter 9"], "a chapter that doesn't exist is reported")
+	check(not GameData.hero_ids().has("rook") and GameData.hero_ids(true).has("rook"),
+		"Rook is the campaign's: not offered in the quick fight")
+	var cg := Campaign.new()
+	check(cg.current().get("kind") == "card", "Chapter 0 opens on a title card")
+	cg.step = 3
+	cg.gold = 30
+	cg.raise_troops({"spear": 2, "knight": 9})
+	cg.raise_troops({"spear": 1})
+	check(cg.troop_level("spear") == 2 and cg.troop_level("knight") == GameData.MAX_UNIT_LEVEL
+		and cg.troop_level("archer") == 1, "troop levels only go up, within the cap, from 1")
+	var cg2 := Campaign.from_dict(cg.to_dict())
+	check(cg2.to_dict() == cg.to_dict() and cg2.current() == cg.current(), "the campaign's progress saves")
+	cg.step = 999
+	check(cg.current().is_empty(), "past the last step there is none")
+	var ce := Campaign.enemy({"name": "E", "slots": ["spear", "brute", "archer"], "per_slot": 4, "big": {"wodewose": 1},
+		"level": 3, "hp_share": 0.5, "troops": {"brute": 4}})
+	check(ce["army"].size() == 13 and ce["army"].count("wodewose") == 1 and ce["hp"] == GameData.hero_hp(3, 0.5)
+		and ce["levels"]["brute"] == 4 and ce["levels"]["spear"] == GameData.troop_level("spear", 3)
+		and ce["ability"] == "", "a campaign enemy: its army, HP share and troop levels")
+	var bad: Array = Chapters._check_scene("s", {"top": ["hadrik"], "bottom": ["nobody"], "lines": [["rook", ""]]})
+	check(bad.size() == 3, "a scene with a stranger, a speaker not in it and an empty line: %s" % str(bad))
+
 	# AI vs AI full battles terminate
 	var wins := [0, 0]
 	var total_turns := 0

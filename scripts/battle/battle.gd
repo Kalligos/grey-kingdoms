@@ -23,6 +23,9 @@ extends Node2D
 signal finished(won: bool, hp_left: int)
 signal checkpoint(snap: Dictionary)
 signal menu_requested
+## The player may act (after the checkpoint), with the number of the player's turn: the campaign cuts its
+## scenes in here (main.gd pauses the battle while one plays).
+signal player_ready(turn_no: int)
 
 const PX := PixelArt.SCALE ## design units per art pixel
 const AW := 180 ## art pixels across
@@ -228,13 +231,14 @@ func _set_ready() -> void:
 	busy = false
 	if turn == PLAYER and not over:
 		checkpoint.emit(_snapshot({"turn": PLAYER, "phase": "ready", "actions": actions}))
+		player_ready.emit(sides[PLAYER].side_turns)
 	_drain(PLAYER)
 	_drain(ENEMY)
 	queue_redraw()
 	var q := queued
 	queued = []
 	for e in q:
-		if _my_turn():
+		if _my_turn() and not paused:
 			_touch(e[0], e[1])
 
 
