@@ -51,9 +51,19 @@ func _title() -> void:
 	opts.append(["Save slots", "Start a new run, or carry on with another.", _slots])
 	opts.append(["How to play", "", _how_to.bind(0, _title)])
 	opts.append(["Settings", "", _settings])
+	opts.append(["Campaign test", "A first look at a conversation in the campaign.", _talk_test])
 	_menu("Records of the\nGrey Kingdoms",
 		"A tactical column-battler prototype. Line up your troops into charging attacks and walls, march across a shattered land, and see how far one hero can get.\n\nPlaying as %s." % Profile.player_name(),
 		opts, "banners")
+
+
+## A first test of a campaign conversation (2026-12-10): two woodcut portraits that blink and talk. Back to
+## the title after the last line.
+func _talk_test() -> void:
+	Sound.music("camp")
+	var t := TalkScreen.new()
+	t.finished.connect(_title)
+	_swap(t)
 
 
 ## Asked on first launch: the name goes with every save, so playtest reports show who played.

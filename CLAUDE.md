@@ -74,6 +74,11 @@ and README.md for how to run, test and deploy.
   dragging through the battle's own touch code, so a demo always looks like the real game. It saves
   nothing, skips the turn's RNG seed (`_seed_turn`), its enemy only ends its turn, and its sounds play
   quieter (`Sound.damp_db`). `MenuScreen.with_demo` renders it in a SubViewport and shows strips of it.
+- Campaign talk test (user, 2026-12-10, a first look): `scripts/screens/talk_screen.gd`, `TalkScreen`, Rook (the
+  player, bottom left) and his lieutenant Hadrik (top right) talking, from the title's "Campaign test". The
+  portraits (`scripts/art/portraits.gd`, `Portraits`) are engraved after Urs Graf the Elder (user) at a pixel a
+  design unit, with eyes and mouths that blink and talk. Node scripts in `tools/portraits` paint them
+  (`node preview.js <who> <dir>`) and `node bake.js` writes `scripts/art/portrait_data.gd` (generated: don't edit).
 
 ## Commands
 ```
