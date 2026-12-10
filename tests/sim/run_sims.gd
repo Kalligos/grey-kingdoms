@@ -4,6 +4,7 @@ extends SceneTree
 ## third argument; "L" gives each side the hero HP of its level, GameData.hero_hp).
 ##   godot --headless --path . -s tests/sim/run_sims.gd -- [battles per config] [config keys, e.g. A,D] [hero HP]
 ##     [AI settings, e.g. discount=0.97,weight=1.5; from=90 starts at seed 90 (keep it a multiple of 9);
+##     tidehold=N / bashhold=N: when the AI uses Turning Tide / Shield Bash (BattleSide.tide_hold, bash_hold);
 ##     hero=ilsa plays only the seeds where the player heroes' side is that hero (a third of them);
 ##     lv=5 plays every config at that hero level as the quick fight has it: troops trained with the hero,
 ##     elites from level 3 and the champion from 4 (GameData.troop_level)]
@@ -172,9 +173,10 @@ func _init() -> void:
 				"hero": only_hero = GameData.hero_ids().find(p[1])
 				"lv": force_level = int(p[1])
 				"tidehold": BattleSide.tide_hold = int(p[1])
-	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f, tide hold %d%s" % [
+				"bashhold": BattleSide.bash_hold = float(p[1])
+	print("%d battles per rule, %s HP per side, AI beam %d, weight %.2f, discount %.2f, lethal %.0f, tide hold %d, bash hold %.1f%s" % [
 		n, "level" if hp_by_level else str(hp), BattleAI.beam, BattleAI.forecast_weight, BattleAI.discount,
-		BattleAI.lethal, BattleSide.tide_hold, (", hero level %d" % force_level) if force_level > 0 else ""])
+		BattleAI.lethal, BattleSide.tide_hold, BattleSide.bash_hold, (", hero level %d" % force_level) if force_level > 0 else ""])
 	var configs: Array = CONFIGS.duplicate()
 	for hid in GameData.hero_ids():
 		for tid in GameData.talent_ids(hid):

@@ -164,8 +164,15 @@ static func _load() -> void:
 	_boss = HeroDef.new().fill("emperor", BOSS_DATA) as HeroDef
 	for id in ARMY_DATA:
 		_armies.append(ArmyDef.new().fill(id, ARMY_DATA[id]))
-	for id in RELIC_DATA:
-		_items[id] = ItemDef.new().fill(id, RELIC_DATA[id])
+	for tbl in [[RELIC_DATA, "relic"], [GEAR_DATA, "gear"], [POTION_DATA, "potion"]]:
+		for id in tbl[0]:
+			var it := ItemDef.new().fill(id, tbl[0][id]) as ItemDef
+			it.kind = tbl[1]
+			if it.kind == "gear":
+				it.durability = GEAR_DURABILITY
+			if it.kind == "potion":
+				it.affinity = 0
+			_items[id] = it
 	for id in TALENT_DATA:
 		_talents[id] = TalentDef.new().fill(id, TALENT_DATA[id])
 
@@ -238,8 +245,18 @@ static func item(id: String) -> ItemDef:
 
 ## Every relic, in the tables' order.
 static func relic_ids() -> Array:
+	return item_ids("relic")
+
+
+## Every item of a kind ("relic", "gear", "potion"), in the tables' order.
+static func item_ids(kind: String) -> Array:
 	_load()
-	return _items.keys().filter(func(id: String) -> bool: return _items[id].kind == "relic")
+	return _items.keys().filter(func(id: String) -> bool: return _items[id].kind == kind)
+
+
+static func has_item(id: String) -> bool:
+	_load()
+	return _items.has(id)
 
 
 static func talent(id: String) -> TalentDef:
@@ -384,7 +401,7 @@ static func ability_desc(ability: String, level: int) -> String:
 	var d: String = ABILITIES[ability]["desc"]
 	return d % ability_power(ability, level) if d.contains("%d") else d
 
-## Mods are summed from hero + relics. Most keys are plain numbers the rules read:
+## Mods are summed from hero + relics + gear + talents. Most keys are plain numbers the rules read:
 ## wall_hp (flat: the sims only), wall_share (fraction added to wall strength), wall_mend (share of their lost strength walls win back at the side's turn start; an Effect), wall_merge (walls merge up
 ## to 2 + this x a single wall), power_bonus (fraction), power_plus (flat, added to every formation; the
 ## sims only), empowered_bonus / link_bonus (fractions added to the constants), charge_minus, actions,
@@ -397,7 +414,9 @@ static func ability_desc(ability: String, level: int) -> String:
 ## to formations of troops of that role), charge_minus_fast / _heavy / _special (turns off their charge),
 ## rage (share added to formations made while the hero is below half HP), elite_charge_minus, wall_meter
 ## / reinforce_meter (share of the meter each wall raised / each reinforce that brings units fills, at
-## least 1), meter_on_hurt (share of the damage the hero takes that fills the meter), dismiss_burn (a
+## least 1), meter_on_hurt (share of the damage the hero takes that fills the meter), big_start (share added
+## to the power elites and champions start charging at, BIG_START), first_actions (actions added to the
+## side's first turn), dismiss_burn (a
 ## dismissed unit burns the first enemy piece in its column for this share of the hero's full HP; the
 ## battle passes it on, BattleSide.burn_columns). Content uses shares, not flat numbers, so every power
 ## works at every level (the user, 2026-12-05).
@@ -445,15 +464,68 @@ const BOSS_DATA := {"name": "The Grey Emperor", "mods": {"power_bonus": 0.15, "w
 	"slots": ["brute", "shield", "rider", "spear"], "elite": "knight", "champion": "castellan",
 	"ability": "tide"}
 
+## Equipment (first draft, 2026-12-10; DESIGN.md, Heroes, Equipment): ItemDef. Relics last; worn relics
+## and gear take "affinity" points (Equipment.points_at), so the strongest crowd out others. A relic with
+## a "use" has a power, once a battle (BattleSide.use_item); "target" is what the player taps for it.
 const RELIC_DATA := {
-	"iron_banner": {"name": "Iron Banner", "desc": "Walls are half as strong again.", "mods": {"wall_share": 0.5}},
-	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}},
-	"whetstone": {"name": "Whetstone", "desc": "Formations hit 15% harder.", "mods": {"power_bonus": 0.15}},
-	"quick_horn": {"name": "Quick Horn", "desc": "Formations charge 1 turn faster (min 1).", "mods": {"charge_minus": 1}},
+	"iron_banner": {"name": "Iron Banner", "desc": "Walls are half as strong again.", "mods": {"wall_share": 0.5},
+		"affinity": 2},
+	"war_drums": {"name": "War Drums", "desc": "+1 action every turn.", "mods": {"actions": 1}, "affinity": 3},
+	"whetstone": {"name": "Whetstone", "desc": "Formations hit 15% harder.", "mods": {"power_bonus": 0.15},
+		"affinity": 2},
+	"quick_horn": {"name": "Quick Horn", "desc": "Formations charge 1 turn faster (min 1).", "mods": {"charge_minus": 1},
+		"affinity": 3},
 	"mana_shard": {"name": "Mana Shard", "desc": "Start each battle with half the meter.", "mods": {"start_meter": 0.5}},
 	"field_medic": {"name": "Field Medic", "desc": "Heal a tenth of your HP after each victory.",
 		"mods": {"heal_after": 0.1}},
-	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a twelfth of the meter.", "mods": {"meter_gain": 0.08}},
+	"runed_stone": {"name": "Runed Stone", "desc": "Each strike adds a twelfth of the meter.", "mods": {"meter_gain": 0.08},
+		"affinity": 2},
+	# relics with a power, once a battle
+	"war_bell": {"name": "War Bell", "desc": "Once a battle: one of your charging banners strikes now.",
+		"use": "bell", "target": "my_banner", "affinity": 2},
+	"lodestone": {"name": "Lodestone",
+		"desc": "Once a battle: move any unit, not just the back one, to the back of another column.",
+		"use": "lodestone", "target": "my_unit"},
+	"masons_hammer": {"name": "Mason's Hammer", "desc": "Once a battle: a wall rises at the front of a column you tap.",
+		"use": "hammer", "target": "my_col"},
+	"horn_of_recall": {"name": "Horn of Recall",
+		"desc": "Once a battle: your idle units go back to the reserve and fresh ones are called in, free.",
+		"use": "recall"},
+	"hourglass": {"name": "Hourglass", "desc": "Once a battle: take back your last action.", "use": "undo",
+		"affinity": 2},
+}
+
+## Gear wears out: it loses 1 durability for each battle fought and breaks at 0. It is stronger than a
+## relic of its kind, as it doesn't last (first draft, 2026-12-10: the user will see how they feel).
+const GEAR_DATA := {
+	"tempered_blades": {"name": "Tempered Blades", "desc": "Formations hit 25% harder.", "mods": {"power_bonus": 0.25},
+		"affinity": 2},
+	"spiked_pavises": {"name": "Spiked Pavises", "desc": "Walls hit back for a quarter of what they take.",
+		"mods": {"wall_thorns": 0.25}},
+	"fresh_horses": {"name": "Fresh Horses", "desc": "Heavy troops charge a turn faster.",
+		"mods": {"charge_minus_heavy": 1}, "affinity": 2},
+	"fletchers_sheaf": {"name": "Fletcher's Sheaf", "desc": "Fast troops hit 25% harder.", "mods": {"power_fast": 0.25}},
+	"barding": {"name": "Barding", "desc": "Elites and champions start charging at three quarters of their power, not half.",
+		"mods": {"big_start": 0.25}, "affinity": 2},
+	"signal_flags": {"name": "Signal Flags", "desc": "+1 action on your first turn of each battle.",
+		"mods": {"first_actions": 1}},
+}
+const GEAR_DURABILITY := 3
+
+## Potions: single use, from the satchel in battle, costing no action (first draft, 2026-12-10: all six
+## to try; Firepot and Smoke Pot may prove too strong, see DESIGN.md).
+const POTION_DATA := {
+	"healing_draught": {"name": "Healing Draught", "desc": "Heals a quarter of your HP.", "use": "heal", "amount": 0.25},
+	"firepot": {"name": "Firepot",
+		"desc": "Tap an enemy column with pieces: the first burns for a quarter of your level's hero HP.",
+		"use": "firepot", "amount": 0.25, "target": "foe_col"},
+	"haste": {"name": "Draught of Haste", "desc": "+2 actions now.", "use": "haste", "amount": 2},
+	"smoke_pot": {"name": "Smoke Pot", "desc": "Every enemy charging banner waits a turn longer.", "use": "smoke",
+		"amount": 1},
+	"masons_lime": {"name": "Mason's Lime",
+		"desc": "Your walls grow half as strong again, up to the most two walls can merge to.", "use": "lime",
+		"amount": 0.5},
+	"spirit_tonic": {"name": "Spirit Tonic", "desc": "Fills a third of your meter.", "use": "tonic", "amount": 0.34},
 }
 
 ## Talents (first draft, 2026-12-08): each level a hero gains offers 2 at random from its own pool (TalentDef).

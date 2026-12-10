@@ -11,6 +11,7 @@ const BattleScreen := preload("res://scripts/battle/battle.gd")
 const DemoScreen := preload("res://scripts/battle/demo_battle.gd")
 ## Bind wounds heals this share of the hero's HP (it was 5 HP when heroes had about 30).
 const WOUNDS_SHARE := 0.15
+const ITEMS_PER_PAGE := 4 ## the equipment pages' plates
 
 var current: Node = null
 var overlay: Node = null ## the pause menu over a battle or the map
@@ -253,26 +254,94 @@ func _pause() -> void:
 func _pause_menu() -> void:
 	_show_overlay(MenuScreen.new().setup("Paused", "Your progress is saved as you play.", [
 		["Resume", "", _unpause],
-		["Your hero", "Level, passive, ability, talents and relics.", _hero_page],
+		["Your hero", "Level, passive, ability, talents and equipment.", _hero_page],
 		["How to play", "", _how_to.bind(0, _pause_menu, true)],
 		["Settings", "", _settings.bind(true)],
 		["Save and quit", "Back to the title. Continue from the same moment later.", _title]]))
 
 
-## The hero of the run as it stands: level, HP, passive and ability, then its talents and relics.
+## The hero of the run as it stands: level, HP, passive and ability, then its talents and equipment.
 func _hero_page() -> void:
 	var h := RunState.hero
 	var ab: Dictionary = GameData.ABILITIES[h.ability]
 	var body := "Level %d.\nPassive: %s\n%s: %s" % [RunState.level, h.passive_desc, ab["name"],
 		GameData.ability_desc(h.ability, RunState.level)]
 	var tal: Array = RunState.talents.map(func(t): return GameData.talent(t).name)
-	var rel: Array = RunState.relics.map(func(r): return GameData.item(r).name)
+	var worn: Array = RunState.equip.worn.map(func(e): return GameData.item(e["id"]).name)
 	_show_overlay(MenuScreen.new().setup(h.full_name(), body, [
 		["Talents (%d)" % tal.size(), ", ".join(tal) if not tal.is_empty() else "One to pick at every level.",
 			_list_page.bind("Talents", RunState.talents.map(func(t): return GameData.talent(t)))],
-		["Relics (%d)" % rel.size(), ", ".join(rel) if not rel.is_empty() else "Elites and shrines give them.",
-			_list_page.bind("Relics", RunState.relics.map(func(r): return GameData.item(r)))],
+		["Equipment", ", ".join(worn) if not worn.is_empty() else "Nothing worn yet.", _equip_page],
 		["Back", "", _pause_menu]]))
+
+
+## What the hero wears and carries: the slots and affinity points, then the worn items, the belt and the
+## pack, each a page. Out of battle a tap wears or takes off; in battle they can only be looked at.
+func _equip_page() -> void:
+	var q := RunState.equip
+	var s := Equipment.slots_at(RunState.level)
+	var either := "" if int(s["either"]) == 0 else ", %d for either" % s["either"]
+	var body := "Level %d: %d relic slot, %d gear slot%s. Affinity: %d of %d used." % [RunState.level,
+		s["relic"], s["gear"], either, q.points_used(), Equipment.points_at(RunState.level)]
+	if _in_battle():
+		body += " Change it after the battle."
+	var names := func(ids: Array) -> String:
+		return ", ".join(ids.map(func(id): return GameData.item(id).name)) if not ids.is_empty() else "Empty."
+	_show_overlay(MenuScreen.new().setup("Equipment", body, [
+		["Worn (%d)" % q.worn.size(), names.call(q.worn.map(func(e): return e["id"])), _items_page.bind("worn", 0)],
+		["Belt (%d/%d)" % [q.belt.size(), Equipment.BELT], names.call(q.belt), _items_page.bind("belt", 0)],
+		["Pack (%d)" % RunState.pack.size(), names.call(RunState.pack.map(func(e): return e["id"])),
+			_items_page.bind("pack", 0)],
+		["Back", "", _hero_page]]))
+
+
+
+## The worn items, the belt or the pack, a plate each, ITEMS_PER_PAGE at a time.
+func _items_page(which: String, from: int) -> void:
+	var q := RunState.equip
+	var ids: Array = {"worn": q.worn.map(func(e): return e["id"]), "belt": q.belt,
+		"pack": RunState.pack.map(func(e): return e["id"])}[which]
+	var entries: Array = {"worn": q.worn, "belt": q.belt.map(func(id): return {"id": id}), "pack": RunState.pack}[which]
+	var opts: Array = []
+	for i in range(from, mini(ids.size(), from + ITEMS_PER_PAGE)):
+		var d := GameData.item(ids[i])
+		var label := d.name
+		if entries[i].has("left"):
+			label += " (%d battle%s left)" % [entries[i]["left"], "" if int(entries[i]["left"]) == 1 else "s"]
+		var desc := d.desc
+		if d.kind != "potion":
+			desc += " Affinity %d." % d.affinity
+		var tap := _items_page.bind(which, from)
+		if not _in_battle():
+			match which:
+				"worn":
+					desc += " Tap to take it off."
+					tap = _equip_change.bind(RunState.take_off.bind(i), which, from)
+				"belt":
+					desc += " Tap to put it in the pack."
+					tap = _equip_change.bind(RunState.unbelt.bind(i), which, from)
+				"pack":
+					var why := q.why_not(ids[i], RunState.level)
+					desc += (" " + why) if why != "" else (" Tap to put it on the belt." if d.kind == "potion" else " Tap to wear it.")
+					tap = _equip_change.bind(RunState.wear_from_pack.bind(i), which, from)
+		opts.append([label, desc, tap])
+	if from + ITEMS_PER_PAGE < ids.size():
+		opts.append(["More", "", _items_page.bind(which, from + ITEMS_PER_PAGE)])
+	opts.append(["Back", "", _equip_page])
+	var title: String = {"worn": "Worn", "belt": "Belt", "pack": "Pack"}[which]
+	_show_overlay(MenuScreen.new().setup(title, "Nothing here." if ids.is_empty() else "", opts))
+
+
+## Wears, takes off or moves an item (change), saves, and shows the page again.
+func _equip_change(change: Callable, which: String, from: int) -> void:
+	change.call()
+	RunState.save()
+	var n: int = {"worn": RunState.equip.worn.size(), "belt": RunState.equip.belt.size(), "pack": RunState.pack.size()}[which]
+	_items_page(which, mini(from, maxi(0, (n - 1) / ITEMS_PER_PAGE * ITEMS_PER_PAGE)))
+
+
+func _in_battle() -> bool:
+	return str(RunState.stage.get("screen", "")) == "battle"
 
 
 ## Talents or relics, a line each: "Masonry: Walls are a quarter stronger."
@@ -323,12 +392,18 @@ func _show_stage() -> void:
 			_show_pick_slot(st)
 		"relics":
 			_show_relics(st)
+		"armourer":
+			_show_armourer(st)
 		"shrine":
 			_show_shrine(st)
 		"levelup":
 			_show_levelup(st)
 		"camp":
-			_menu("Campfire", "Your company rests. You recover %d HP." % st["amount"], [["March on", "", _march_on]])
+			var pot := ""
+			if st.has("potion"):
+				pot = " The cook brews you a %s%s." % [GameData.item(st["potion"]).name,
+					" (in your pack: the belt is full)" if st.get("went") == "pack" else ""]
+			_menu("Campfire", "Your company rests. You recover %d HP.%s" % [st["amount"], pot], [["March on", "", _march_on]])
 		"end":
 			_show_end(st)
 		_:
@@ -358,7 +433,10 @@ func _on_node(p: Vector2i) -> void:
 		"rest":
 			var amount := int(RunState.max_hp * 0.35)
 			RunState.heal(amount)
-			_go({"screen": "camp", "amount": amount})
+			var pot := RunState.potion_offer()
+			_go({"screen": "camp", "amount": amount, "potion": pot, "went": RunState.take(pot)})
+		"armourer":
+			_go({"screen": "armourer", "offers": RunState.gear_offers(3)})
 		"shrine":
 			_go({"screen": "shrine", "offers": RunState.relic_offers(2)})
 
@@ -372,6 +450,7 @@ func _show_battle(st: Dictionary) -> void:
 		var e: Dictionary = st["enemy"]
 		var player := BattleSide.new(RunState.hero.name, RunState.mods(), RunState.army_list(),
 			RunState.hp, RunState.max_hp, RunState.rng, RunState.hero.ability, RunState.level)
+		player.items = RunState.equip.battle_items()
 		player.slots = GameData.slot_counts(RunState.slots)
 		player.levels = RunState.troop_levels()
 		var elv := int(e.get("level", 1))
@@ -407,10 +486,11 @@ func _battle_done(won: bool, hp_left: int, type: String, b: Node) -> void:
 		_go({"screen": "end", "won": false})
 		return
 	RunState.heal(roundi(float(RunState.mods().get("heal_after", 0.0)) * RunState.max_hp))
+	var broke: Array = RunState.equip.after_battle(b.sides[0].items) # potions spent, gear worn
 	if type == "boss":
 		_go({"screen": "end", "won": true})
 		return
-	var spoils := _units_stage("Victory!", "Survivors of the field ask to join you.", 1)
+	var spoils := _units_stage("Victory!", "Survivors of the field ask to join you.", 1, true)
 	if type == "elite":
 		var offers := RunState.relic_offers(3)
 		if offers.is_empty():
@@ -418,6 +498,8 @@ func _battle_done(won: bool, hp_left: int, type: String, b: Node) -> void:
 		else:
 			spoils = {"screen": "relics", "title": "Elite defeated!",
 				"body": "Among the spoils you find something of power.", "offers": offers}
+	if not broke.is_empty():
+		spoils["body"] += " Worn out: %s." % ", ".join(broke)
 	var up := RunState.gain_levels(int(RunState.LEVELS_FOR.get(type, 0)))
 	if up["to"] > up["from"]:
 		_go({"screen": "levelup", "up": up, "next": spoils, "picks": up["to"] - up["from"],
@@ -477,8 +559,10 @@ func _show_end(st: Dictionary) -> void:
 
 ## Every core slot gives the same number of units (GameData.SLOTS), so troops join as a Muster (count
 ## more in every slot) or retrain one slot as a new troop. The offers are rolled here, once.
-func _units_stage(title: String, body: String, count: int) -> Dictionary:
-	return {"screen": "units", "title": title, "body": body, "count": count, "offers": RunState.unit_offers(2)}
+## An ordinary battle's spoils also offer a potion.
+func _units_stage(title: String, body: String, count: int, potion: bool = false) -> Dictionary:
+	return {"screen": "units", "title": title, "body": body, "count": count, "offers": RunState.unit_offers(2),
+		"potion": RunState.potion_offer() if potion else ""}
 
 
 func _show_units(st: Dictionary) -> void:
@@ -495,6 +579,10 @@ func _show_units(st: Dictionary) -> void:
 			"%s  (ATK %d, HP %d, charge %d)" % [d.desc, GameData.stat(uid, "atk", lv), GameData.stat(uid, "hp", lv),
 				d.charge],
 			_go.bind({"screen": "pick_slot", "uid": uid, "from": st}), [[uid, 0]]])
+	if str(st.get("potion", "")) != "":
+		var pd := GameData.item(st["potion"])
+		opts.append(["Take a %s" % pd.name, pd.desc + (" (The belt is full: it goes in your pack.)"
+			if RunState.equip.belt.size() >= Equipment.BELT else ""), _take_item.bind(st["potion"])])
 	opts.append(["Bind wounds", "Heal %d HP instead." % _wounds(), _bind_wounds])
 	_menu(st["title"], st["body"] + "  (Army %d / %d)" % [RunState.army_size(), RunState.ARMY_CAP], opts)
 
@@ -546,10 +634,26 @@ func _show_relics(st: Dictionary) -> void:
 	_menu(st["title"], st["body"], opts)
 
 
+## A relic is worn if a slot and the affinity allow, else it goes in the pack (Your hero, Equipment).
 func _take_relic(r: String, cost: int) -> void:
 	RunState.hp = maxi(1, RunState.hp - cost)
-	RunState.relics.append(r)
+	RunState.take(r)
 	_march_on()
+
+
+func _take_item(id: String) -> void:
+	RunState.take(id)
+	_march_on()
+
+
+func _show_armourer(st: Dictionary) -> void:
+	var opts: Array = []
+	for id in st["offers"]:
+		var d := GameData.item(id)
+		opts.append(["Take the %s" % d.name, "%s Lasts %d battles. Affinity %d." % [d.desc, d.durability, d.affinity],
+			_take_item.bind(id)])
+	opts.append(["Leave", "", _march_on])
+	_menu("Armourer", "A smith by the road offers you one piece of kit. It wears out as you fight.", opts)
 
 
 func _show_shrine(st: Dictionary) -> void:

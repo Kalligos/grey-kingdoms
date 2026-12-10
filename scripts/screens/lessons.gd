@@ -19,7 +19,7 @@ const CLASH := [105, 216] ## the enemy's two front rows, the status line and you
 const CLASH4 := [105, 236] ## the same with your fourth row
 const ROWS4 := [146, 236] ## the status line and your four front rows
 const ROWS6 := [146, 276] ## the status line and your whole board
-const BUTTONS := [298, 320] ## Reinforce, your hero's power, End turn
+const BUTTONS := [298, 320] ## Reinforce, your hero's power, Satchel, End turn
 const HERO := [276, 320] ## your hero's panel and the buttons
 
 const PAGES := [

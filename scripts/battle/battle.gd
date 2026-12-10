@@ -41,7 +41,16 @@ const PANEL_H := 20
 const HERO_NUM_Y := [266.0, 36.0] ## where damage to each hero shows: player, enemy
 const BTN_Y := 299
 const BTN_H := 20 ## 80 design units, a comfortable tap target
-const BUTTONS := [[9, 51], [64, 51], [119, 51]] ## x, width
+const BUTTONS := [[9, 38], [50, 38], [91, 38], [132, 38]] ## x, width: Reinforce, ability, Satchel, End turn
+const B_LEFT := 0
+const B_ABILITY := 1
+const B_SATCHEL := 2
+const B_END := 3
+const TRAY_W := 80 ## a satchel cell, art pixels (two to a row, 76+ design units tall)
+const TRAY_H := 19
+## What to tap for an item, by ItemDef.target.
+const AIM_TEXT := {"foe_col": "Tap an enemy column", "my_col": "Tap one of your columns",
+	"my_banner": "Tap one of your banners", "my_unit": "Tap the unit to move"}
 const PLAYER := 0
 const ENEMY := 1
 const NONE := Vector2i(-1, -1)
@@ -93,6 +102,12 @@ var fx_rng := RandomNumberGenerator.new() ## effects only, so the game's own RNG
 var resume: Dictionary = {} ## a checkpoint to pick up from (set before the battle enters the tree)
 var paused := false ## the pause menu is open: animations and input wait
 var menu_press := false ## a touch went down on the player's hero panel
+var tray := false ## the satchel is open: potions and relic powers (BattleSide.items)
+var item_aim := -1 ## the item waiting for its target to be tapped, or -1
+var item_pick := NONE ## the Lodestone's unit, once tapped
+## The state before the player's last move, dismiss or reinforce this turn, for the Hourglass; using the
+## ability or an item clears it.
+var undo: Dictionary = {}
 
 
 func setup(player: BattleSide, enemy: BattleSide, label_: String = "Battle") -> void:
@@ -138,6 +153,8 @@ func _start_turn(who: int, turn_seed: int = -1) -> void:
 	actions = 0
 	skipping = false
 	queued = []
+	undo = {}
+	_close_tray()
 	_clear_selection()
 	_seed_turn(who, turn_seed)
 	var ready: Array = sides[who].start_turn()
@@ -318,6 +335,8 @@ func _aim(c: int, i: int, to: int) -> void:
 
 func _use_ability(who: int) -> void:
 	busy = true
+	if who == PLAYER:
+		undo = {}
 	var s: BattleSide = sides[who]
 	_flash("%s: %s!" % [s.name, GameData.ABILITIES[s.ability]["name"]])
 	Sound.play("ability")
@@ -422,7 +441,15 @@ func _touch(pressed: bool, pos: Vector2) -> void:
 	if pressed:
 		press_pos = pos
 		pressed_btn = _button_at(pos)
-		if pressed_btn < 0:
+		if pressed_btn < 0 and tray:
+			var k := _tray_at(pos)
+			if k >= 0:
+				_pick_item(k)
+			else:
+				_close_tray()
+		elif pressed_btn < 0 and item_aim >= 0:
+			_aim_tap(pos)
+		elif pressed_btn < 0:
 			var foe_piece := _enemy_piece_at(pos)
 			_on_press(_player_cell(pos))
 			if not foe_piece.is_empty():
@@ -447,10 +474,13 @@ func _button_at(pos: Vector2) -> int:
 
 func _on_button(i: int) -> void:
 	Sound.play("tap", 0.8)
+	if i != B_SATCHEL:
+		_close_tray()
 	match i:
-		0: _on_left_button()
-		1: _on_ability()
-		2: _on_end()
+		B_LEFT: _on_left_button()
+		B_ABILITY: _on_ability()
+		B_SATCHEL: _on_satchel()
+		B_END: _on_end()
 
 
 func _on_left_button() -> void:
@@ -460,9 +490,11 @@ func _on_left_button() -> void:
 	if selected != NONE:
 		if me.can_delete(selected.x, selected.y):
 			Sound.play("break", 1.3)
+			_keep_undo()
 			_after_action(me.delete(selected.x, selected.y))
 		return
 	if me.can_reinforce():
+		_keep_undo()
 		_after_action({}, me.call_reinforcements())
 
 
@@ -538,6 +570,7 @@ func _on_release(cell: Vector2i, pos: Vector2) -> void:
 	var drop := _drop_col(held) if live else cell.x
 	if live and _over_enemy(held):
 		if me.can_delete(selected.x, selected.y):
+			_keep_undo()
 			var r := me.delete(selected.x, selected.y)
 			Sound.play("break", 1.3)
 			_after_action(r)
@@ -606,7 +639,162 @@ func _over_enemy(pos: Vector2) -> bool:
 func _move(a: int, b: int) -> void:
 	var me: BattleSide = sides[PLAYER]
 	var pid: int = me.columns[a].back()["id"]
+	_keep_undo()
 	_after_action(me.move(a, b), 1, {"move": [a, b, pid]})
+
+
+# ---------------------------------------------------------------- the satchel
+
+## The Hourglass can take back the action about to be made.
+func _keep_undo() -> void:
+	undo = _snapshot({"actions": actions})
+
+
+func _on_satchel() -> void:
+	if not _my_turn():
+		return
+	if tray or item_aim >= 0:
+		_close_tray()
+		return
+	if sides[PLAYER].items.is_empty():
+		_flash("Your satchel is empty")
+		return
+	_clear_selection()
+	tray = true
+
+
+func _close_tray() -> void:
+	tray = false
+	item_aim = -1
+	item_pick = NONE
+	queue_redraw()
+
+
+## A tap on the satchel's item k: used at once, or waiting for its target.
+func _pick_item(k: int) -> void:
+	var me: BattleSide = sides[PLAYER]
+	var d := GameData.item(me.items[k]["id"])
+	if me.items[k]["used"]:
+		_flash("%s: used this battle" % d.name)
+	elif d.use == "undo" and undo.is_empty():
+		_flash("Nothing to take back yet")
+	elif not me.can_use_item(k, sides[ENEMY]):
+		_flash("%s: nothing to do now" % d.name)
+	elif d.target == "":
+		_use_item(k)
+	else:
+		tray = false
+		item_aim = k
+		item_pick = NONE
+		banner_t = 0.0 # the status line asks for the target
+		Sound.play("tap")
+	queue_redraw()
+
+
+## Waiting for an item's target: a tap on one uses the item, anywhere else puts it back in the satchel.
+func _aim_tap(pos: Vector2) -> void:
+	var me: BattleSide = sides[PLAYER]
+	var k := item_aim
+	var targets := me.item_targets(k, sides[ENEMY])
+	var cell := _player_cell(pos)
+	match GameData.item(me.items[k]["id"]).target:
+		"foe_col":
+			var c := floori((pos.x - BX) / CELL)
+			if pos.y >= EF - BOARD_H and pos.y < EF and targets.has(c):
+				_use_item(k, c)
+				return
+		"my_col":
+			if cell != NONE and targets.has(cell.x):
+				_use_item(k, cell.x)
+				return
+		"my_banner":
+			if cell != NONE:
+				var i := me.piece_index_at(cell.x, cell.y)
+				if i >= 0 and targets.has(me.columns[cell.x][i]["id"]):
+					_use_item(k, me.columns[cell.x][i]["id"])
+					return
+		"my_unit": # the Lodestone: the unit, then where it goes
+			if cell != NONE and item_pick == NONE:
+				var i := me.piece_index_at(cell.x, cell.y)
+				if targets.has([cell.x, i]):
+					item_pick = Vector2i(cell.x, i)
+					banner_t = 0.0
+					Sound.play("tap")
+					queue_redraw()
+					return
+			elif cell != NONE and me.lodestone_to(item_pick.x, item_pick.y).has(cell.x):
+				_use_item(k, [item_pick.x, item_pick.y, cell.x])
+				return
+	_close_tray()
+	_flash("Back in the satchel")
+
+
+## Uses a potion or relic power (BattleSide.use_item). It costs no action. The Hourglass takes back the
+## last move, dismiss or reinforce instead.
+func _use_item(k: int, target: Variant = null) -> void:
+	var me: BattleSide = sides[PLAYER]
+	var d := GameData.item(me.items[k]["id"])
+	var hint := {"burst": true}
+	if d.use == "lodestone":
+		hint = {"move": [target[0], target[2], me.columns[target[0]][target[1]]["id"]]}
+	_close_tray()
+	busy = true
+	if d.use == "undo":
+		await _undo(k)
+		return
+	undo = {}
+	_flash("%s!" % d.name)
+	Sound.play("ability")
+	var res := me.use_item(k, sides[ENEMY], target)
+	if res.has("heal"):
+		_number(BX + BOARD_W / 2.0, HERO_NUM_Y[PLAYER], "+%d" % int(res["heal"]), true)
+		_drain(PLAYER)
+	if res.has("bolts"):
+		await _play_bolts(PLAYER, res["bolts"])
+	if res.has("actions"):
+		actions += int(res["actions"])
+		_flash("%s: +%d actions" % [d.name, int(res["actions"])])
+	_drain(PLAYER)
+	if res.has("ready"): # the War Bell: the banner charges now
+		await _play_changes({"side": PLAYER})
+		actions += await _do_strikes(PLAYER, res["ready"])
+		if _check_over():
+			return
+		_set_ready()
+		return
+	await _after_action(res, 0, hint)
+
+
+## The Hourglass: both sides go back to how they stood before the last action, and its actions return.
+func _undo(k: int) -> void:
+	var snap := undo
+	undo = {}
+	sides[PLAYER] = BattleSide.from_dict(snap["sides"][0], sides[PLAYER].rng)
+	sides[ENEMY] = BattleSide.from_dict(snap["sides"][1], sides[ENEMY].rng)
+	sides[PLAYER].items[k]["used"] = true
+	actions = int(snap["actions"])
+	_flash("Hourglass: the last action is undone")
+	Sound.play("ability")
+	await _play_changes({"side": PLAYER})
+	_drain(PLAYER)
+	_drain(ENEMY)
+	_set_ready()
+
+
+## The satchel's cell under an art-pixel position (an index into the items), or -1.
+func _tray_at(pos: Vector2) -> int:
+	for k in sides[PLAYER].items.size():
+		if _tray_cell(k).has_point(pos):
+			return k
+	return -1
+
+
+## Where item k sits in the open satchel: two to a row, just above your hero's panel.
+func _tray_cell(k: int) -> Rect2:
+	var n: int = sides[PLAYER].items.size()
+	var rows_ := ceili(n / 2.0)
+	var top := PANEL_Y[PLAYER] - 3 - rows_ * (TRAY_H + 2)
+	return Rect2(BX + (k % 2) * (TRAY_W + 2), top + (k / 2) * (TRAY_H + 2), TRAY_W, TRAY_H)
 
 
 func _select(c: int, i: int) -> void:
@@ -1254,6 +1442,8 @@ func _draw() -> void:
 		for c in BattleSide.COLS:
 			if me.can_move(selected.x, c):
 				_rect(BX + c * CELL, PF, TILE, BOARD_H, _a(PixelArt.SELECT, 0.12))
+	if item_aim >= 0 and _my_turn():
+		_draw_item_aim()
 	if live: # the enemy's side is the dismiss drop zone; on a column it can move to, where it will land
 		_rect(BX, EF - BOARD_H, BOARD_W, BOARD_H, _a(PixelArt.RUBRIC, 0.18 if _over_enemy(held) else 0.07))
 		var drop := _drop_col(held)
@@ -1272,6 +1462,8 @@ func _draw() -> void:
 	_draw_panel(ENEMY)
 	_draw_panel(PLAYER)
 	_draw_buttons()
+	if tray and not over:
+		_draw_tray()
 	if not over:
 		_draw_status()
 	for k in vis:
@@ -1508,25 +1700,28 @@ func _draw_buttons() -> void:
 		var what := "WALL" if me.columns[selected.x][selected.y]["kind"] == "wall" else "UNIT"
 		_draw_button(0, ["DISMISS", what], mine and me.can_delete(selected.x, selected.y))
 	else:
-		var free := "FREE " if me.reinforce_cost() == 0 else "" # Oro: always free
-		_draw_button(0, ["REINFORCE", "%s%d LEFT" % [free, me.reserve.size()]], mine and me.can_reinforce())
+		var left := "FREE" if me.reinforce_cost() == 0 else "%d LEFT" % me.reserve.size() # Oro: always free
+		_draw_button(B_LEFT, ["REINFORCE", left], mine and me.can_reinforce())
 	var ab := "-"
 	if me.ability != "":
 		ab = str(GameData.ABILITIES[me.ability]["name"]).to_upper()
-		if PixelArt.text_width(ab) > BUTTONS[1][1] - 2: # too long: keep the last word
+		if PixelArt.text_width(ab) > BUTTONS[B_ABILITY][1] - 2: # too long: keep the last word
 			ab = ab.get_slice(" ", ab.get_slice_count(" ") - 1)
-	_draw_button(1, [ab, "%d/%d" % [int(disp[PLAYER].y), me.meter_max()]], mine and me.can_use_ability())
+	_draw_button(B_ABILITY, [ab, "%d/%d" % [int(disp[PLAYER].y), me.meter_max()]], mine and me.can_use_ability())
+	var unused := me.items.filter(func(it): return not it["used"]).size()
+	_draw_button(B_SATCHEL, ["SATCHEL", "%d" % unused if unused > 0 else "EMPTY"], mine and unused > 0,
+		tray or item_aim >= 0)
 	var show_pips := turn == PLAYER and not over and actions > 0
-	_draw_button(2, ["END TURN", ""] if show_pips else ["END TURN"], mine)
+	_draw_button(B_END, ["END TURN", ""] if show_pips else ["END TURN"], mine)
 	if show_pips:
 		_draw_action_pips(actions)
 
 
 ## Your remaining actions as gold pips under "END TURN" (beyond 6: 4 pips and "+N").
 func _draw_action_pips(n: int) -> void:
-	var x: int = BUTTONS[2][0]
-	var w: int = BUTTONS[2][1]
-	var down := 1 if pressed_btn == 2 and _button_at(pointer) == 2 else 0
+	var x: int = BUTTONS[B_END][0]
+	var w: int = BUTTONS[B_END][1]
+	var down := 1 if pressed_btn == B_END and _button_at(pointer) == B_END else 0
 	var shown := n if n <= 6 else 4
 	var label := "+%d" % (n - shown) if n > shown else ""
 	var total := shown * 6 - 1 + (PixelArt.text_width(label) + 1 if label != "" else 0)
@@ -1539,10 +1734,10 @@ func _draw_action_pips(n: int) -> void:
 		_text(label, px + shown * 6, py, PixelArt.RUBRIC)
 
 
-func _draw_button(i: int, lines: Array, on: bool) -> void:
+func _draw_button(i: int, lines: Array, on: bool, held: bool = false) -> void:
 	var x: int = BUTTONS[i][0]
 	var w: int = BUTTONS[i][1]
-	var down := 1 if on and pressed_btn == i and _button_at(pointer) == i else 0
+	var down := 1 if held or (on and pressed_btn == i and _button_at(pointer) == i) else 0
 	if down == 0:
 		_rect(x + 1, BTN_Y + 1, w, BTN_H, INK)
 	var y := BTN_Y + down
@@ -1555,11 +1750,71 @@ func _draw_button(i: int, lines: Array, on: bool) -> void:
 		_text(s, x + floori((w - PixelArt.text_width(s)) / 2.0), ty + k * 7, tc)
 
 
+## What the item waiting for a tap may be used on, lit up: enemy columns, your columns, your banners, or
+## the Lodestone's units and then the columns its unit can go to.
+func _draw_item_aim() -> void:
+	var me: BattleSide = sides[PLAYER]
+	var targets := me.item_targets(item_aim, sides[ENEMY])
+	var glow := _a(PixelArt.SELECT, 0.16)
+	match GameData.item(me.items[item_aim]["id"]).target:
+		"foe_col":
+			for c in targets:
+				_rect(BX + c * CELL, EF - BOARD_H, TILE, BOARD_H, glow)
+		"my_col":
+			for c in targets:
+				_rect(BX + c * CELL, PF, TILE, BOARD_H, glow)
+		"my_banner", "my_unit":
+			if item_pick != NONE:
+				for c in me.lodestone_to(item_pick.x, item_pick.y):
+					_rect(BX + c * CELL, PF, TILE, BOARD_H, glow)
+				targets = [[item_pick.x, item_pick.y]]
+			var rw := me.rows()
+			for t in targets:
+				for c in BattleSide.COLS:
+					for i in me.columns[c].size():
+						var p: Dictionary = me.columns[c][i]
+						if p["kind"] == "hole" or (BattleSide.is_wide(p) and p["col"] != c):
+							continue
+						if (t is Array) and (t[0] != c or t[1] != i):
+							continue
+						if not (t is Array) and p["id"] != t:
+							continue
+						var at := _slot(PLAYER, c, rw[c][i], p["height"])
+						_frame(at.x - 1, at.y - 1, _pw(p) + 2, p["height"] * CELL + 1, PixelArt.SELECT)
+
+
+## The open satchel: a plate for each potion and relic power, two to a row; what can't be used now is
+## faded, what was used says so.
+func _draw_tray() -> void:
+	var me: BattleSide = sides[PLAYER]
+	for k in me.items.size():
+		var r := _tray_cell(k)
+		var it: Dictionary = me.items[k]
+		var d := GameData.item(it["id"])
+		var on: bool = me.can_use_item(k, sides[ENEMY]) and (d.use != "undo" or not undo.is_empty())
+		_rect(r.position.x + 1, r.position.y + 1, r.size.x, r.size.y, INK)
+		_rect(r.position.x, r.position.y, r.size.x, r.size.y, PixelArt.PANEL)
+		_frame(r.position.x, r.position.y, r.size.x, r.size.y, INK)
+		var nm := d.name.to_upper()
+		while PixelArt.text_width(nm) > TRAY_W - 4:
+			nm = nm.left(nm.length() - 1)
+		var tc := INK if on else PixelArt.BTN_OFF
+		_text(nm, r.position.x + floori((TRAY_W - PixelArt.text_width(nm)) / 2.0), r.position.y + 4, tc,
+			{"first": PixelArt.RUBRIC} if on else {})
+		var sub := "USED" if it["used"] else ("POTION" if d.kind == "potion" else "ONCE A BATTLE")
+		_text(sub, r.position.x + floori((TRAY_W - PixelArt.text_width(sub)) / 2.0), r.position.y + 11,
+			PixelArt.BTN_OFF.lerp(INK, 0.3))
+
+
 func _draw_status() -> void:
 	var text := ""
 	var col := INK
 	if banner_t > 0.0:
 		text = banner
+		col = PixelArt.RUBRIC
+	elif item_aim >= 0:
+		var tg: String = GameData.item(sides[PLAYER].items[item_aim]["id"]).target
+		text = "Tap a column to move it to" if item_pick != NONE else AIM_TEXT.get(tg, "")
 		col = PixelArt.RUBRIC
 	elif turn == PLAYER:
 		text = "Your turn"

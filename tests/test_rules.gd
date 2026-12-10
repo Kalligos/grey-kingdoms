@@ -62,8 +62,11 @@ func _init() -> void:
 		and GameData.enemy_heroes()[1].elite == "warden", "enemy heroes and the boss")
 	var army_ok := func(a: ArmyDef) -> bool: return a.slots.size() == 3 and GameData.is_elite(a.elite) and a.name != ""
 	check(GameData.armies().size() == 3 and GameData.armies().all(army_ok), "armies with no leader: 3 core slots and an elite")
-	check(GameData.relic_ids().size() == 7 and GameData.item("whetstone").mods == {"power_bonus": 0.15},
+	check(GameData.relic_ids().size() == 12 and GameData.item("whetstone").mods == {"power_bonus": 0.15},
 		"relics are items with their mods")
+	check(GameData.item_ids("gear").size() == 6 and GameData.item_ids("potion").size() == 6
+		and GameData.item("barding").durability == GameData.GEAR_DURABILITY and GameData.item("firepot").affinity == 0,
+		"gear wears out, potions take no affinity")
 	for id in GameData.unit_ids() + GameData.unit_ids("elite") + GameData.unit_ids("champion"):
 		var ud := GameData.unit(id)
 		check(ud.name != "" and ud.atk > 0 and ud.charge > 0 and GameData.SKILLS.has(ud.skill),
@@ -695,7 +698,7 @@ func _init() -> void:
 	check(untyped == 0, "every place on the map has a kind")
 	check(repeats == 0, "no road joins two places of the same kind (%d found)" % repeats)
 	check(long_runs == 0, "no path has more than 2 battles in a row (%d found)" % long_runs)
-	check(kinds.size() == 6, "all six kinds of place still turn up: %s" % [kinds.keys()])
+	check(kinds.size() == 7, "all seven kinds of place still turn up: %s" % [kinds.keys()])
 
 	# Saves: a battle side survives the round trip, through a slot file too, and a champion stays one piece
 	var sv := BattleSide.new("S", {"power_bonus": 0.2}, ["spear", "archer"], 20, 30, rng, "rally")
@@ -723,7 +726,10 @@ func _init() -> void:
 		"and read back from its file")
 	var rs2: Node = load("res://scripts/run_state.gd").new()
 	rs2.new_run("vesk", 99)
-	rs2.relics = ["whetstone"]
+	rs2.take("whetstone")
+	rs2.take("spiked_pavises")
+	check(rs2.take("war_drums") == "pack" and rs2.equip.worn.size() == 2 and rs2.equip.belt == ["healing_draught"],
+		"a run starts with a Healing Draught; what doesn't fit goes in the pack")
 	rs2.pos = Vector2i(2, 1)
 	rs2.stage = {"screen": "units", "offers": ["rider", "mystic"]}
 	var rs3: Node = load("res://scripts/run_state.gd").new()
@@ -871,6 +877,29 @@ func _init() -> void:
 	ra.columns[3] = [wb, ra.new_unit("spear", 0)]
 	check(not BattleSide.new("I", {}, [], 20, 20, rng, "bash").ability_useful() and ra.ability_useful(),
 		"Shield Bash is worth using with two walls")
+	var bf := BattleSide.new("T", {}, [], 20, 20, rng)
+	check(ra.bash_worth(bf) == 6.0 and ra.ability_useful(bf), "the AI bashes an open board: worth its damage to the hero")
+	var bf_f := form_on(bf, ["spear", "spear", "spear"])
+	var bf_p: int = bf_f["power"]
+	check(ra.bash_worth(bf) == 6.0 and bf_f["power"] == bf_p and bf.hp == 20,
+		"power off a charging banner counts in full, tried on copies")
+	bf.columns[3] = [bf.new_unit("archer", 1)]
+	check(ra.bash_worth(bf) == 2.0 and not ra.ability_useful(bf), "an idle unit knocked back to the reserve counts nothing")
+	var bf_w := bf._new_wall([])
+	bf_w["hp"] = 6
+	bf.columns[3] = [bf_w]
+	check(ra.bash_worth(bf) == 4.0 and not ra.ability_useful(bf), "strength off a wall counts half")
+	bf.columns[3] = []
+	bf.hp = 4
+	check(ra.bash_worth(bf) == INF and ra.ability_useful(bf), "a bash that fells the hero is always worth it")
+	var bash_was := BattleSide.bash_hold
+	BattleSide.bash_hold = 0.0
+	bf.columns[0] = [bf.new_unit("spear", 0)]
+	bf.columns[3] = [bf.new_unit("spear", 0)]
+	bf.hp = 20
+	check(ra.ability_useful(bf), "bash hold 0: any two walls, the rule before")
+	BattleSide.bash_hold = bash_was
+	check(not ra.ability_useful(bf), "and the hold saves it")
 	var rt := BattleSide.new("T", {}, [], 20, 20, rng)
 	var rw := rt._new_wall([])
 	rw["hp"] = 6
@@ -1074,6 +1103,94 @@ func _init() -> void:
 		and lz[7]["made"][0]["power"] * 2 == lz[7]["made"][0]["full"], "an elite and a champion charge, at half power")
 	check(lz[8]["placed"] > 0 and lz[8]["bashed"].size() == 3 and lz[8]["bashed"].all(func(b): return b["id"] != 0),
 		"reinforce, then Shield Bash: each wall strikes the enemy piece in front of it")
+
+	# Equipment (2026-12-10): slots open by level, worn items take affinity points, gear wears out
+	var eq := Equipment.new()
+	check(eq.wear(Equipment.entry("whetstone"), 1) and eq.why_not("mana_shard", 1) == "No relic slot free.",
+		"level 1: one relic slot")
+	check(eq.why_not("tempered_blades", 1).begins_with("Needs 2 affinity"), "3 affinity points at level 1")
+	check(eq.wear(Equipment.entry("spiked_pavises"), 1) and eq.points_used() == 3, "and one gear slot")
+	check(eq.why_not("war_drums", 3).begins_with("Needs") and eq.why_not("iron_banner", 3) == "",
+		"level 3 opens a slot for either kind, within the affinity")
+	for eq_pid in ["firepot", "haste", "smoke_pot"]:
+		eq.wear(Equipment.entry(eq_pid), 1)
+	check(eq.belt.size() == 3 and eq.why_not("spirit_tonic", 1) == "The belt is full.", "a belt of three potions")
+	check(eq.wear(Equipment.entry("war_bell"), 5) and eq.mods() == {"power_bonus": 0.15, "wall_thorns": 0.25},
+		"worn relics and gear add their mods")
+	var eq_items := eq.battle_items()
+	check(eq_items.size() == 4 and eq_items[3]["id"] == "war_bell", "the satchel: the belt's potions, then relic powers")
+	eq_items[0]["used"] = true
+	check(eq.after_battle(eq_items).is_empty() and eq.belt == ["haste", "smoke_pot"]
+		and int(eq.worn[1]["left"]) == GameData.GEAR_DURABILITY - 1, "a potion used is gone; gear wears")
+	eq.after_battle([])
+	check(eq.after_battle([]) == ["Spiked Pavises"] and eq.worn.size() == 2, "gear breaks after its battles")
+	check(var_to_str(Equipment.from_dict(eq.to_dict()).to_dict()) == var_to_str(eq.to_dict()), "equipment saves")
+
+	# Potions and relic powers in battle (BattleSide.use_item): no action, once each
+	var it := BattleSide.new("I", {}, [], 10, 20, rng, "bash", 5)
+	var itf := BattleSide.new("T", {}, [], 30, 30, rng)
+	for iid in ["healing_draught", "firepot", "haste", "smoke_pot", "masons_lime", "spirit_tonic", "war_bell",
+			"lodestone", "masons_hammer", "horn_of_recall", "hourglass"]:
+		it.items.append({"id": iid, "used": false})
+	check(it.use_item(0, itf)["heal"] == 5 and it.hp == 15 and not it.can_use_item(0, itf), "Healing Draught: a quarter, once")
+	itf.columns[2] = [itf.new_unit("spear", 0)]
+	check(it.item_targets(1, itf) == [2], "Firepot: only columns with pieces")
+	var it_fire := it.use_item(1, itf, 2)
+	check(itf.columns[2][0]["kind"] == "hole" and itf.hp == 30
+		and it_fire["bolts"][0]["dmg"] == roundi(0.25 * GameData.hero_hp(5)), "it burns the first piece for a quarter of the level's HP")
+	check(it.use_item(2, itf)["actions"] == 2, "Draught of Haste: +2 actions")
+	check(not it.can_use_item(3, itf), "Smoke Pot: nothing to hold back")
+	var it_ff := form_on(itf, ["spear", "spear", "spear"])
+	var it_turns: int = it_ff["turns"]
+	it.use_item(3, itf)
+	check(it_ff["turns"] == it_turns + 1, "Smoke Pot: the enemy's banners wait a turn longer")
+	var it_w1 := it._new_wall([])
+	var it_w2 := it._new_wall([])
+	var it_base: int = it_w1["base"]
+	it_w2["hp"] = it_base * 2 - 1
+	it.columns[4] = [it_w1]
+	it.columns[5] = [it_w2]
+	it.use_item(4, itf)
+	check(it_w1["hp"] == it_base + int(it_base * 0.5) and it_w2["hp"] == it_base * 2 and it.wall_cap(it_w2) == it_base * 2,
+		"Mason's Lime: walls half again, never past what two walls merge to")
+	it.use_item(5, itf)
+	check(it.meter == it.meter_share(0.34), "Spirit Tonic: a third of the meter")
+	var it_bf := form_on(it, ["archer", "archer", "archer"])
+	check(it.item_targets(6, itf) == [it_bf["id"]], "War Bell: your charging banners")
+	var it_bell := it.use_item(6, itf, it_bf["id"])
+	check(it_bell["ready"] == [[0, it_bf["id"]]] and not it.strike(0, it_bf["id"], itf).is_empty(),
+		"it strikes now")
+	it.columns[3] = [it.new_unit("spear", 0), it.new_unit("archer", 1), it.new_unit("spear", 2)]
+	var it_moved: int = it.columns[3][0]["id"]
+	check(it.item_targets(7, itf).has([3, 0]) and it.lodestone_to(3, 0).has(6), "Lodestone: any idle unit, not just the back one")
+	it.use_item(7, itf, [3, 0, 6])
+	check(it.columns[6].back()["id"] == it_moved and it.columns[3].size() == 2, "it goes to the back of another column")
+	it.use_item(8, itf, 7)
+	check(it.columns[7].size() == 1 and it.columns[7][0]["kind"] == "wall" and it.columns[7][0]["members"].is_empty(),
+		"Mason's Hammer: a wall with no soldier at the front of the column")
+	it.reserve = ["spear", "spear"]
+	var it_total := it.units_on_board() + it.reserve.size()
+	var it_last := it._next_id
+	it.use_item(9, itf)
+	var it_old := 0
+	for e in it.pieces():
+		if BattleSide.is_idle(e[1]) and int(e[1]["id"]) <= it_last:
+			it_old += 1
+	check(it_old == 0 and it.units_on_board() + it.reserve.size() == it_total and it.units_on_board() > 0,
+		"Horn of Recall: the idle units go back and fresh ones come")
+	check(it.use_item(10, itf)["undo"] and it.items.all(func(x): return x["used"]), "the Hourglass: the battle takes it back")
+	var it_saved := BattleSide.from_dict(it.to_dict(), rng)
+	check(it_saved.items == it.items and it.clone().items == it.items, "the satchel is saved and cloned")
+	var it_bard := BattleSide.new("I", {"big_start": 0.25}, [], 20, 20, rng)
+	it_bard.columns[2] = [it_bard.new_unit("knight", 2), it_bard.new_unit("rider", 2), it_bard.new_unit("rider", 2)]
+	it_bard.resolve()
+	var it_bk: Dictionary = it_bard.columns[2][0]
+	check(it_bk.has("full") and it_bk["start"] == roundi(int(it_bk["full"]) * 0.75), "Barding: elites start at three quarters")
+	var it_flags := BattleSide.new("I", {"first_actions": 1}, [], 20, 20, rng)
+	it_flags.start_turn()
+	var it_first := it_flags.actions_per_turn()
+	it_flags.start_turn()
+	check(it_first == 4 and it_flags.actions_per_turn() == 3, "Signal Flags: +1 action on the first turn")
 
 	# AI vs AI full battles terminate
 	var wins := [0, 0]

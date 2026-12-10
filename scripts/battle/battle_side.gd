@@ -38,6 +38,7 @@ var slots: Dictionary = {} ## troop id -> core slots it fills (1 if missing): Ga
 var rng: RandomNumberGenerator
 var fusions := 0 ## fusions this side made (for the sims)
 var side_turns := 0 ## turns this side has started (start_turn)
+var items: Array = [] ## the potions and relic powers its hero can use this battle: {id, used} (use_item)
 var _next_id := 0
 var _hooks: Dictionary = {} ## hook name -> the effects that use it
 
@@ -82,6 +83,7 @@ func clone() -> BattleSide:
 	s.slots = slots
 	s.side_turns = side_turns
 	s.state = state.duplicate(true)
+	s.items = items.duplicate(true)
 	s._next_id = _next_id
 	return s
 
@@ -92,7 +94,7 @@ func to_dict() -> Dictionary:
 	return {"name": name, "mods": mods.duplicate(true), "hp": hp, "max_hp": max_hp, "meter": meter,
 		"ability": ability, "level": level, "levels": levels.duplicate(), "slots": slots.duplicate(),
 		"reserve": reserve.duplicate(), "columns": columns.duplicate(true), "fusions": fusions,
-		"side_turns": side_turns, "state": state.duplicate(true), "next_id": _next_id}
+		"side_turns": side_turns, "state": state.duplicate(true), "items": items.duplicate(true), "next_id": _next_id}
 
 
 static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
@@ -106,6 +108,7 @@ static func from_dict(d: Dictionary, rng_: RandomNumberGenerator) -> BattleSide:
 	s.fusions = d["fusions"]
 	s.side_turns = d["side_turns"]
 	s.state = d.get("state", {}).duplicate(true)
+	s.items = d.get("items", []).duplicate(true) # saved before items (2026-12-10): none
 	if int(d.get("free_at", 0)) > 0: # saved before effects (2026-12-06)
 		s.state["free_at"] = d["free_at"]
 	s._next_id = d["next_id"]
@@ -126,8 +129,9 @@ func mod(key: String, default: Variant = 0) -> Variant:
 	return mods.get(key, default)
 
 
+## Signal Flags ("first_actions") add to the side's first turn.
 func actions_per_turn() -> int:
-	return 3 + int(mod("actions"))
+	return 3 + int(mod("actions")) + (int(mod("first_actions")) if side_turns == 1 else 0)
 
 
 ## Calling reinforcements costs an action, unless an effect says otherwise (free_reinforce).
@@ -370,18 +374,24 @@ func can_use_ability() -> bool:
 ## an elite or champion 2 (2026-12-09: used whenever a banner charged, it went off about 8 times a battle
 ## and more or bigger tides added nothing). 0: whenever a banner charges, the rule before.
 static var tide_hold := 2
+## The AI saves Shield Bash until what it would hit is worth this many walls of its level
+## (GameData.wall_hp; bash_worth). 0: at any two walls, the rule before (2026-12-09).
+static var bash_hold := 3.0
 
 
-## Whether the ability would do much now (the AI waits until it does): Shield Bash wants two walls,
-## Turning Tide to send in two banners or an elite or champion (tide_hold), or with Ebb Tide to hold back
-## the foe's charging elite or champion; Bulwark a wall.
+## Whether the ability would do much now (the AI waits until it does): Shield Bash wants hits worth
+## bash_hold walls (two walls without a foe to look at), Turning Tide to send in two banners or an elite
+## or champion (tide_hold), or with Ebb Tide to hold back the foe's charging elite or champion; Bulwark a
+## wall.
 func ability_useful(foe: BattleSide = null) -> bool:
 	match ability:
 		"bash":
 			var walls := 0
 			for e in pieces():
 				walls += 1 if e[1]["kind"] == "wall" else 0
-			return walls >= 2
+			if foe == null or bash_hold <= 0.0:
+				return walls >= 2
+			return walls > 0 and bash_worth(foe) >= bash_hold * GameData.wall_hp(level)
 		"tide":
 			var reach := GameData.TIDE_TURNS + int(mod("tide_turns"))
 			var charging := false
@@ -403,6 +413,37 @@ func ability_useful(foe: BattleSide = null) -> bool:
 					return true
 			return false
 	return true
+
+
+## What Shield Bash would do now, tried on copies of both sides: damage to the foe's hero and power off
+## its charging banners count in full, strength off its walls half (a wall only blocks), and idle pieces
+## it knocks out nothing (they go back to the reserve, and the gaps close into the foe's cascades). A
+## bash that fells the hero is worth anything.
+func bash_worth(foe: BattleSide) -> float:
+	var me := clone()
+	var them := foe.clone()
+	var before := them._bash_targets()
+	me.use_ability(them)
+	if them.hp <= 0:
+		return INF
+	var after := them._bash_targets()
+	var worth := float(foe.hp - them.hp)
+	for id in before:
+		var left: int = after[id][0] if after.has(id) else 0
+		worth += (int(before[id][0]) - left) * float(before[id][1])
+	return worth
+
+
+## Charging banners' power and walls' strength by piece id: [points, what bash_worth counts each].
+func _bash_targets() -> Dictionary:
+	var out := {}
+	for e in pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] == "formation":
+			out[p["id"]] = [int(p["power"]), 1.0]
+		elif p["kind"] == "wall":
+			out[p["id"]] = [int(p["hp"]), 0.5]
+	return out
 
 
 ## Index of the piece covering a given row in a column, or -1 (empty, or a hole).
@@ -881,6 +922,136 @@ func use_ability(enemy: BattleSide) -> Dictionary:
 	return {}
 
 
+# ---------------------------------------------------------------- items
+
+## Whether the potion or relic power at i can be used now: not used yet, and something for it to do.
+## (The Hourglass: the battle knows whether there is an action to take back.)
+func can_use_item(i: int, foe: BattleSide) -> bool:
+	if i < 0 or i >= items.size() or items[i]["used"]:
+		return false
+	var d := GameData.item(items[i]["id"])
+	match d.use:
+		"heal":
+			return hp < max_hp
+		"tonic":
+			return ability != "" and meter < meter_max()
+		"smoke":
+			for e in foe.pieces():
+				if e[1]["kind"] == "formation":
+					return true
+			return false
+		"lime":
+			for e in pieces():
+				if e[1]["kind"] == "wall" and int(e[1]["hp"]) < wall_cap(e[1]):
+					return true
+			return false
+		"recall":
+			for e in pieces():
+				if is_idle(e[1]):
+					return true
+			return false
+	return d.target == "" or not item_targets(i, foe).is_empty()
+
+
+## What the player may tap for the item at i: enemy columns with pieces ("foe_col"), columns of theirs
+## with room ("my_col"), the ids of their charging banners ("my_banner"), or [column, index] of the idle
+## pieces that could move to another column ("my_unit", the Lodestone; then lodestone_to).
+func item_targets(i: int, foe: BattleSide) -> Array:
+	var out: Array = []
+	match GameData.item(items[i]["id"]).target:
+		"foe_col":
+			for c in COLS:
+				if not foe.in_path([c]).is_empty():
+					out.append(c)
+		"my_col":
+			for c in COLS:
+				if heights()[c] < ROWS:
+					out.append(c)
+		"my_banner":
+			for e in pieces():
+				if e[1]["kind"] == "formation":
+					out.append(e[1]["id"])
+		"my_unit":
+			for c in COLS:
+				for k in columns[c].size():
+					if not lodestone_to(c, k).is_empty():
+						out.append([c, k])
+	return out
+
+
+## Columns the Lodestone could take the piece at (c, k) to: an idle piece one column wide, to the back of
+## any other column with room for it.
+func lodestone_to(c: int, k: int) -> Array:
+	var out: Array = []
+	if k < 0 or k >= columns[c].size():
+		return out
+	var p: Dictionary = columns[c][k]
+	if not is_idle(p) or is_wide(p):
+		return out
+	for b in COLS:
+		if b != c and free_space(b) >= int(p["height"]):
+			out.append(b)
+	return out
+
+
+## Uses the potion or relic power at i (a potion is spent, a relic power is used for the battle; neither
+## costs an action). target: a column ("foe_col", "my_col"), a banner's id ("my_banner"), or [column,
+## index, column to] ("my_unit"). Returns what the battle shows: "heal", "bolts" (as use_ability),
+## "actions", "ready" (a banner to strike now), "undo" (the battle takes back the last action), and for
+## pieces that moved a resolve() result ("bonus", "events").
+func use_item(i: int, foe: BattleSide, target: Variant = null) -> Dictionary:
+	var d := GameData.item(items[i]["id"])
+	items[i]["used"] = true
+	match d.use:
+		"heal": # Healing Draught
+			var n := mini(max_hp - hp, maxi(1, roundi(d.amount * max_hp)))
+			hp += n
+			return {"heal": n}
+		"firepot": # one aimed Firestorm bolt, on a column with pieces
+			var c: int = target
+			var dmg := maxi(1, roundi(d.amount * GameData.hero_hp(level)))
+			return {"bolts": [{"col": c, "id": foe._burn(c, dmg), "dmg": dmg}]}
+		"haste":
+			return {"actions": int(d.amount)}
+		"smoke": # as Ebb Tide
+			foe.hold_back(int(d.amount))
+			return {}
+		"lime": # never past what walls can merge to (the user, 2026-12-10)
+			for e in pieces():
+				var w: Dictionary = e[1]
+				if w["kind"] == "wall":
+					var add := maxi(1, int(int(w["hp"]) * d.amount))
+					w["hp"] = maxi(int(w["hp"]), mini(wall_cap(w), int(w["hp"]) + add))
+					w["max_hp"] = maxi(int(w["max_hp"]), int(w["hp"]))
+			return {}
+		"tonic":
+			gain_meter(meter_share(d.amount))
+			return {}
+		"bell": # War Bell: the banner strikes at the power it has now
+			for e in pieces():
+				if e[1]["id"] == target and e[1]["kind"] == "formation":
+					return {"ready": [[e[0], e[1]["id"]]]}
+			return {}
+		"lodestone":
+			var p: Dictionary = columns[target[0]][target[1]]
+			_take(target[0], p)
+			columns[target[2]].append(p)
+			return resolve()
+		"hammer": # a wall with no soldier in it, at the front; what it sets off are cascades
+			columns[target].insert(0, _new_wall([]))
+			return _all_cascades(resolve())
+		"recall": # Horn of Recall
+			for e in pieces():
+				if is_idle(e[1]):
+					_take(e[0], e[1])
+					return_members(e[1])
+			reinforce()
+			return {}
+		"undo":
+			return {"undo": true}
+	return {}
+
+
 ## Fire on column c: the first piece in it takes dmg (destroyed if that is all it has left), or the
 ## hero if the column is empty. Returns the id of the piece hit, 0 for the hero.
 func _burn(c: int, dmg: int) -> int:
@@ -1012,6 +1183,12 @@ func _fuse_gain(_a: Dictionary, b: Dictionary) -> int:
 ## go to the front wall and its soldier returns to the reserve, so merging frees a cell and a unit
 ## (walls that kept every unit became sinks: whole armies ended up stuck in them). A wall already at
 ## double strength doesn't merge further. A hero's "wall_merge" mod raises the cap (1: triple).
+## The most a wall can merge to (and Mason's Lime raise it to): double the stronger wall's strength, or
+## more with "wall_merge".
+func wall_cap(w: Dictionary) -> int:
+	return (2 + int(mod("wall_merge"))) * int(w["base"])
+
+
 func _merge_walls(c: int) -> void:
 	var col: Array = columns[c]
 	var i := 0
@@ -1021,7 +1198,7 @@ func _merge_walls(c: int) -> void:
 		if a["kind"] != "wall" or b["kind"] != "wall": # walls also merge behind a champion that stayed put
 			i += 1
 			continue
-		var cap := (2 + int(mod("wall_merge"))) * maxi(int(a["base"]), int(b["base"]))
+		var cap := (2 + int(mod("wall_merge"))) * maxi(int(a["base"]), int(b["base"])) # wall_cap of the stronger
 		if a["hp"] >= cap:
 			i += 1
 			continue
@@ -1404,12 +1581,13 @@ func _make_champion(members: Array) -> Dictionary:
 	return _start_ramp(f)
 
 
-## Elites and champions start charging at GameData.BIG_START of their power ("full") and grow evenly to
+## Elites and champions start charging at GameData.BIG_START of their power ("full"; Barding adds
+## "big_start") and grow evenly to
 ## all of it by the time they strike (tick_formations), so they are easier to break early. Damage they
 ## take while charging is lost for good; the growth still comes.
 func _start_ramp(f: Dictionary) -> Dictionary:
 	f["full"] = f["power"]
-	f["start"] = maxi(1, int(round(f["power"] * GameData.BIG_START)))
+	f["start"] = maxi(1, int(round(f["power"] * minf(1.0, GameData.BIG_START + float(mod("big_start", 0.0))))))
 	f["charge"] = f["turns"]
 	f["power"] = f["start"]
 	return f

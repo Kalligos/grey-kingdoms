@@ -1,9 +1,10 @@
 extends SceneTree
 ## Whole quick-fight runs, AI against AI, for balancing a run (hero levels, HP, enemy levels): the
 ## player's side plays with BattleAI, walks a random road and takes the spoils a plain player would
-## (Muster when it can, else Bind wounds; the first relic and the first talent offered). Prints how many runs reach the boss
+## (Muster when it can, else Bind wounds; the first relic, gear and talent offered; it never uses potions
+## or relic powers, which only the player's touch does). Prints how many runs reach the boss
 ## and win, where the others fell, and the hero's level and HP along the way.
-##   godot --headless --path . -s tests/sim/run_runs.gd -- [runs per hero] [first seed] [tidehold=N]
+##   godot --headless --path . -s tests/sim/run_runs.gd -- [runs per hero] [first seed] [tidehold=N,bashhold=N]
 ## No screens, saves or animation: the same rules main.gd applies between battles (RunState, GameData).
 
 const CAP := 300 ## side-turns before a battle counts as lost
@@ -16,8 +17,11 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 else 10
 	var first := int(args[1]) if args.size() > 1 else 1
-	if args.size() > 2 and args[2].begins_with("tidehold="): # the AI's Turning Tide threshold (BattleSide.tide_hold)
-		BattleSide.tide_hold = int(args[2].get_slice("=", 1))
+	if args.size() > 2: # when the AI uses Turning Tide and Shield Bash (BattleSide.tide_hold, bash_hold)
+		for kv in args[2].split(","):
+			match kv.get_slice("=", 0):
+				"tidehold": BattleSide.tide_hold = int(kv.get_slice("=", 1))
+				"bashhold": BattleSide.bash_hold = float(kv.get_slice("=", 1))
 	var t0 := Time.get_ticks_msec()
 	for hero in GameData.hero_ids():
 		var st := {"runs": 0, "won": 0, "died_at": {}, "level_at": {}, "hp_at": {}, "battles": 0,
@@ -52,6 +56,7 @@ func _run(hero: String, seed_value: int, st: Dictionary) -> void:
 					st["fell_to"][key] = int(st["fell_to"].get(key, 0)) + 1
 					break
 				run.heal(roundi(float(run.mods().get("heal_after", 0.0)) * run.max_hp))
+				run.equip.after_battle([]) # gear wears out
 				if type == "boss":
 					st["won"] += 1
 					break
@@ -60,8 +65,10 @@ func _run(hero: String, seed_value: int, st: Dictionary) -> void:
 					var tal: Array = run.talent_offers()
 					if not tal.is_empty():
 						run.talents.append(tal[0])
+				for i in range(run.pack.size() - 1, -1, -1): # slots and affinity grow with the level
+					run.wear_from_pack(i)
 				if type == "elite" and not run.relic_offers(3).is_empty():
-					run.relics.append(run.relic_offers(3)[0])
+					run.take(run.relic_offers(3)[0])
 				else:
 					_spoils(run, 2 if type == "elite" else 1)
 			"recruit":
@@ -71,7 +78,11 @@ func _run(hero: String, seed_value: int, st: Dictionary) -> void:
 			"shrine":
 				var offers: Array = run.relic_offers(2)
 				if not offers.is_empty():
-					run.relics.append(offers[0])
+					run.take(offers[0])
+			"armourer":
+				var gear: Array = run.gear_offers(3)
+				if not gear.is_empty():
+					run.take(gear[0])
 	run.free()
 
 

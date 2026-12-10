@@ -46,7 +46,11 @@ and README.md for how to run, test and deploy.
 - `scripts/audio/synth.gd`: `Synth`, every sound effect and both music loops synthesized in code (a
   Karplus-Strong pluck read at any pitch, shaped noise, tones). `scripts/audio/sound.gd`: autoload
   `Sound` (`Sound.play("hit")`, `Sound.music("battle")`). No audio files.
-- `scripts/run_state.gd`: autoload `RunState`, the run in progress (map, enemies, offers, the talents taken), its save slot and
+- `scripts/equipment.gd`: `Equipment`, what one hero wears (relics and gear, in slots that open by level,
+  each taking affinity points) and the belt of potions. Made for the campaign (a hero each, a shared stash);
+  the quick fight's `RunState` holds one, with a `pack`. Potions and relic powers reach the battle as
+  `BattleSide.items` (`use_item`, `item_targets`); the battle's SATCHEL button (the 3rd of 4) opens them.
+- `scripts/run_state.gd`: autoload `RunState`, the run in progress (map, enemies, offers, equipment, the talents taken), its save slot and
   its stage, the screen it is on as plain data (`to_dict`/`load_dict`, `save()`).
 - `scripts/main.gd`: screen flow. Every screen of a run is a stage with its random picks made, saved as it
   changes (`_go`), so Continue resumes on the same screen with the same choices. `scripts/screens/`: menu
@@ -55,7 +59,7 @@ and README.md for how to run, test and deploy.
   through a temporary file). The battle sends a checkpoint at the start of every turn and whenever the
   player may act (`Battle.checkpoint`, `BattleSide.to_dict`/`from_dict`), with a seed for the AI's ties,
   so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu; its
-  "Your hero" page lists the level, passive, ability, talents and relics (`main._hero_page`).
+  "Your hero" page lists the level, passive, ability, talents and equipment (`main._hero_page`, `_equip_page`).
 - `scripts/profile.gd`: `Profile`, the player across runs (`user://profile.cfg`): the name asked on first
   launch, so playtest saves show who played (the user, 2026-12-06), a random player id, and the settings
   (music and effects volume, animation speed, palette, colour-blind mode). Every save's meta carries the name and id. The settings
@@ -233,8 +237,15 @@ is installed).
   he won half his quick-fight runs to Ilsa's 90%; every turn again, 75%, user 2026-12-07), and each
   strike adds a twentieth of his meter (`meter_gain`, a share since 2026-12-07; a fifth didn't help him;
   a tenth until the meters doubled, 2026-12-09).
-- Dismiss = drag a unit or wall onto the enemy's side. The Dismiss button stays until potions/relic powers
-  arrive; then it becomes their tray. Relics never wear out; only gear has durability.
+- Dismiss = drag a unit or wall onto the enemy's side (or the left button while a unit is selected).
+  Relics never wear out; only gear has durability.
+- **The campaign is the main game; the quick fight is an endgame extension** (user, 2026-12-10). Design
+  systems for the campaign first and let the quick fight use them.
+- Equipment (user, 2026-12-10; DESIGN.md, Heroes, Equipment): slots open by level and every worn item
+  takes affinity points, to balance strong ones. All six potions are in to try; Firepot and Smoke Pot are
+  marked possibly problematic; Mason's Lime stops at the wall merge cap (going past it by less is the
+  other way to try). The five relic powers are fine; the user will judge the gear in play. A fourth
+  battle button, SATCHEL, opens them; items cost no action.
 - Art direction: "Woodcut" pixel art, meaning ink lines over colour washes, hatching and paper boards,
   in the spirit of 15th-century woodcuts. The team colours are the "Deep pigments" palette by default
   (players can pick another, see Palettes below).
@@ -329,7 +340,8 @@ is installed).
    (`BattleSide.tide_hold`, sims `tidehold=N`; it fired at every chance, about 8 times a battle). Oro's
    four meter talents, which added nothing (his meter is rarely short), became Ebb Tide, Slack Water,
    Breakwater and Quick Rein (2026-12-09; with Ebb Tide the AI also uses the Tide to hold back a charging
-   elite or champion, `ability_useful(foe)`). Every meter is now twice as big (`METER_SCALE`). Open:
-   Shield Bash is still fired at
-   any two walls (Drilled Shields and Battering Line are Ilsa's weakest); Vesk's whole runs fell to 45%,
-   mostly at the Grey Emperor, whose Tide the hold also times better.
+   elite or champion, `ability_useful(foe)`). Every meter is now twice as big (`METER_SCALE`). The AI holds
+   Shield Bash until its hits are worth 3 of its level's walls (`BattleSide.bash_hold`, `bash_worth`;
+   sims `bashhold=N`, 0 the old "any two walls"), about 3 points of HP margin at levels 1-5. Open: Drilled
+   Shields and Battering Line are still Ilsa's weakest; Vesk's whole runs fall mostly at the Grey Emperor,
+   whose Tide the hold also times better.

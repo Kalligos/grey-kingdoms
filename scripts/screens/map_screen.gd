@@ -37,6 +37,9 @@ const ICONS := {
 	"rest": [ # a campfire on crossed logs
 		".....g.....", "....gg.....", "....ggg.g..", "...gggggg..", "..ggrrggg..", "..grrrrgg..",
 		"..grrrrrg..", "...grrrg...", "oddo...oddo", "..oddoddo..", "....odo...."],
+	"armourer": [ # an anvil throwing sparks
+		"......g.g..", ".......g...", "...........", "ooooooooo..", "ommmmmmmmoo", ".oommmmmmmo",
+		"...ooommoo.", "....omo....", "...ommmo...", "..ommmmmo..", "ooooooooooo"],
 	"shrine": [ # a chapel with a cross
 		".....o.....", "....ooo....", ".....o.....", "....omo....", "...ommmo...", "..ommmmmo..",
 		".ooooooooo.", ".ommmommmo.", ".ommooommo.", ".ommooommo.", "ooooooooooo"],
@@ -217,6 +220,8 @@ static func _fill(type: String) -> Color:
 			return PixelArt.team(2)
 		"shrine":
 			return PixelArt.GOLD
+		"armourer":
+			return PixelArt.dark(1)
 	return PixelArt.INK.lerp(PixelArt.TEAM[0], 0.35) # the keep, in its own colour whatever the palette
 
 
@@ -327,8 +332,8 @@ func _draw_army() -> void:
 	for k in ids.size():
 		var uid: String = ids[k]
 		PixelArt.portrait(self, Vector2.ZERO, uid, k % 3, x0 + k * pitch, ARMY_Y, RunState.army[uid])
-	var names: Array = RunState.relics.map(func(r): return GameData.item(r).name)
-	var line := "RELICS: " + (", ".join(names) if names.size() > 0 else "NONE")
+	var names: Array = RunState.equip.worn.map(func(e): return GameData.item(e["id"]).name)
+	var line := "WORN: " + (", ".join(names) if names.size() > 0 else "NOTHING")
 	if line.length() > 44:
 		line = line.left(41) + "..."
 	_text(line, PANEL.position.x + 1, RELICS_Y, INK, PixelArt.RUBRIC)

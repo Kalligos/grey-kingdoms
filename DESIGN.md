@@ -368,16 +368,50 @@ The user's screenshots of hero screens in CoH (2026-12-05):
 - **Leadership** sets the army size a hero can take and how many elites.
 - **Affinities:** each hero leads some troop types better (e.g. Ilsa with Shieldbearers), and may get
   more out of some relics.
-- **Equipment** (details open, see Open questions):
-  - **Relics:** lasting effects that never wear out. A relic can affect the troops under the hero who
-    wears it, and some give an active power.
-  - **Gear (durability items):** normal equipment that loses 1 durability per battle fought.
-  - **Potions:** single use.
-  - **On the battle screen:** potions and relic powers share one button that opens a small tray. The
-    left button becomes that tray once potions exist (dismissing is already a drag to the enemy side).
-  - **Slots** open as the hero levels, for example: 1 relic slot, then 1 relic + 1 durability slot,
-    and so on, until late slots accept either kind (perhaps one stays durability-only). The other
-    option is to open every slot at once and limit what a hero can wear with affinity points.
+- **Equipment** (first draft, 2026-12-10; `Equipment`, `GameData.RELIC_DATA`, `GEAR_DATA`, `POTION_DATA`):
+  - **Campaign first** (the user, 2026-12-10: "I really want the main thing to be the campaigns, with
+    rogue mode only as an endgame extension"). Every hero carries an `Equipment`: the relics and gear
+    they wear and a belt of 3 potions. Unworn items wait in a stash the heroes share. The campaign's
+    loot is hand-made and comes from battles, bosses, quests and town shops; the quick fight uses the
+    same model with its own hand-outs (below).
+  - **Slots and affinity points** (the user: both). Slots open with the level: 1 relic and 1 gear at
+    level 1, then a slot for either kind at 3, 5 and 8. Each worn item takes 1-3 affinity points out of
+    the hero's (level + 2), so a strong item crowds out others and is balanced by its cost. Potions take
+    none.
+  - **Relics** last. Seven give numbers or rules. Five have a power, used once a battle:
+    - War Bell: a charging banner strikes now.
+    - Lodestone: move any unit to the back of another column.
+    - Mason's Hammer: a wall rises at the front of a column.
+    - Horn of Recall: the idle units go back to the reserve and fresh ones come, free.
+    - Hourglass: take back the last move, dismiss or reinforce.
+  - **Gear** wears out: it loses 1 durability per battle fought and breaks after 3. It is stronger than
+    a relic of its kind. The user will judge them in play:
+    - Tempered Blades: formations +25%.
+    - Spiked Pavises: walls hit back for a quarter of what they take.
+    - Fresh Horses: heavy troops charge a turn faster.
+    - Fletcher's Sheaf: fast troops +25%.
+    - Barding: elites and champions start charging at three quarters of their power.
+    - Signal Flags: +1 action on the first turn.
+  - **Potions** (the user: all six, to see how they go):
+    - Healing Draught: heals a quarter of the HP.
+    - Firepot (**possibly problematic**, the user): an aimed bolt on an enemy column with pieces, a
+      quarter of the level's hero HP to its first piece.
+    - Draught of Haste: +2 actions.
+    - Smoke Pot (**possibly problematic**, the user): the enemy's charging banners wait a turn longer.
+    - Mason's Lime: walls half as strong again, never past what two walls merge to
+      (`BattleSide.wall_cap`). The other way, kept to try: past the cap, but by less.
+    - Spirit Tonic: a third of the meter.
+  - **On the battle screen:** a fourth button, SATCHEL, opens a tray of the potions and relic powers.
+    Using one costs no action; one with a target lights up what can be tapped. Dismissing stays a drag.
+  - **The quick fight:**
+    - Every run starts with a Healing Draught.
+    - An ordinary battle's spoils offer a potion beside Muster and Bind wounds, and the campfire brews one.
+    - A new place, the Armourer, offers 1 of 3 gear.
+    - Relics come from shrines and elites as before.
+
+    What doesn't fit goes in the pack. "Your hero", then Equipment, wears and takes off items (out of
+    battle only).
+  - The AI never uses items and enemies carry none yet, so the sims don't price them.
 - **Loot:** hand-made named items in a few rarities, from battles, bosses and quests. Random stats
   only in dungeons.
 
@@ -423,7 +457,10 @@ change numbers, some rules. Each hero's pool leans on that hero's kit:
   faster), Quick Rein (heavy troops, his Outriders, charge a turn faster), Riptide (banners the Tide sends
   in at once +20%). Ebb Tide, Slack Water, Breakwater and Quick Rein replaced his four meter talents
   (Moon's Pull, Spring Tide, Tidal Lore, Second Wave; 2026-12-09), which added nothing in the sims even
-  with the bigger meters: he has the Tide 4-5 times a battle anyway.
+  with the bigger meters: he has the Tide 4-5 times a battle anyway. Priced again at level 5 with the
+  bigger meters: Riptide +8, Slack Water +5, Breakwater +4, Undertow +2, and Quick Rein, Knight's Vow,
+  Swift Arrows and Ebb Tide 0 to -2. Oro wins 93% of those battles (HP margin +68), so they barely tell
+  his talents apart; whole runs gave Ilsa 75%, Vesk 60%, Oro 62%.
 
 The sims price each talent (`run_sims.gd` T_<id>, against the same hero without it, at `lv=5`; their
 "HP margin" tells talents apart where a hero wins nearly every battle). Deep Ranks (walls merge to triple
@@ -439,7 +476,14 @@ then add: Riptide 8, Knight's Vow 5, Undertow 4, Swift Arrows 3, but Tidal Lore 
 Tide and Second Wave 0: he still has the Tide about 7 times a battle, so more meter adds little. The
 hold also makes the Grey Emperor's Tide better timed: whole runs (with the bigger enemies and the
 column-and-row walls) gave Ilsa 75%, Vesk 45%, Oro 70%, Vesk mostly falling to the Emperor (hold 3:
-77%, 32%, 70%). The hero page (pause menu, "Your hero") lists the talents
+77%, 32%, 70%). Shield Bash is held the same way (2026-12-09): the AI tries it on copies of both boards and
+fires when its hits are worth 3 of its level's walls (damage to the hero and power off charging banners
+in full, strength off walls half, idle units knocked back to the reserve nothing; `BattleSide.bash_hold`,
+`bash_worth`). Ilsa's battles at levels 1, 3 and 5 gained about 3 points of HP margin (holds 2, 4 and 6
+did less), and she bashes 1.7-1.9 times a battle, not 2.3-2.6. Drilled Shields (+3), Battering Line (+2)
+and Stonemason's Pay (+1) still add little at level 5. Whole runs gave Ilsa 68%, Vesk 55%, Oro 60%, within
+the runs' noise: the AI breaks ties with the unseeded global random numbers, so the same seeds don't
+replay exactly. The hero page (pause menu, "Your hero") lists the talents
 and relics taken.
 
 Further hero ideas: a necromancer whose dead return as weak undead units; a beastmaster with a
@@ -558,7 +602,8 @@ struck, piece lost, dismiss); a save system with 3 slots and suspend.
 
 ## 8. Open questions
 - Story structure: viewpoint per chapter, or 3+ parallel campaigns and a final one?
-- Equipment slots: unlock by level, or all open with affinity points?
+- Equipment numbers (2026-12-10, first draft): the slots by level, the affinity points by level and each
+  item's cost. Hero affinities (an item costing less for the hero it suits) are not in yet.
 - How do whole troop types improve?
 - How do hero-exclusive troops become shared?
 - Unit families: is the first draft (Footmen, Riders, Old Ways) right?

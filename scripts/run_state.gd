@@ -1,5 +1,7 @@
 extends Node
-## Autoload: everything that persists across one roguelite run (hero, army, relics, talents, map position, HP).
+## Autoload: everything that persists across one roguelite run (hero, army, equipment, talents, map position, HP).
+## The quick fight is an endgame extension; the campaign is the main game (the user, 2026-12-10), so what
+## a hero carries is an Equipment that the campaign will keep per hero, with a shared stash for the pack.
 
 const LAYERS := 9
 const MAX_BATTLES := 2 ## battles in a row on any path, at most
@@ -15,6 +17,8 @@ const HP_SHARE := {"battle": 0.5, "elite": 0.7, "boss": 1.0}
 ## Their core troops at the first layer; battles and elites bring one more each layer. Never fewer than the
 ## player's starting army (the user, 2026-12-09: 12 were too few, they made some walls and had nothing left).
 const ENEMY_SIZE := {"battle": 21, "elite": 24, "boss": 32}
+## Every run starts with one, so the satchel is there from the first battle.
+const START_POTION := "healing_draught"
 
 var hero_id := ""
 var hero: HeroDef = null
@@ -25,7 +29,8 @@ var slots: Array = [] ## the army's core slots: a troop id each (GameData.SLOTS)
 var per_slot := GameData.SLOT_SIZE ## units each slot gives (Muster raises it)
 var big: Dictionary = {} ## elites and champions in the army: id -> count (the hero's, as its level allows)
 var army: Dictionary = {} ## unit_id -> count, rebuilt from the above
-var relics: Array = []
+var equip := Equipment.new() ## what the hero wears and carries
+var pack: Array = [] ## items held but not worn (Equipment entries); the campaign's stash, later
 var talents: Array = [] ## the hero's talents, in the order taken (GameData.talent)
 var map: Array = [] ## Array of layers; each layer is an Array of node Dictionaries
 var pos := Vector2i(-1, -1)
@@ -51,7 +56,9 @@ func new_run(id: String, seed_value: int = 0) -> void:
 	per_slot = GameData.SLOT_SIZE
 	big = _big_for(level)
 	_rebuild_army()
-	relics = []
+	equip = Equipment.new()
+	pack = []
+	take(START_POTION)
 	talents = []
 	pos = Vector2i(-1, -1)
 	stage = {}
@@ -63,7 +70,7 @@ func new_run(id: String, seed_value: int = 0) -> void:
 ## Everything a save needs (plain values; the hero and the army are rebuilt from hero_id and the slots).
 func to_dict() -> Dictionary:
 	return {"hero_id": hero_id, "level": level, "hp": hp, "max_hp": max_hp, "slots": slots.duplicate(), "per_slot": per_slot,
-		"big": big.duplicate(), "relics": relics.duplicate(), "talents": talents.duplicate(), "map": map.duplicate(true), "pos": pos,
+		"big": big.duplicate(), "equip": equip.to_dict(), "pack": pack.duplicate(true), "talents": talents.duplicate(), "map": map.duplicate(true), "pos": pos,
 		"rng_seed": rng.seed, "rng_state": rng.state, "stage": stage.duplicate(true)}
 
 
@@ -76,7 +83,10 @@ func load_dict(d: Dictionary) -> void:
 	slots = d["slots"].duplicate()
 	per_slot = d["per_slot"]
 	big = d["big"].duplicate()
-	relics = d["relics"].duplicate()
+	equip = Equipment.from_dict(d.get("equip", {}))
+	pack = d.get("pack", []).duplicate(true)
+	for r in d.get("relics", []): # saved before equipment (2026-12-10): every relic was worn
+		take(r)
 	talents = d.get("talents", []).duplicate() # saved before talents (2026-12-08): none
 	map = d["map"].duplicate(true)
 	pos = d["pos"]
@@ -92,7 +102,7 @@ func save_meta() -> Dictionary:
 	match str(stage.get("screen", "map")):
 		"battle":
 			where = {"elite": "Fighting an elite", "boss": "Storming the keep"}.get(stage.get("type"), "In battle")
-		"units", "pick_slot", "relics":
+		"units", "pick_slot", "relics", "armourer":
 			where = "Taking the spoils"
 		"camp":
 			where = "At camp"
@@ -118,8 +128,7 @@ func mods() -> Dictionary:
 	var m := {}
 	if hero != null:
 		_add_mods(m, hero.mods)
-	for r in relics:
-		_add_mods(m, GameData.item(r).mods)
+	_add_mods(m, equip.mods())
 	for t in talents:
 		_add_mods(m, GameData.talent(t).mods)
 	return m
@@ -218,9 +227,61 @@ func talent_offers(n: int = 2) -> Array:
 
 
 func relic_offers(n: int) -> Array:
-	var keys: Array = GameData.relic_ids().filter(func(k): return not relics.has(k))
+	return _item_offers("relic", n)
+
+
+## Gear at an armourer: none the hero holds.
+func gear_offers(n: int) -> Array:
+	return _item_offers("gear", n)
+
+
+func potion_offer() -> String:
+	var keys: Array = GameData.item_ids("potion")
+	return keys[rng.randi() % keys.size()]
+
+
+func _item_offers(kind: String, n: int) -> Array:
+	var keys: Array = GameData.item_ids(kind).filter(func(k): return not holds(k))
 	_shuffle(keys)
 	return keys.slice(0, n)
+
+
+## Whether the hero wears it, has it on the belt or carries it in the pack.
+func holds(id: String) -> bool:
+	if equip.has(id):
+		return true
+	for e in pack:
+		if e["id"] == id:
+			return true
+	return false
+
+
+## The hero gets an item: worn (or belted) if it fits, else into the pack. Returns where it went: "worn",
+## "belt" or "pack".
+func take(id: String) -> String:
+	var e := Equipment.entry(id)
+	if equip.wear(e, level):
+		return "belt" if GameData.item(id).kind == "potion" else "worn"
+	pack.append(e)
+	return "pack"
+
+
+## Wear (or belt) the pack's item at i, if it fits. Returns why not, or "".
+func wear_from_pack(i: int) -> String:
+	var why := equip.why_not(pack[i]["id"], level)
+	if why == "":
+		equip.wear(pack.pop_at(i), level)
+	return why
+
+
+## Take off a worn item (relic or gear) into the pack.
+func take_off(i: int) -> void:
+	pack.append(equip.take_off(i))
+
+
+## Take a potion off the belt into the pack.
+func unbelt(i: int) -> void:
+	pack.append(Equipment.entry(equip.belt.pop_at(i)))
 
 
 func _shuffle(a: Array) -> void:
@@ -303,7 +364,8 @@ func _roll_type(l: int, banned: Array = []) -> String:
 		return "boss"
 	if l == LAYERS - 2:
 		return "rest"
-	var table := [["battle", 40], ["elite", 15 if l >= 2 else 0], ["recruit", 20], ["rest", 10], ["shrine", 15]]
+	var table := [["battle", 40], ["elite", 15 if l >= 2 else 0], ["recruit", 12], ["armourer", 8], ["rest", 10],
+		["shrine", 15]]
 	if l == LAYERS - 3:
 		banned = banned + ["rest"]
 	table = table.filter(func(e): return e[1] > 0 and not banned.has(e[0]))

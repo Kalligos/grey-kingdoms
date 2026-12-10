@@ -129,7 +129,7 @@ func _step(st: Array) -> void:
 			await _slide_finger(Vector2(from.x, EF - 22.0), 450.0, true)
 			_release()
 		"tap":
-			var b: int = ["reinforce", "ability", "end"].find(st[1])
+			var b: int = ["reinforce", "ability", "satchel", "end"].find(st[1])
 			await _press(Vector2(BUTTONS[b][0] + floorf(BUTTONS[b][1] / 2.0), BTN_Y + BTN_H / 2.0))
 			await _wait(100.0)
 			_release()
