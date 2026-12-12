@@ -56,7 +56,8 @@ and README.md for how to run, test and deploy.
   changes (`_go`), so Continue resumes on the same screen with the same choices. `scripts/screens/`: menu
   and map screens.
 - `scripts/save_game.gd`: `SaveGame`, the 3 save slots (`store_var` files under `user://saves`, written
-  through a temporary file). The battle sends a checkpoint at the start of every turn and whenever the
+  through a temporary file). Erasing one (the slot's menu) or all of them (the settings, from the title)
+  asks twice (`main._confirm_erase`). The battle sends a checkpoint at the start of every turn and whenever the
   player may act (`Battle.checkpoint`, `BattleSide.to_dict`/`from_dict`), with a seed for the AI's ties,
   so a resumed turn plays out the same. Tapping a hero panel (map or battle) opens the pause menu; its
   "Your hero" page lists the level, passive, ability, talents and equipment (`main._hero_page`, `_equip_page`).
@@ -79,12 +80,28 @@ and README.md for how to run, test and deploy.
   flags. The hero it follows (Rook) lives in RunState's usual hero fields; `campaign` is null in a quick fight.
   - A chapter is a script of steps (`Chapters`, which documents the format; Chapter 0 is `Chapter0`): title
     cards, talk scenes, "hero" steps that set the level and army by story, battles (an enemy, gold, levels,
-    scenes that cut in on a player turn), and the end.
+    scenes that cut in on a player turn), walks through a town, drills, and the end.
   - `main._campaign_step` turns each step into a saved stage. An "advance" stage moves on.
   - Campaign battles start at full HP. A lost one retreats and is offered again, as if unfought.
   - Elites, champions and troop levels come from the story, not the hero's level (`RunState.set_army`;
     `gain_levels` leaves them alone).
   - `Chapters.check` validates a chapter in `test_rules`.
+  - Towns (Part One, 2026-12-10): a "walk" step shows `TownScreen` (`scripts/screens/town_screen.gd`):
+    tap a place and Rook's token slides there along the streets. Maps are hand-coloured woodcut town views
+    from above, ink over watercolour washes, with a token to move (user, 2026-12-12, after a bird's-eye
+    ink town plan: "more like this, but with watercolors. if scrolling is needed so be it"). They are a
+    pixel a design unit, so they scroll: drag to look, the view follows the token, and a pennant at the
+    view's edge points to the goal. Places with a scene on the way are heard once
+    (`campaign.flags["heard"]`), and Rook keeps his spot (`flags["at_<town>"]`). Node scripts in
+    `tools/towns` paint each town: `wc.js` projects flat faces in 3D with a depth buffer (each thing
+    turned a little toward the map's middle, a drawn view's perspective) and lays the washes; `kit.js`
+    has houses, towers, walls and trees; `hollin.js` places the landmarks and packs houses along the
+    streets (`node preview.js hollin out.png [zoom] [debug] [x y w h]`). `node bake.js` writes
+    `scripts/art/town_data.gd` (`TownData`, an indexed PNG; generated: don't edit).
+  - Drills: a "drill" step shows `DrillBattle` (`scripts/battle/drill_battle.gd`), a `Battle` on a set board
+    (`Lessons.build`) with Hadrik coaching in beats (`Lessons.next_beat`). It saves nothing, so a resumed
+    drill starts over. `test_rules` plays each drill's "solution" on the rules (`play_page`) and checks it
+    reaches the last beat.
   - Talk scenes: `TalkScreen` (`setup(scene)`), people from `Chapters.PEOPLE`, several to a side. The
     portraits (`scripts/art/portraits.gd`, `Portraits`) are engraved after Urs Graf the Elder (user) at a
     pixel a design unit, with eyes and mouths that blink and talk. Someone not drawn yet shows an initial.
@@ -96,7 +113,7 @@ and README.md for how to run, test and deploy.
 godot --headless --path . --import
 godot --headless --path . -s tests/test_rules.gd    # must print ALL PASSED
 godot --headless --path . -s tests/smoke_flow.gd    # a full run through the UI, with suspend/resume; SMOKE PASSED
-godot --headless --path . -s tests/smoke_campaign.gd   # Chapter 0 through the UI: suspends, a retreat, cut-ins; CAMPAIGN SMOKE PASSED
+godot --headless --path . -s tests/smoke_campaign.gd   # Chapter 0 through the UI: walks, drills, suspends, a retreat, cut-ins; CAMPAIGN SMOKE PASSED
 godot --headless --path . -s tests/sim/run_sims.gd -- 180 A,D   # AI-vs-AI balance sims
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 VS,SV 30 weight=2   # BattleAI vs the greedy AI
 godot --headless --path . -s tests/sim/run_sims.gd -- 90 D,NOAB L lv=5   # at hero level 5, hero HP by level

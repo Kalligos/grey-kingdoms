@@ -103,14 +103,21 @@ const PAGES := [
 
 ## The page's two sides, [yours, the enemy's], as its demo starts.
 static func sides(i: int) -> Array:
-	var page: Dictionary = PAGES[i]
+	return build(PAGES[i], 1000 + i)
+
+
+## The two sides, [yours, the enemy's], of a set board in a page's format (the campaign's drills use it too):
+## "player", "enemy", "reserve", "mods", "ability", "meter", "turns", "enemy_turns", and "hp" ([yours, theirs],
+## 30 each if missing).
+static func build(page: Dictionary, seed_value: int, names: Array = ["Your hero", "The enemy"]) -> Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 1000 + i
-	var me := BattleSide.new("Your hero", page.get("mods", {}), page.get("reserve", []), 30, 30, rng,
+	rng.seed = seed_value
+	var hp: Array = page.get("hp", [30, 30])
+	var me := BattleSide.new(names[0], page.get("mods", {}), page.get("reserve", []), hp[0], hp[0], rng,
 		page.get("ability", ""))
 	var foe_rng := RandomNumberGenerator.new()
-	foe_rng.seed = 2000 + i
-	var foe := BattleSide.new("The enemy", {}, [], 30, 30, foe_rng)
+	foe_rng.seed = seed_value + 1000
+	var foe := BattleSide.new(names[1], {}, [], hp[1], hp[1], foe_rng)
 	_fill(me, page["player"])
 	_fill(foe, page["enemy"])
 	if page.get("meter", "") == "full":
@@ -123,6 +130,29 @@ static func sides(i: int) -> Array:
 				if e[1]["kind"] == "formation":
 					e[1]["turns"] = int(page[k[0]])
 	return [me, foe]
+
+
+## Two banners of a side are linked, as the battle shows them: same colour, same timer (they will strike
+## together).
+static func linked(s: BattleSide) -> bool:
+	var seen := {}
+	for e in s.pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] == "formation":
+			var k := "%d:%d" % [p["color"], p["turns"]]
+			if seen.has(k):
+				return true
+			seen[k] = true
+	return false
+
+
+## A drill's beat after an event (DrillBattle, Chapters): the next one if the event is the one the beat
+## waits for, -1 if it is the drill's fail event, else the same beat.
+static func next_beat(drill: Dictionary, beat: int, e: String) -> int:
+	if e == str(drill.get("fail", "")):
+		return -1
+	var beats: Array = drill["beats"]
+	return beat + 1 if beat < beats.size() - 1 and str(beats[beat].get("until", "")) == e else beat
 
 
 static func _fill(s: BattleSide, cols: Array) -> void:

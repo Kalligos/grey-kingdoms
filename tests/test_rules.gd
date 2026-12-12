@@ -1196,6 +1196,21 @@ func _init() -> void:
 	for problem in Chapters.check(0):
 		check(false, "Chapter 0: %s" % problem)
 	check(Chapters.check(9) == ["no chapter 9"], "a chapter that doesn't exist is reported")
+	# Its drills (DrillBattle): each solution, played on the rules, takes the coach through every beat
+	for did in Chapter0.DATA["drills"]:
+		var dd: Dictionary = Chapter0.DATA["drills"][did]
+		var dz := play_page(dd["solution"], Lessons.build(dd, 31, ["Rook", "Hadrik"]))
+		check(dz["ok"] and drill_beat(dd, dz["events"]) == dd["beats"].size() - 1,
+			"drill %s: its solution meets the goal (%s)" % [did, ", ".join(dz["events"])])
+	var dwall: Dictionary = Chapter0.DATA["drills"]["wall"]
+	check(drill_beat(dwall, play_page([["tap", "end"]], Lessons.build(dwall, 31))["events"]) == -1,
+		"the wall drill starts over if his charge gets through")
+	var dmarch: Dictionary = Chapter0.DATA["drills"]["march"]
+	check(drill_beat(dmarch, play_page([["drag", 4, 5], ["tap", "end"]], Lessons.build(dmarch, 31))["events"]) == 0,
+		"a move that makes no banner doesn't move the march drill on")
+	check(Chapters._check_drill("d", {"title": "", "player": [], "enemy": [], "solution": [],
+		"beats": [{"text": "x", "until": "nope"}, {"text": "y", "until": "end"}]}).size() == 3,
+		"a drill's boards and beats are checked")
 	check(not GameData.hero_ids().has("rook") and GameData.hero_ids(true).has("rook"),
 		"Rook is the campaign's: not offered in the quick fight")
 	var cg := Campaign.new()
@@ -1233,17 +1248,32 @@ func _init() -> void:
 
 
 
-## Plays a lesson's steps on the rules alone, as its demo does through the view (an end of turn: the
-## enemy's turn, in which it only strikes, then yours). "made": the banners the steps made, as they stand
-## at the end (fused ones as the front banner).
+## The beat a drill reaches on these events (-1: it started over).
+func drill_beat(d: Dictionary, events: Array) -> int:
+	var b := 0
+	for e in events:
+		b = Lessons.next_beat(d, b, e)
+		if b < 0:
+			break
+	return b
+
+
 func play_lesson(i: int) -> Dictionary:
-	var sd := Lessons.sides(i)
+	return play_page(Lessons.PAGES[i]["steps"], Lessons.sides(i))
+
+
+## Plays a lesson's steps (or a drill's solution) on the rules alone, as its demo does through the view (an
+## end of turn: the enemy's turn, in which it only strikes, then yours). "made": the banners the steps made,
+## as they stand at the end (fused ones as the front banner). "events": what a drill hears (DrillBattle).
+func play_page(steps: Array, sd: Array) -> Dictionary:
 	var me: BattleSide = sd[0]
 	var foe: BattleSide = sd[1]
 	var out := {"me": me, "foe": foe, "ok": true, "formations": 0, "walls": 0, "bonus": 0, "fusions": 0,
-		"strikes": [], "foe_strikes": [], "placed": 0, "extra": 0, "bashed": [], "made": [], "actions": me.actions_per_turn()}
+		"strikes": [], "foe_strikes": [], "placed": 0, "extra": 0, "bashed": [], "made": [], "actions": me.actions_per_turn(),
+		"events": []}
 	var ids: Array = []
-	for st in Lessons.PAGES[i]["steps"]:
+	var ev: Array = out["events"]
+	for st in steps:
 		var r := {}
 		match st[0]:
 			"drag":
@@ -1257,6 +1287,8 @@ func play_lesson(i: int) -> Dictionary:
 			"tap":
 				match st[1]:
 					"reinforce":
+						if me.can_reinforce():
+							ev.append("reinforced")
 						var before := me.reserve.size()
 						out["actions"] -= me.call_reinforcements()
 						out["placed"] = before - me.reserve.size()
@@ -1266,14 +1298,35 @@ func play_lesson(i: int) -> Dictionary:
 						out["extra"] = int(ar.get("actions", 0))
 						out["bashed"] = ar.get("bolts", [])
 					"end":
+						ev.append("end")
 						var ready := foe.start_turn()
 						foe.settle()
+						var hp := me.hp
 						for rd in ready:
 							out["foe_strikes"].append(foe.strike(rd[0], rd[1], me))
+						if not ready.is_empty():
+							ev.append("hurt" if me.hp < hp else "blocked")
 						me.settle()
 						ready = me.start_turn()
+						hp = foe.hp
+						var link := false
+						for rd in ready:
+							for q in me.pieces():
+								link = link or (q[1]["id"] == rd[1] and int(q[1].get("link", 0)) >= 2)
 						for rd in ready:
 							out["strikes"].append(me.strike(rd[0], rd[1], foe))
+						if foe.hp < hp:
+							ev.append("struck")
+							if link:
+								ev.append("linked")
+		if int(r.get("formations", 0)) > 0:
+			ev.append("formed")
+		if int(r.get("walls", 0)) > 0:
+			ev.append("wall")
+		if int(r.get("cascades", 0)) > 0:
+			ev.append("cascade")
+		if not r.is_empty() and Lessons.linked(me):
+			ev.append("link")
 		out["formations"] += int(r.get("formations", 0))
 		out["walls"] += int(r.get("walls", 0))
 		out["bonus"] += int(r.get("bonus", 0))

@@ -10,6 +10,7 @@ extends Node
 
 const BattleScreen := preload("res://scripts/battle/battle.gd")
 const DemoScreen := preload("res://scripts/battle/demo_battle.gd")
+const DrillScreen := preload("res://scripts/battle/drill_battle.gd")
 ## Bind wounds heals this share of the hero's HP (it was 5 HP when heroes had about 30).
 const WOUNDS_SHARE := 0.15
 const ITEMS_PER_PAGE := 4 ## the equipment pages' plates
@@ -105,6 +106,10 @@ func _settings(paused: bool = false) -> void:
 	var opts: Array = []
 	if not paused:
 		opts.append(["Your name: %s" % Profile.player_name(), "Tap to change it.", _ask_name.bind(_settings)])
+		var saved := _saved_slots()
+		if not saved.is_empty():
+			opts.append(["Erase all saves", "%d saved. It asks twice first." % saved.size(),
+				_confirm_erase.bind(saved, 1, true)])
 	opts.append(["Back", "", _pause_menu if paused else _title])
 	var m := MenuScreen.new().setup("Settings", "", opts, "tiles")
 	m.with_slider("Music", 0, Profile.VOLUME_STEPS, Profile.volume("music"), _set_volume.bind("music"))
@@ -190,20 +195,49 @@ func _slot_menu(i: int) -> void:
 		return
 	_menu("Slot %d" % (i + 1), "%s. %s" % [m["hero"], _describe(m)], [
 		["Continue", "", _resume.bind(i)],
-		["Abandon this %s" % ("campaign" if m.get("campaign", false) else "run"), "It is lost and the slot is free again.",
-			_confirm_abandon.bind(i)],
+		["Erase this save", "The %s is lost and the slot is free again." % ("campaign" if m.get("campaign", false) else "run"),
+			_confirm_erase.bind([i], 1, false)],
 		["Back", "", _slots]])
 
 
-func _confirm_abandon(i: int) -> void:
-	_menu("Abandon the run?", "This can't be undone.", [
-		["Keep it", "", _slot_menu.bind(i)],
-		["Abandon it", "", _abandon.bind(i)]])
+## The slots that hold a save.
+func _saved_slots() -> Array:
+	var out: Array = []
+	for i in SaveGame.SLOTS:
+		if not SaveGame.meta(i).is_empty():
+			out.append(i)
+	return out
 
 
-func _abandon(i: int) -> void:
-	SaveGame.erase(i)
-	_slots()
+## Erasing saves (one slot from its menu, or every save from the settings) asks twice (the user,
+## 2026-12-10). The answer that erases is second on the first page and first on the other, so a double tap
+## keeps the save.
+func _confirm_erase(slots: Array, step: int, from_settings: bool) -> void:
+	var one := slots.size() == 1
+	var what := ("slot %d" % (slots[0] + 1)) if one else ("all %d saves" % slots.size())
+	var back: Callable = _settings if from_settings else _slot_menu.bind(slots[0])
+	if step == 1:
+		var lines: Array = []
+		for i in slots:
+			var m := SaveGame.meta(i)
+			lines.append("Slot %d: %s. %s" % [i + 1, m.get("hero", "?"), _describe(m)])
+		_menu("Erase %s?" % what, "\n".join(lines) + "\n\nThis can't be undone.", [
+			["Keep %s" % ("it" if one else "them"), "", back],
+			["Erase %s" % ("it" if one else "them"), "", _confirm_erase.bind(slots, 2, from_settings)]])
+	else:
+		_menu("Are you sure?", "%s will be gone for good." % (what.left(1).to_upper() + what.substr(1)), [
+			["Yes, erase %s" % what, "", _erase.bind(slots, from_settings)],
+			["No, keep %s" % ("it" if one else "them"), "", back]])
+
+
+## Erased: back to the slots (now empty), or to the settings.
+func _erase(slots: Array, from_settings: bool) -> void:
+	for i in slots:
+		SaveGame.erase(i)
+	if from_settings:
+		_menu("Saves erased", "Every save slot is empty.", [["Back", "", _settings]])
+	else:
+		_slots()
 
 
 ## An empty slot: the campaign (the main game, from Chapter 0) or a quick fight.
@@ -429,6 +463,10 @@ func _show_stage() -> void:
 			_menu(st["title"], st["body"], [["Continue", "", _go.bind(st["next"])]], "banners")
 		"scene":
 			_show_scene(st)
+		"walk":
+			_show_walk(st)
+		"drill":
+			_show_drill(st)
 		"advance":
 			_campaign_next()
 		"retreat":
@@ -716,6 +754,10 @@ func _campaign_step() -> void:
 			_go({"screen": "card", "title": s["title"], "body": s.get("body", ""), "next": {"screen": "advance"}})
 		"scene":
 			_go({"screen": "scene", "id": s["id"]})
+		"walk":
+			_go({"screen": "walk"})
+		"drill":
+			_go({"screen": "drill", "id": s["id"]})
 		"hero":
 			_hero_step(s)
 		"battle":
@@ -759,11 +801,64 @@ func _hero_step(s: Dictionary) -> void:
 		_go(next)
 
 
+## A talk scene, then the next step; one heard on a walk ("next") goes back to the walk.
 func _show_scene(st: Dictionary) -> void:
 	Sound.music("camp")
 	var t := TalkScreen.new().setup(Chapters.scene(RunState.campaign.chapter, st["id"]))
-	t.finished.connect(_go.bind({"screen": "advance"}))
+	t.finished.connect(_go.bind(st.get("next", {"screen": "advance"})))
 	_swap(t)
+
+
+## A walk through a town (TownScreen) to the place the step names. Places on the way with a scene not yet
+## heard show a speech mark; Rook keeps his spot in the town between walks (the "at_<town>" flag).
+func _show_walk(_st: Dictionary) -> void:
+	Sound.music("camp")
+	var c: Campaign = RunState.campaign
+	var s := c.current()
+	var town := str(s["town"])
+	var heard: Array = c.flags.get("heard", [])
+	var extras: Array = []
+	for k in s.get("extras", {}):
+		if not heard.has(s["extras"][k]):
+			extras.append(k)
+	var w := TownScreen.new().setup(town, str(c.flags.get("at_" + town, "")), str(s["to"]), str(s.get("goal", "")),
+		extras)
+	w.arrived.connect(_on_arrived.bind(w))
+	w.menu_requested.connect(_pause)
+	_swap(w)
+
+
+func _on_arrived(place: String, w: Node) -> void:
+	if w != current:
+		return
+	var c: Campaign = RunState.campaign
+	var s := c.current()
+	var town := str(s["town"])
+	c.flags["at_" + town] = TownData.TOWNS[town]["places"][place]["door"]
+	if place == str(s["to"]):
+		_go({"screen": "advance"})
+		return
+	var scene_id := str(s.get("extras", {}).get(place, ""))
+	var heard: Array = c.flags.get("heard", [])
+	if scene_id != "" and not heard.has(scene_id):
+		c.flags["heard"] = heard + [scene_id]
+		_go({"screen": "scene", "id": scene_id, "next": {"screen": "walk"}})
+	else:
+		RunState.save() # where he stands
+
+
+## A drill (DrillBattle): nothing in it is saved, so a resumed drill starts over.
+func _show_drill(st: Dictionary) -> void:
+	var d := DrillScreen.new(Chapters.drill(RunState.campaign.chapter, st["id"]))
+	d.finished.connect(_drill_done.bind(d))
+	d.menu_requested.connect(_pause)
+	Sound.music("battle")
+	_swap(d)
+
+
+func _drill_done(_won: bool, _hp: int, d: Node) -> void:
+	if d == current:
+		_go({"screen": "advance"})
 
 
 ## Won: the gold and levels it gives, then on. Lost: no game over in the campaign; the company falls back and

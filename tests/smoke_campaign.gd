@@ -7,6 +7,8 @@ extends SceneTree
 ## - loses the first battle on purpose and checks it is offered again (no game over);
 ## - checks the scene that cuts into a battle plays once, with the battle paused under it;
 ## - suspends a battle on the player's turn and checks it resumes as saved;
+## - walks through the town, hears the scenes on the way and checks Rook keeps his spot;
+## - plays the drills' solutions, after failing one on purpose;
 ## - checks the levels, elites, troop levels and gold the chapter gives.
 ## Saves go to user://test_saves and the profile to user://test_profile.cfg.
 
@@ -19,10 +21,19 @@ var cut_ins := 0
 var battles := 0
 var lost_on_purpose := false
 var retried := false
+var also_lost := 0 ## battles the AI lost, not on purpose
+var force_win := "" ## the battle lost so, won on its next try (from its third turn, after any cut-in)
+var spar_tries := 0
 var resumed_scene := false
 var resumed_battle := false
 var expect: Dictionary = {}
 var talk_taps := 0
+var walks: Array = [] ## the campaign steps walked
+var wandered := false
+var drills: Array = [] ## drill ids played
+var drill_step := 0
+var drill_failed := false
+var drill_reset := false
 
 
 func _initialize() -> void:
@@ -63,6 +74,72 @@ func tap_talk(t: Node) -> void:
 
 func is_talk(n: Node) -> bool:
 	return n != null and n.get("side_of") != null
+
+
+func press_event() -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	return ev
+
+
+## A walk through the town: once, a place with nothing to do (Rook keeps his spot); then the places with
+## a scene, then the place the story wants. A tap while he walks gets him there at once.
+func play_walk(cur: Node, rs: Node) -> void:
+	if cur.get_meta("counted", false) == false:
+		cur.set_meta("counted", true)
+		var at_saved: String = str(rs.campaign.flags.get("at_hollin", ""))
+		if at_saved != "":
+			check(cur.at == at_saved, "Rook stands where he was in the town (%s, %s)" % [cur.at, at_saved])
+		if not walks.has(rs.campaign.step):
+			walks.append(rs.campaign.step)
+			print("walk to ", cur.target)
+	if cur.going != "":
+		cur._unhandled_input(press_event()) # there at once
+		return
+	if not wandered and cur.at != "square":
+		wandered = true
+		cur.walk_to("square")
+		return
+	if cur.at == "square" and cur.note_t > 0.0 and cur.target != "square":
+		check(cur.note.begins_with("Nothing to do"), "a place with nothing to do says so")
+		check(str(rs.campaign.flags.get("at_hollin", "")) == "square", "where Rook stands is kept")
+		cur.note_t = 0.0
+	cur.walk_to(cur.extras[0] if not cur.extras.is_empty() else cur.target)
+
+
+## A drill: once, the wall drill's turn is ended with no wall (his charge gets through and it starts over);
+## otherwise its solution (Chapters), one step whenever the player may act, then a tap once it is done.
+func play_drill(cur: Node, rs: Node) -> void:
+	var id: String = rs.stage.get("id", "")
+	if cur.get_meta("counted", false) == false:
+		cur.set_meta("counted", true)
+		drills.append(id)
+		drill_step = 0
+		print("drill: ", id)
+	if cur.resetting:
+		drill_reset = true
+		drill_step = 0
+		return
+	if cur.done:
+		cur._unhandled_input(press_event())
+		return
+	if cur.turn != 0 or cur.busy or cur.over or cur.paused:
+		return
+	if id == "wall" and not drill_failed:
+		drill_failed = true
+		cur._on_end()
+		return
+	var sol: Array = Chapters.drill(0, id)["solution"]
+	if drill_step >= sol.size():
+		return
+	var st: Array = sol[drill_step]
+	drill_step += 1
+	var me = cur.sides[0]
+	match st[0]:
+		"drag": cur._after_action(me.move(st[1], st[2]))
+		"dismiss": cur._after_action(me.delete(st[1], st[2]))
+		"tap": cur._on_left_button() if st[1] == "reinforce" else cur._on_end()
 
 
 func _process(_d: float) -> bool:
@@ -136,8 +213,12 @@ func _process(_d: float) -> bool:
 			check(rs.campaign.gold == 30 and body.contains("30 gold"), "the battle's gold goes into the war chest")
 			btns[0].pressed.emit()
 		elif title == "Retreat":
-			check(lost_on_purpose and not retried, "a lost battle falls back once (on purpose)")
+			check(lost_on_purpose, "the first retreat is the spar lost on purpose")
 			check(rs.hp == rs.max_hp, "the retreat leaves the hero whole")
+			if retried: # the AI playing Rook lost a battle: fought again, and won from its third turn
+				also_lost += 1
+				force_win = str(rs.stage.get("id", ""))
+				print("lost %s, trying again" % force_win)
 			retried = true
 			check(press(cur, "Try again"), "a lost battle can be fought again")
 		elif title == "End of Chapter 0":
@@ -148,12 +229,18 @@ func _process(_d: float) -> bool:
 			phase = "done"
 		else:
 			btns[0].pressed.emit()
+	elif cur != null and cur.has_method("walk_to"):
+		play_walk(cur, rs)
+	elif cur != null and cur.get("beat") != null: # a drill
+		play_drill(cur, rs)
 	elif cur != null and cur.has_method("_on_end"):
 		if cur.get_meta("counted", false) == false:
 			cur.set_meta("counted", true)
 			if phase != "resumed_battle":
 				battles += 1
 				print("battle %d: %s" % [battles, rs.stage.get("campaign")])
+				if rs.stage.get("campaign") == "spar":
+					spar_tries += 1
 		if phase == "resumed_battle":
 			var sides: Array = expect["sides"]
 			check(var_to_str(cur.sides[0].to_dict()) == var_to_str(sides[0])
@@ -166,6 +253,12 @@ func _process(_d: float) -> bool:
 			if id == "spar" and not lost_on_purpose and cut_ins == 1:
 				lost_on_purpose = true # after the scene cut in: lose, to see the retreat
 				cur.sides[0].hp = 0
+				cur._check_over()
+				return false
+			if id == force_win and cur.sides[0].side_turns >= 3:
+				print("winning %s by force" % id)
+				force_win = ""
+				cur.sides[1].hp = 0
 				cur._check_over()
 				return false
 			if id == "causeway" and not resumed_battle and phase == "play":
@@ -197,8 +290,13 @@ func _end(why: String) -> bool:
 	check(phase == "done", "the chapter reached its end")
 	check(resumed_scene and resumed_battle, "both suspends were tested")
 	check(retried, "the retreat was tested")
-	check(cut_ins == 2, "the spar's scene cut in once a try (twice in all)")
+	check(cut_ins == spar_tries and spar_tries >= 2, "the spar's scene cut in once a try (%d, %d tries)" % [cut_ins, spar_tries])
+	check(also_lost <= 3, "the AI lost at most 3 battles (%d)" % also_lost)
 	check(scenes_seen.has("ford") and scenes_seen.has("last"), "every part's scenes played")
+	check(walks.size() == 5 and scenes_seen.has("cart") and scenes_seen.has("pike") and scenes_seen.has("leaving"),
+		"five walks through Hollin, with the scenes on the way (%d walks)" % walks.size())
+	check(drills == ["march", "wall", "cascade", "link"] and drill_failed and drill_reset,
+		"the four drills, and a failed one starts over: %s" % str(drills))
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)
 	Profile.erase()

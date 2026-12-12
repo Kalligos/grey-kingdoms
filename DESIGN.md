@@ -580,7 +580,27 @@ his teacher. Rook's child, grown up, is the player character of Chapter 1 (a per
      - Campaign battles start at full HP. A lost one is offered again as if unfought (potions come back).
      - Rook's passive and ability are placeholders (none, and Rally) until his kit is drafted.
      - People not drawn yet (young Rook, Maren, Wren, the Dark Knight) show an initial.
-  2. Part 1: the town map, the drills (from the How to play lessons, with goals) and the spar.
+  2. Part 1: the town map, the drills (from the How to play lessons, with goals) and the spar. **Done
+     2026-12-10**:
+     - Hollin, the town, is painted in code (`tools/towns`) and baked into `TownData`, as a hand-coloured
+       woodcut town view from above (the user, 2026-12-12: maps in 3/4, "just move a token"; then, after
+       a bird's-eye ink town plan, "more like this, but with watercolors. if scrolling is needed so be
+       it"): a walled town on a river, with a bridge, a mill, the market and town hall, the chapel, the
+       training yard and about 480 houses packed along the streets. It is 688 x 1560, so it scrolls. Tap
+       a place and Rook's token slides there along the streets.
+     - The spar is 21 troops a side, like every other army (it was 15, and AI-vs-AI spars ran about 40
+       turns each, some stalling), with Hadrik at 8 HP (40% of a level-1 hero): the AI won 16 of 16 in
+       about 21 turns each. The place the story wants has a red pennant; places with
+       something to hear on the way (the bakery, the tavern) show a speech mark, once each.
+     - Four drills on set boards, with Hadrik coaching from a box over his empty back rows: the march (a
+       banner charges), the wall (walls stop his charge; it starts over if the charge gets through),
+       the cascade (dismiss, then Reinforce) and the link. Each has a solution the tests play on the
+       rules.
+     - The story: the morning walk to the yard (helping Maren with the baker's cart on the way), two
+       drills, an errand to Oswin the smith (Old Bess at the Crooked Pike on the way), two more drills,
+       the spar, an evening at the bakery, and Rook leaving with Hadrik from the east gate.
+     - Open: the spar doesn't teach the hero's ability yet (Rook's is a placeholder). Maren, Oswin and
+       Bess show initials until they are drawn.
   3. Part 2: the war map, gold and the camp, the item and elite lessons, Hadrik's sacrifice.
   4. Part 3: the dark palette, the champion lessons, the two fights, the Dark Knight and the ending.
 
@@ -600,8 +620,10 @@ his teacher. Rook's child, grown up, is the player character of Chapter 1 (a per
   M2 (the user, 2026-12-06): until the campaign exists, each slot holds a quick-fight run. Saves
   happen at every screen change and in battle at the start of each turn and whenever you may act; tap
   your hero panel (the three bars) for the pause menu: Resume, or Save and quit. The title offers
-  Continue (the newest save) and the slot list, where a run can be continued or abandoned. A finished
-  run frees its slot.
+  Continue (the newest save) and the slot list, where a run can be continued or erased. A finished
+  run frees its slot. Erasing asks twice (the user, 2026-12-10), with the erasing answer in a different
+  place on each page so a double tap keeps the save; the settings page (from the title) can erase
+  every save the same way.
 - Made for fun for now; it may become commercial later. Keep everything legal and ethical: original,
   public domain or CC0 content only. Vercel Hobby (the web test host) is non-commercial only.
 - Audio: quiet, basic medieval music and battle sounds now (synthesized), improved in the presentation

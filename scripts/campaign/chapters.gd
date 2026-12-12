@@ -12,6 +12,10 @@ class_name Chapters
 ##     champions the hero leads (the campaign brings them by story, not by level); "troops" raises troop
 ##     types to at least these levels.
 ##   {"kind": "battle", "id"}: a battle from the chapter's "battles".
+##   {"kind": "walk", "town", "to", "goal", "extras"}: Rook walks through a town (TownScreen, TownData) to the
+##     place "to"; "goal" is the line over the map. "extras" {place: scene}: places on the way with a scene to
+##     hear, once each (optional).
+##   {"kind": "drill", "id"}: a drill from the chapter's "drills" (DrillBattle).
 ##   {"kind": "end"}: the chapter's last card.
 ##
 ## Scenes: {"place", "when", "top": [people], "bottom": [people], "titles": {person: title}, "lines":
@@ -23,8 +27,20 @@ class_name Chapters
 ##   gold and levels: what winning gives. lost: the retreat card's text.
 ##   events: [{"turn", "scene"}]: the scene cuts in when the player's turn of that number begins (once).
 ## A lost battle is offered again (no game over in the campaign), and every battle starts at full HP.
+##
+## Drills: a How to play page's board (Lessons.build: "player", "enemy", "reserve", "mods", "turns",
+## "enemy_turns", "hp") with "title", "beats", "fail", "again", "turns" and "solution".
+##   beats: [{"text", "show", "until"}]: what the coach says (at most SAY_LINES lines of SAY_W pixels), marks
+##     (DrillBattle: ["piece", column, index], ["to", column], ["col", column], ["foe"], ["button", name]) and
+##     the event that moves on (DRILL_EVENTS). The last beat has no "until": the drill is done.
+##   fail: an event that starts the drill over, with "again" said. turns: more of your turns than this (after
+##     the first) and it starts over too.
+##   solution: moves in a page's "steps" format that meet the goal (the tests play them on the rules).
 
-const KINDS := ["card", "scene", "hero", "battle", "end"]
+const KINDS := ["card", "scene", "hero", "battle", "walk", "drill", "end"]
+const DRILL_EVENTS := ["formed", "wall", "cascade", "link", "reinforced", "end", "struck", "linked", "hurt", "blocked"]
+const SAY_W := 126 ## the coach's lines, art pixels (DrillBattle.COACH)
+const SAY_LINES := 4
 
 ## Everyone who talks: a portrait (Portraits.WHO; "" for a placeholder until it is drawn), a name, the title
 ## under it and the pitch of their voice blips.
@@ -35,6 +51,9 @@ const PEOPLE := {
 	"maren": {"portrait": "", "name": "Maren", "title": "Rook's wife", "pitch": 1.3},
 	"wren": {"portrait": "", "name": "Wren", "title": "Rook's child", "pitch": 1.6},
 	"dark_knight": {"portrait": "", "name": "The Dark Knight", "title": "Who leads the Bannerless", "pitch": 0.45},
+	"maren_young": {"portrait": "", "name": "Maren", "title": "The baker's daughter", "pitch": 1.35},
+	"oswin": {"portrait": "", "name": "Oswin", "title": "The smith", "pitch": 0.85},
+	"bess": {"portrait": "", "name": "Old Bess", "title": "Keeps the Crooked Pike", "pitch": 1.1},
 }
 
 
@@ -64,6 +83,10 @@ static func scene(ch: int, id: String) -> Dictionary:
 
 static func battle(ch: int, id: String) -> Dictionary:
 	return _chapter(ch).get("battles", {}).get(id, {})
+
+
+static func drill(ch: int, id: String) -> Dictionary:
+	return _chapter(ch).get("drills", {}).get(id, {})
 
 
 static func person(key: String) -> Dictionary:
@@ -96,6 +119,11 @@ static func check(ch: int) -> Array:
 			"battle":
 				if battle(ch, str(s.get("id", ""))).is_empty():
 					out.append(at + ": no battle %s" % s.get("id", ""))
+			"drill":
+				if drill(ch, str(s.get("id", ""))).is_empty():
+					out.append(at + ": no drill %s" % s.get("id", ""))
+			"walk":
+				out.append_array(_check_walk(ch, at, s))
 			"hero":
 				var lv := int(s.get("level", level))
 				if lv < level or lv > GameData.MAX_LEVEL:
@@ -120,6 +148,50 @@ static func check(ch: int) -> Array:
 		for ev in b.get("events", []):
 			if scene(ch, str(ev.get("scene", ""))).is_empty() or int(ev.get("turn", 0)) < 1:
 				out.append(at + ": bad event %s" % str(ev))
+	for id in c.get("drills", {}):
+		out.append_array(_check_drill("drill %s" % id, c["drills"][id]))
+	return out
+
+
+static func _check_walk(ch: int, at: String, s: Dictionary) -> Array:
+	var out: Array = []
+	var town: Dictionary = TownData.TOWNS.get(str(s.get("town", "")), {})
+	if town.is_empty():
+		return [at + ": no town %s" % s.get("town", "")]
+	if not town["places"].has(str(s.get("to", ""))):
+		out.append(at + ": no place %s" % s.get("to", ""))
+	if PixelArt.text_width(str(s.get("goal", "")).to_upper()) > 172:
+		out.append(at + ": the goal is too long")
+	for k in s.get("extras", {}):
+		if not town["places"].has(k) or k == s.get("to"):
+			out.append(at + ": bad extra place %s" % k)
+		if scene(ch, str(s["extras"][k])).is_empty():
+			out.append(at + ": no scene %s" % s["extras"][k])
+	return out
+
+
+static func _check_drill(at: String, d: Dictionary) -> Array:
+	var out: Array = []
+	for k in ["title", "player", "enemy", "beats", "solution"]:
+		if not d.has(k):
+			out.append(at + ": no %s" % k)
+	if not out.is_empty():
+		return out
+	if d["player"].size() != BattleSide.COLS or d["enemy"].size() != BattleSide.COLS:
+		out.append(at + ": %d columns a board" % BattleSide.COLS)
+	var beats: Array = d["beats"]
+	for i in beats.size():
+		var b: Dictionary = beats[i]
+		if PixelArt.wrap(str(b.get("text", "")), SAY_W).size() > SAY_LINES or str(b.get("text", "")) == "":
+			out.append(at + ": beat %d says too much (or nothing)" % i)
+		if (i < beats.size() - 1) != b.has("until"):
+			out.append(at + ": beat %d %s" % [i, "has no until" if i < beats.size() - 1 else "is last but waits"])
+		if b.has("until") and not DRILL_EVENTS.has(b["until"]):
+			out.append(at + ": beat %d waits for %s" % [i, b["until"]])
+	if d.has("fail") and not DRILL_EVENTS.has(d["fail"]):
+		out.append(at + ": fails on %s" % d["fail"])
+	if PixelArt.wrap(str(d.get("again", "Again.")), SAY_W).size() > SAY_LINES:
+		out.append(at + ": again says too much")
 	return out
 
 
