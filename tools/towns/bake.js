@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const {quantize, pngIndexed} = require('./wc');
 
-const TOWNS = ['hollin'];
+const TOWNS = ['hollin', 'ostry'];
 const OUT = path.join(__dirname, '..', '..', 'scripts', 'art', 'town_data.gd');
 const v = a => '[' + a.join(', ') + ']';
 const q = s => '"' + s + '"';

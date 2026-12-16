@@ -8,6 +8,7 @@
 // and flags go.
 const {MAT, Map3, frame, compose, rng, add, sub, mul, norm, scan} = require('./wc');
 const Kt = require('./kit');
+const {inPoly, distSeg, bridge, cart, barrel} = Kt;
 const {spline} = require('../portraits/lib');
 
 const NAME = 'Hollin';
@@ -71,20 +72,6 @@ const start = 'home';
 // Places kept free of the packed houses: [x, y, w, h].
 const PLOTS = [[420, 200, 180, 176], [140, 286, 150, 170], [236, 620, 204, 112], [480, 490, 104, 56], [214, 992, 94, 44],
 	[420, 1006, 84, 50], [164, 1214, 92, 100], [90, 838, 80, 40], [296, 836, 110, 110], [610, 530, 54, 60]];
-
-function inPoly(x, y, poly) {
-	let c = false;
-	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-		const [xi, yi] = poly[i], [xj, yj] = poly[j];
-		if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
-	}
-	return c;
-}
-function distSeg(px, py, a, b) {
-	const dx = b[0] - a[0], dy = b[1] - a[1];
-	const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy)));
-	return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
-}
 
 function paint() {
 	const m = new Map3(W, H);
@@ -345,34 +332,6 @@ function gatehouse(m, X, Y, rot, flags, flag) {
 	flags.push([Math.round(p[0]), Math.round(p[1]) - 10, flag]);
 }
 
-function bridge(m, a, b) {
-	const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2;
-	const v = m.view(X, Y, -0.55);
-	const A = [...v.dir(a[0] - X, a[1] - Y), 0], B = [...v.dir(b[0] - X, b[1] - Y), 0];
-	const U = norm(sub(B, A)), L = Math.hypot(...sub(B, A)) + 8;
-	const rot = Math.atan2(U[1], U[0]);
-	const N = [-U[1], U[0], 0];
-	const end = s => add(mul(U, s * L / 2), [0, 0, 0]);
-	Kt.castShadow(m, v, [[...add(end(-1), mul(N, 10)).slice(0, 2), 12], [...add(end(1), mul(N, 10)).slice(0, 2), 12], [...add(end(-1), mul(N, -10)).slice(0, 2), 12], [...add(end(1), mul(N, -10)).slice(0, 2), 12]]);
-	// piers with cutwaters, upstream (west) and down
-	for (const t of [-1 / 6, 1 / 6]) for (const sgn of [1, -1]) {
-		const c = add(mul(U, t * L), mul(N, sgn * 10.5));
-		Kt.box(m, v, c, rot, 7, 5, 0, 8, MAT.STONE, MAT.STONE2);
-	}
-	Kt.box(m, v, [0, 0, 0], rot, L, 18, 0, 10, MAT.STONE, MAT.STREET);
-	for (const sgn of [1, -1]) {
-		const side = mul(N, sgn * 9);
-		const f = frame(add(mul(U, -L / 2), side), U, [0, 0, 1]);
-		for (let k = 0; k < 3; k++) {
-			const u = L * (k + 0.5) / 3, aw = L / 3 * 0.6;
-			const arch = [];
-			for (let q = 0; q <= 10; q++) { const an = Math.PI * q / 10; arch.push(f(u + Math.cos(an) * aw / 2, 1 + Math.sin(an) * 6)); }
-			m.face(v, [f(u + aw / 2, 0), ...arch, f(u - aw / 2, 0)], MAT.DARK, {tone: 2, bias: 0.3, hatch: false, both: true});
-		}
-		Kt.box(m, v, add(side, mul(N, -sgn * 1)), rot, L, 2, 10, 13, MAT.STONE);
-	}
-}
-
 function chapel(m, r, smoke) {
 	// the nave, east-west, and its tower at the west end with a spire
 	Kt.house(m, {X: 226, Y: 372, w: 70, d: 30, h: 22, rh: 18, roof: 'slate', wall: MAT.STONE, r, door: true, doorAt: 30});
@@ -460,18 +419,6 @@ function stall(m, X, Y, col, r) {
 	}
 	m.line3(v, [-7.5, 5, 8.5], [-7.5, -4, 11]); m.line3(v, [7.5, 5, 8.5], [7.5, -4, 11]);
 }
-function cart(m, X, Y) {
-	const v = m.view(X, Y);
-	Kt.box(m, v, [0, 0, 0], 0.2, 14, 8, 3, 7, MAT.WOOD, MAT.HAY);
-	for (const s of [-1, 1]) {
-		const c = [s * 3, 4.5, 3];
-		const pts = [];
-		for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; pts.push([c[0] + Math.cos(a) * 3, c[1], c[2] + Math.sin(a) * 3]); }
-		m.face(v, pts, MAT.WOOD, {tone: 1, both: true, bias: 0.6, hatch: false});
-	}
-	m.line3(v, [7, 0, 4], [15, 0, 3]);
-}
-function barrel(m, X, Y) { Kt.tower(m, {X, Y, rad: 2.2, h: 4.5, n: 8, r: rng(X * 3 + Y), slits: [], mat: MAT.WOOD}); }
 function target(m, X, Y) {
 	const v = m.view(X, Y);
 	for (const [rr, col] of [[5, MAT.HAY], [3.4, MAT.WHITE], [1.6, MAT.RED]]) {

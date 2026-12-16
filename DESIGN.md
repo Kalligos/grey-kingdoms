@@ -601,7 +601,35 @@ his teacher. Rook's child, grown up, is the player character of Chapter 1 (a per
        the spar, an evening at the bakery, and Rook leaving with Hadrik from the east gate.
      - Open: the spar doesn't teach the hero's ability yet (Rook's is a placeholder). Maren, Oswin and
        Bess show initials until they are drawn.
-  3. Part 2: the war map, gold and the camp, the item and elite lessons, Hadrik's sacrifice.
+  3. Part 2: the war map, gold and the camp, the item and elite lessons, Hadrik's sacrifice. **Done
+     2026-12-12**:
+     - The war road is a map like Hollin's (`tools/towns/ostry.js`): the Ostry Marches, 688 x 1800. The road
+       runs north from the Grey Company's camp at Ostry Ford, along the old causeway through the fens, through
+       burned Fenwick, past the Greywatch tower, over Saltbridge, past the Hagstone, to Mudhold, Gorran
+       Mudjaw's stockade on an island in a mere. Rook's token walks it between battles.
+     - Twelve years on, Rook is level 3 with level 2 troops. Sir Edric brings two Knights, and a drill shows
+       how an elite charges. Six battles:
+       - the causeway (the Warband, no elites);
+       - Fenwick (a Wodewose; Hadrik cuts in when it starts charging: hit it early), then level 4;
+       - the Greywatch, which gives the War Bell, the first relic with a power (the satchel);
+       - Saltbridge (the Free Company; Hadrik reminds you of the satchel);
+       - the Hagstone, Captain Rusk leading (the first enemy hero), then level 5;
+       - Mudhold: Gorran Mudjaw and two Wodewose.
+     - Hadrik's sacrifice: in Mudhold, when an enemy elite is about to strike (from Rook's second turn; any
+       banner from his fourth, so it always happens), a scene cuts in, Hadrik throws himself in front of it and the banner is
+       destroyed. After the battle he dies ("Not bad, boy. Not good. But not bad."), is buried under the
+       Greywatch, and Rook walks home through Hollin to Maren and Wren.
+     - Gold: the battles pay 230 in all into a war chest. Three camps (after Fenwick, Saltbridge and the
+       Hagstone) train a core troop type a level (to 3, then 4 at the last: 30 and 60 gold), and sell potions
+       (15) and, from Saltbridge, where Oswin is now the Company's armourer, gear (25 + 5 an affinity point).
+       All prices are a first draft.
+     - AI vs AI (16 games each, Rook at level 2-3 troops without items): the causeway, Fenwick, the
+       Greywatch and Saltbridge 16 of 16; the Hagstone 13 (Rusk at 40% of a hero's HP; 2 of 16 at 65%);
+       Mudhold 12 with Hadrik's stand, 10 without (it fired in all 16, about Rook's eighth turn, while
+       any banner could set it off only from his seventh; a smoke run then won before it, so now his fourth). Gorran's
+       third Wodewose and 80% HP made it 0-3 of 16.
+     - Open: Rook has no talents yet, so his level-ups only say so. Sir Edric, Captain Rusk and Gorran show
+       initials until they are drawn.
   4. Part 3: the dark palette, the champion lessons, the two fights, the Dark Knight and the ending.
 
 ## 4. Side content

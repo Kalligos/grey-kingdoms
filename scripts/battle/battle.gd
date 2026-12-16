@@ -769,6 +769,32 @@ func _use_item(k: int, target: Variant = null) -> void:
 	await _after_action(res, 0, hint)
 
 
+## A blow from outside the rules, for the campaign's story (Hadrik's stand, Chapters "do"): the enemy's
+## charging elite or champion that strikes soonest (else any banner of theirs) is destroyed where it stands, as
+## if burned, and the player goes on. Called while the player may act.
+func stand(say: String) -> void:
+	var foe: BattleSide = sides[ENEMY]
+	var e: Array = []
+	for k in [[1, false], [1, true], [99, false], [99, true]]:
+		e = foe.charging_soon(k[0], k[1])
+		if not e.is_empty():
+			break
+	if e.is_empty() or over:
+		return
+	busy = true
+	undo = {}
+	_clear_selection()
+	_flash(say)
+	Sound.play("ability")
+	var p: Dictionary = e[1]
+	var dmg := BattleSide.toughness(p)
+	foe.knock_out(e[0], p)
+	await _play_bolts(PLAYER, [{"col": e[0], "id": p["id"], "dmg": dmg}])
+	await _play_changes({"side": PLAYER, "burst": true})
+	if not _check_over():
+		_set_ready()
+
+
 ## The Hourglass: both sides go back to how they stood before the last action, and its actions return.
 func _undo(k: int) -> void:
 	var snap := undo

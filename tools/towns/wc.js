@@ -66,6 +66,11 @@ wash('BLUE', '#3566b8', 0.8);
 wash('GOLD', '#d9b24f', 0.85);
 wash('HAY', '#e0c35e', 0.85);
 wash('DARK', '#4a3a2c', 0.9);
+// the war road (2026-12-12)
+wash('MARSH', '#8e9b62', 0.75);
+wash('SHALLOW', '#a3c3cf', 0.7);
+wash('CANVAS', '#efe3c4', 0.6);
+wash('CHAR', '#4f433a', 0.85);
 const TONE = [1, 0.87, 0.72, 0.8]; // lit, half, shade, a cast shadow
 
 // ------------------------------------------------------------------ noise

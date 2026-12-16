@@ -466,6 +466,23 @@ func pieces() -> Array:
 	return out
 
 
+## The charging elite or champion (any banner if any_banner) that strikes within this many of this side's
+## turn starts, the soonest and then the strongest: [column, piece], or [] if none (the campaign's battle
+## events: Chapters, Battle.stand).
+func charging_soon(within: int, any_banner: bool) -> Array:
+	var best: Array = []
+	for e in pieces():
+		var p: Dictionary = e[1]
+		if p["kind"] != "formation" or int(p["turns"]) > within:
+			continue
+		if not any_banner and not p.get("elite", false) and not p.get("champion", false):
+			continue
+		if best.is_empty() or int(p["turns"]) < int(best[1]["turns"]) \
+				or (int(p["turns"]) == int(best[1]["turns"]) and int(p["power"]) > int(best[1]["power"])):
+			best = e
+	return best
+
+
 ## The pieces an attack down these columns meets, nearest first: [[column, piece], ...]. A wide piece
 ## counts once; at equal rows the left column goes first.
 func in_path(cols: Array) -> Array:

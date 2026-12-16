@@ -9,7 +9,9 @@ extends SceneTree
 ## - suspends a battle on the player's turn and checks it resumes as saved;
 ## - walks through the town, hears the scenes on the way and checks Rook keeps his spot;
 ## - plays the drills' solutions, after failing one on purpose;
-## - checks the levels, elites, troop levels and gold the chapter gives.
+## - checks the levels, elites, troop levels and gold the chapter gives;
+## - walks the war road (Part Two), spends the war chest in the camps, and checks the War Bell is given and
+##   that Hadrik's stand cuts into the last battle and destroys a charging banner.
 ## Saves go to user://test_saves and the profile to user://test_profile.cfg.
 
 var main: Node
@@ -34,6 +36,15 @@ var drills: Array = [] ## drill ids played
 var drill_step := 0
 var drill_failed := false
 var drill_reset := false
+var cut_in_ids: Array = [] ## the battles scenes cut into, one entry a scene
+var last_battle := ""
+var gold_before := 0 ## the war chest as the last battle began
+var camp_pages: Dictionary = {} ## camp id -> its pages visited
+var bought: Dictionary = {} ## "camp:page" -> true once something was tried there
+var bought_any := 0
+var stand_seen := false
+var stand_checked := false
+var foe_before := 0 ## the foe's charging banners as the stand's scene played
 
 
 func _initialize() -> void:
@@ -88,7 +99,7 @@ func press_event() -> InputEventMouseButton:
 func play_walk(cur: Node, rs: Node) -> void:
 	if cur.get_meta("counted", false) == false:
 		cur.set_meta("counted", true)
-		var at_saved: String = str(rs.campaign.flags.get("at_hollin", ""))
+		var at_saved: String = str(rs.campaign.flags.get("at_" + str(cur.town), ""))
 		if at_saved != "":
 			check(cur.at == at_saved, "Rook stands where he was in the town (%s, %s)" % [cur.at, at_saved])
 		if not walks.has(rs.campaign.step):
@@ -154,6 +165,10 @@ func _process(_d: float) -> bool:
 				main.overlay.set_meta("counted", true)
 				cut_ins += 1
 				check(cur.paused, "the battle waits under a scene that cuts in")
+				cut_in_ids.append(str(rs.stage.get("campaign", "")))
+				if rs.stage.get("campaign") == "mudhold":
+					foe_before = _banners(cur.sides[1])
+					stand_seen = true
 			tap_talk(main.overlay)
 		return false
 	if is_talk(cur):
@@ -206,12 +221,42 @@ func _process(_d: float) -> bool:
 			btns[0].pressed.emit()
 			check(str(SaveGame.meta(0).get("where", "")).begins_with("Part Two"), "the save shows the part")
 		elif title.begins_with("Level") and rs.stage.get("next", {}).get("screen") == "advance" and rs.level == 3:
-			check(rs.army.get("knight", 0) == 2 and rs.campaign.troop_level("spear") == 2 and body.contains("Knights join"),
-				"Part Two brings level 3, two Knights and level 2 troops")
+			check(rs.army.get("knight", 0) == 0 and rs.campaign.troop_level("spear") == 2,
+				"Part Two brings level 3 and level 2 troops, the Knights still to come")
+			btns[0].pressed.emit()
+		elif title == "Your army grows" and rs.level == 3:
+			check(rs.army.get("knight", 0) == 2 and body.contains("Knights join"), "Sir Edric's two Knights join")
 			btns[0].pressed.emit()
 		elif title == "Victory!":
-			check(rs.campaign.gold == 30 and body.contains("30 gold"), "the battle's gold goes into the war chest")
+			var def: Dictionary = Chapters.battle(0, last_battle)
+			var g := int(def.get("gold", 0))
+			check(rs.campaign.gold == gold_before + g and (g == 0 or body.contains("%d gold" % g)),
+				"the battle's gold goes into the war chest (%s)" % last_battle)
+			if def.has("give"):
+				var it: String = def["give"][0]
+				check(rs.holds(it) and body.contains(GameData.item(it).name), "the %s is given" % it)
 			btns[0].pressed.emit()
+		elif title.begins_with("Camp at"):
+			var cid := str(rs.stage.get("id", ""))
+			var done: Array = camp_pages.get(cid, [])
+			for pg in [["drill", "The drill-master"], ["potions", "The quartermaster"], ["gear", "The armourer"]]:
+				if not done.has(pg[0]) and press(cur, pg[1]):
+					camp_pages[cid] = done + [pg[0]]
+					return false
+			check(press(cur, "March on"), "a camp marches on")
+		elif title in ["The drill-master", "The quartermaster", "The armourer"]:
+			var key := "%s:%s" % [rs.stage.get("id", ""), rs.stage.get("page", "")]
+			if bought.has(key):
+				check(press(cur, "Back"), "a camp's page goes back")
+			else:
+				bought[key] = true
+				var gold0: int = rs.campaign.gold
+				var lv0: int = rs.campaign.troop_level("spear")
+				btns[0].pressed.emit()
+				if rs.campaign.gold < gold0:
+					bought_any += 1
+					if title == "The drill-master":
+						check(rs.campaign.troop_level("spear") == lv0 + 1, "training raises the troop's level")
 		elif title == "Retreat":
 			check(lost_on_purpose, "the first retreat is the spar lost on purpose")
 			check(rs.hp == rs.max_hp, "the retreat leaves the hero whole")
@@ -238,6 +283,8 @@ func _process(_d: float) -> bool:
 			cur.set_meta("counted", true)
 			if phase != "resumed_battle":
 				battles += 1
+				last_battle = str(rs.stage.get("campaign"))
+				gold_before = rs.campaign.gold
 				print("battle %d: %s" % [battles, rs.stage.get("campaign")])
 				if rs.stage.get("campaign") == "spar":
 					spar_tries += 1
@@ -250,6 +297,10 @@ func _process(_d: float) -> bool:
 			phase = "play"
 		if cur.turn == 0 and not cur.busy and not cur.over and not cur.paused:
 			var id: String = rs.stage.get("campaign", "")
+			if id == "mudhold" and stand_seen and not stand_checked:
+				stand_checked = true
+				check(_banners(cur.sides[1]) == foe_before - 1,
+					"Hadrik's stand destroys a charging banner (%d, then %d)" % [foe_before, _banners(cur.sides[1])])
 			if id == "spar" and not lost_on_purpose and cut_ins == 1:
 				lost_on_purpose = true # after the scene cut in: lose, to see the retreat
 				cur.sides[0].hp = 0
@@ -284,18 +335,27 @@ func _process(_d: float) -> bool:
 	return false
 
 
+func _banners(s: BattleSide) -> int:
+	return s.pieces().filter(func(e): return e[1]["kind"] == "formation").size()
+
+
 func _end(why: String) -> bool:
 	print("chapter ended (%s) after %d battles, %d frames, scenes %s, %d cut-ins" % [why, battles, frames,
 		str(scenes_seen), cut_ins])
 	check(phase == "done", "the chapter reached its end")
 	check(resumed_scene and resumed_battle, "both suspends were tested")
 	check(retried, "the retreat was tested")
-	check(cut_ins == spar_tries and spar_tries >= 2, "the spar's scene cut in once a try (%d, %d tries)" % [cut_ins, spar_tries])
+	check(cut_in_ids.count("spar") == spar_tries and spar_tries >= 2,
+		"the spar's scene cut in once a try (%s, %d tries)" % [str(cut_in_ids), spar_tries])
+	check(cut_in_ids.has("saltbridge"), "the satchel's scene cuts in at Saltbridge")
+	check(stand_seen and stand_checked, "Hadrik's stand cut in at Mudhold")
+	check(camp_pages.size() == 3 and bought_any >= 3, "three camps, and the war chest spent (%d purchases)" % bought_any)
 	check(also_lost <= 3, "the AI lost at most 3 battles (%d)" % also_lost)
 	check(scenes_seen.has("ford") and scenes_seen.has("last"), "every part's scenes played")
-	check(walks.size() == 5 and scenes_seen.has("cart") and scenes_seen.has("pike") and scenes_seen.has("leaving"),
-		"five walks through Hollin, with the scenes on the way (%d walks)" % walks.size())
-	check(drills == ["march", "wall", "cascade", "link"] and drill_failed and drill_reset,
+	check(walks.size() == 12 and scenes_seen.has("cart") and scenes_seen.has("pike") and scenes_seen.has("leaving"),
+		"twelve walks, Hollin and the war road, with the scenes on the way (%d walks)" % walks.size())
+	check(scenes_seen.has("farewell") and scenes_seen.has("home"), "Part Two ends with Hadrik's farewell and the homecoming")
+	check(drills == ["march", "wall", "cascade", "link", "knights"] and drill_failed and drill_reset,
 		"the four drills, and a failed one starts over: %s" % str(drills))
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)

@@ -467,6 +467,8 @@ func _show_stage() -> void:
 			_show_walk(st)
 		"drill":
 			_show_drill(st)
+		"war_camp":
+			_show_war_camp(st)
 		"advance":
 			_campaign_next()
 		"retreat":
@@ -758,6 +760,8 @@ func _campaign_step() -> void:
 			_go({"screen": "walk"})
 		"drill":
 			_go({"screen": "drill", "id": s["id"]})
+		"camp":
+			_go({"screen": "war_camp", "id": s["id"]})
 		"hero":
 			_hero_step(s)
 		"battle":
@@ -847,6 +851,101 @@ func _on_arrived(place: String, w: Node) -> void:
 		RunState.save() # where he stands
 
 
+## A camp on the war road (Chapters, "camp" steps): the war chest's gold buys troop training (a whole core
+## troop type a level), potions and gear, a page each; then the Company marches on. A purchase is saved at
+## once, and the stage keeps the page and a note of what was bought.
+func _show_war_camp(st: Dictionary) -> void:
+	var c: Campaign = RunState.campaign
+	var def := Chapters.camp(c.chapter, str(st["id"]))
+	var chest := "War chest: %d gold." % c.gold
+	var note := (str(st["note"]) + " ") if st.has("note") else ""
+	var page := str(st.get("page", ""))
+	var home := {"screen": "war_camp", "id": st["id"]}
+	var opts: Array = []
+	match page:
+		"drill":
+			var seen := {}
+			for id in RunState.slots:
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var lv := c.troop_level(id)
+				var name_ := _plural(GameData.unit(id).name)
+				if lv >= int(def.get("max_troop", 1)):
+					opts.append(["%s: level %d" % [name_, lv], "As far as the drill-master can take them here.",
+						_go.bind(st), [[id, 0]]])
+					continue
+				var cost := Campaign.troop_price(lv + 1)
+				var stats := "ATK %d to %d, HP %d to %d." % [int(GameData.stat(id, "atk", lv)), int(GameData.stat(id, "atk", lv + 1)),
+					int(GameData.stat(id, "hp", lv)), int(GameData.stat(id, "hp", lv + 1))]
+				opts.append(["Train %s to level %d: %d gold" % [name_, lv + 1, cost],
+					stats if cost <= c.gold else "Not enough gold. " + stats, _buy_troop.bind(id, cost, st), [[id, 0]]])
+			opts.append(["Back", "", _go.bind(home)])
+			_menu("The drill-master", note + chest + " Training raises every soldier of a kind, in every battle to come.", opts)
+		"potions", "gear":
+			for id in def.get(page, []):
+				var d := GameData.item(id)
+				var cost := Campaign.item_price(id)
+				var desc := d.desc + ((" Lasts %d battles. Affinity %d." % [d.durability, d.affinity]) if d.kind == "gear" else "")
+				if d.kind == "gear" and RunState.holds(id):
+					opts.append(["%s: yours" % d.name, desc, _go.bind(st)])
+				elif cost > c.gold:
+					opts.append(["%s: %d gold" % [d.name, cost], "Not enough gold. " + desc, _go.bind(st)])
+				else:
+					opts.append(["%s: %d gold" % [d.name, cost], desc, _buy_item.bind(id, cost, st)])
+			opts.append(["Back", "", _go.bind(home)])
+			if page == "potions":
+				_menu("The quartermaster", note + chest + " Potions ride on your belt (3) and are used from the satchel in battle.", opts)
+			else:
+				_menu("The armourer", note + chest + " Gear is worn in a slot and wears out: each battle uses one of its lives.", opts)
+		_:
+			opts.append(["The drill-master", "Train a troop type: every soldier of it hits harder.",
+				_go.bind({"screen": "war_camp", "id": st["id"], "page": "drill"})])
+			if not def.get("potions", []).is_empty():
+				opts.append(["The quartermaster", "Potions for your satchel.",
+					_go.bind({"screen": "war_camp", "id": st["id"], "page": "potions"})])
+			if not def.get("gear", []).is_empty():
+				opts.append(["The armourer", "Gear for a captain, that wears out in battle.",
+					_go.bind({"screen": "war_camp", "id": st["id"], "page": "gear"})])
+			opts.append(["March on", "", _go.bind({"screen": "advance"})])
+			_menu(str(def["title"]), note + str(def.get("body", "")) + " " + chest, opts, "banners")
+
+
+func _buy_troop(id: String, cost: int, st: Dictionary) -> void:
+	var c: Campaign = RunState.campaign
+	if cost > c.gold:
+		return
+	c.gold -= cost
+	c.raise_troops({id: c.troop_level(id) + 1})
+	var nx := st.duplicate()
+	nx["note"] = "The %s drill until dusk: level %d." % [_plural(GameData.unit(id).name), c.troop_level(id)]
+	_go(nx)
+
+
+func _buy_item(id: String, cost: int, st: Dictionary) -> void:
+	var c: Campaign = RunState.campaign
+	if cost > c.gold:
+		return
+	c.gold -= cost
+	var nx := st.duplicate()
+	nx["note"] = "You buy the %s.%s" % [GameData.item(id).name, _went(RunState.take(id))]
+	_go(nx)
+
+
+## Where an item the hero was given went (RunState.take), for the note after.
+func _went(where: String) -> String:
+	match where:
+		"worn":
+			return " You wear it."
+		"belt":
+			return " It goes on your belt."
+	return " It goes in your pack (Your hero, from the pause menu)."
+
+
+static func _plural(name_: String) -> String:
+	return "Men-" + name_.trim_prefix("Man-") if name_.begins_with("Man-") else name_ + "s"
+
+
 ## A drill (DrillBattle): nothing in it is saved, so a resumed drill starts over.
 func _show_drill(st: Dictionary) -> void:
 	var d := DrillScreen.new(Chapters.drill(RunState.campaign.chapter, st["id"]))
@@ -882,9 +981,12 @@ func _campaign_battle_done(won: bool, hp_left: int, b: Node) -> void:
 			next = {"screen": "levelup", "up": up, "next": next, "picks": up["to"] - up["from"],
 				"offers": RunState.talent_offers()}
 	var gold := int(def.get("gold", 0))
-	if gold > 0 or not broke.is_empty():
+	var given: Array = def.get("give", [])
+	if gold > 0 or not broke.is_empty() or not given.is_empty():
 		RunState.campaign.gold += gold
 		var body := ("The spoils come to %d gold (%d in the war chest)." % [gold, RunState.campaign.gold]) if gold > 0 else ""
+		for it in given:
+			body += " Among them: the %s. %s%s" % [GameData.item(it).name, GameData.item(it).desc, _went(RunState.take(it))]
 		if not broke.is_empty():
 			body += " Worn out: %s." % ", ".join(broke)
 		next = {"screen": "card", "title": "Victory!", "body": body.strip_edges(), "next": next}
@@ -906,22 +1008,42 @@ func _on_player_ready(n: int, b: Node) -> void:
 	var evs: Array = Chapters.battle(RunState.campaign.chapter, st["campaign"]).get("events", [])
 	var seen: Array = st.get("seen", [])
 	for i in evs.size():
-		if int(evs[i]["turn"]) != n or seen.has(i):
+		var ev: Dictionary = evs[i]
+		if seen.has(i) or not _event_due(ev, n, b.sides[1]):
 			continue
-		seen.append(i)
-		st["seen"] = seen
-		RunState.save()
+		var does := str(ev.get("do", ""))
+		if does == "": # a scene that does something is marked once it has: a save made under it plays it again
+			seen.append(i)
+			st["seen"] = seen
+			RunState.save()
 		b.set_paused(true)
-		var t := TalkScreen.new().setup(Chapters.scene(RunState.campaign.chapter, evs[i]["scene"]))
-		t.finished.connect(_event_done.bind(b))
+		var t := TalkScreen.new().setup(Chapters.scene(RunState.campaign.chapter, ev["scene"]))
+		t.finished.connect(_event_done.bind(b, i, does))
 		_show_overlay(t)
 		return
 
 
-func _event_done(b: Node) -> void:
+## Whether a battle's event (Chapters, "events") is due as the player's turn n begins, the foe as it stands.
+func _event_due(ev: Dictionary, n: int, foe: BattleSide) -> bool:
+	var from := int(ev.get("turn", 1))
+	match str(ev.get("when", "turn")):
+		"foe_elite":
+			return n >= from and not foe.charging_soon(99, false).is_empty()
+		"foe_strikes":
+			return (n >= from and not foe.charging_soon(1, false).is_empty()) \
+				or (ev.has("late") and n >= int(ev["late"]) and not foe.charging_soon(1, true).is_empty())
+	return n == from
+
+
+func _event_done(b: Node, i: int, does: String) -> void:
 	_close_overlay()
-	if b == current:
-		b.set_paused(false)
+	if b != current:
+		return
+	b.set_paused(false)
+	if does == "stand":
+		var st: Dictionary = RunState.stage
+		st["seen"] = st.get("seen", []) + [i]
+		b.stand("Hadrik stands in its way!")
 
 
 ## On the web build, "?seed=1234" in the URL makes a run repeatable (handy for bug reports).

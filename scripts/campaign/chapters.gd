@@ -16,16 +16,25 @@ class_name Chapters
 ##     place "to"; "goal" is the line over the map. "extras" {place: scene}: places on the way with a scene to
 ##     hear, once each (optional).
 ##   {"kind": "drill", "id"}: a drill from the chapter's "drills" (DrillBattle).
+##   {"kind": "camp", "id"}: a camp from the chapter's "camps", where the war chest's gold buys troop training,
+##     potions and gear (main.gd, _show_war_camp; the prices are Campaign's).
 ##   {"kind": "end"}: the chapter's last card.
 ##
 ## Scenes: {"place", "when", "top": [people], "bottom": [people], "titles": {person: title}, "lines":
 ## [[person, text]]}. The people on a side take turns in its portrait as they speak; the first listed shows
 ## first. "titles" overrides a person's usual title for the scene.
 ##
-## Battles: {"label", "enemy", "gold", "levels", "lost", "events"}.
+## Battles: {"label", "enemy", "gold", "levels", "give", "lost", "events"}.
 ##   enemy: {"name", "slots", "per_slot", "big", "level", "hp_share", "ability", "mods", "troops"} (Campaign.enemy).
-##   gold and levels: what winning gives. lost: the retreat card's text.
-##   events: [{"turn", "scene"}]: the scene cuts in when the player's turn of that number begins (once).
+##   gold, levels and give (item ids): what winning gives. lost: the retreat card's text.
+##   events: [{"scene", "when", "turn", "late", "do"}]: the scene cuts in once, when the player may act:
+##     "when" "turn" (the default): on the player's turn number "turn";
+##     "foe_elite": from turn "turn" (1 if missing), once an enemy elite or champion is charging;
+##     "foe_strikes": from turn "turn", once an enemy elite or champion will strike when the enemy's turn
+##       starts, or, from turn "late" (if given), any enemy banner will.
+##     "do": what happens after the scene (EVENT_DOES): "stand" (Hadrik's): that banner is destroyed (Battle.stand).
+## Camps: {"title", "body", "max_troop" (the drill-master trains core troops up to this level), "potions",
+## "gear" (item ids on sale)}.
 ## A lost battle is offered again (no game over in the campaign), and every battle starts at full HP.
 ##
 ## Drills: a How to play page's board (Lessons.build: "player", "enemy", "reserve", "mods", "turns",
@@ -37,7 +46,9 @@ class_name Chapters
 ##     the first) and it starts over too.
 ##   solution: moves in a page's "steps" format that meet the goal (the tests play them on the rules).
 
-const KINDS := ["card", "scene", "hero", "battle", "walk", "drill", "end"]
+const KINDS := ["card", "scene", "hero", "battle", "walk", "drill", "camp", "end"]
+const EVENT_WHEN := ["turn", "foe_elite", "foe_strikes"]
+const EVENT_DOES := ["stand"]
 const DRILL_EVENTS := ["formed", "wall", "cascade", "link", "reinforced", "end", "struck", "linked", "hurt", "blocked"]
 const SAY_W := 126 ## the coach's lines, art pixels (DrillBattle.COACH)
 const SAY_LINES := 4
@@ -54,6 +65,9 @@ const PEOPLE := {
 	"maren_young": {"portrait": "", "name": "Maren", "title": "The baker's daughter", "pitch": 1.35},
 	"oswin": {"portrait": "", "name": "Oswin", "title": "The smith", "pitch": 0.85},
 	"bess": {"portrait": "", "name": "Old Bess", "title": "Keeps the Crooked Pike", "pitch": 1.1},
+	"edric": {"portrait": "", "name": "Sir Edric", "title": "A knight of the duke's", "pitch": 0.95},
+	"rusk": {"portrait": "", "name": "Captain Rusk", "title": "Captain of the Free Company", "pitch": 0.9},
+	"gorran": {"portrait": "", "name": "Gorran Mudjaw", "title": "Chief of the Marsh Warband", "pitch": 0.55},
 }
 
 
@@ -89,6 +103,10 @@ static func drill(ch: int, id: String) -> Dictionary:
 	return _chapter(ch).get("drills", {}).get(id, {})
 
 
+static func camp(ch: int, id: String) -> Dictionary:
+	return _chapter(ch).get("camps", {}).get(id, {})
+
+
 static func person(key: String) -> Dictionary:
 	return PEOPLE.get(key, {})
 
@@ -122,6 +140,9 @@ static func check(ch: int) -> Array:
 			"drill":
 				if drill(ch, str(s.get("id", ""))).is_empty():
 					out.append(at + ": no drill %s" % s.get("id", ""))
+			"camp":
+				if camp(ch, str(s.get("id", ""))).is_empty():
+					out.append(at + ": no camp %s" % s.get("id", ""))
 			"walk":
 				out.append_array(_check_walk(ch, at, s))
 			"hero":
@@ -146,10 +167,23 @@ static func check(ch: int) -> Array:
 		if str(e.get("ability", "")) != "" and not GameData.ABILITIES.has(e["ability"]):
 			out.append(at + ": unknown ability %s" % e["ability"])
 		for ev in b.get("events", []):
-			if scene(ch, str(ev.get("scene", ""))).is_empty() or int(ev.get("turn", 0)) < 1:
+			var when := str(ev.get("when", "turn"))
+			if scene(ch, str(ev.get("scene", ""))).is_empty() or int(ev.get("turn", 1)) < 1 or not EVENT_WHEN.has(when) \
+					or (when == "turn" and not ev.has("turn")) or (ev.has("do") and not EVENT_DOES.has(ev["do"])):
 				out.append(at + ": bad event %s" % str(ev))
+		for it in b.get("give", []):
+			if not GameData.has_item(it):
+				out.append(at + ": gives no such item %s" % it)
 	for id in c.get("drills", {}):
 		out.append_array(_check_drill("drill %s" % id, c["drills"][id]))
+	for id in c.get("camps", {}):
+		var cp: Dictionary = c["camps"][id]
+		if str(cp.get("title", "")) == "" or int(cp.get("max_troop", 0)) < 1 or int(cp.get("max_troop", 0)) > GameData.MAX_UNIT_LEVEL:
+			out.append("camp %s: a title and a max_troop of 1-%d" % [id, GameData.MAX_UNIT_LEVEL])
+		for k in ["potions", "gear"]:
+			for it in cp.get(k, []):
+				if not GameData.has_item(it) or GameData.item(it).kind != ("potion" if k == "potions" else "gear"):
+					out.append("camp %s: %s sells %s" % [id, k, it])
 	return out
 
 

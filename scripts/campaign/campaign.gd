@@ -4,6 +4,13 @@ extends RefCounted
 ## (Chapters), the gold, the troop types' levels and story flags. The hero the chapter follows (Rook in
 ## Chapter 0) is RunState's hero, as in the quick fight. No autoloads here, so the tests can use it.
 
+## What the camps on the war road charge (Chapters, "camps"; first draft, 2026-12-12): training a core troop
+## type to a level, a potion, and gear by the affinity it takes (the stronger, the dearer). The battles of
+## Chapter 0's Part Two pay 230 gold in all: about three troop levels and a few items.
+const TROOP_PRICE := {2: 20, 3: 30, 4: 60, 5: 100}
+const POTION_PRICE := 15
+const GEAR_PRICE := 25 ## and 5 a point of affinity
+
 var chapter := 0
 var step := 0
 var part := "" ## the part of the chapter, from its last title card: what the save slot shows
@@ -36,6 +43,15 @@ func troop_levels(ids: Array) -> Dictionary:
 func raise_troops(to: Dictionary) -> void:
 	for id in to:
 		troops[id] = clampi(maxi(troop_level(id), int(to[id])), 1, GameData.MAX_UNIT_LEVEL)
+
+
+static func troop_price(level: int) -> int:
+	return int(TROOP_PRICE.get(level, 999))
+
+
+static func item_price(id: String) -> int:
+	var d := GameData.item(id)
+	return POTION_PRICE if d.kind == "potion" else GEAR_PRICE + 5 * d.affinity
 
 
 func to_dict() -> Dictionary:

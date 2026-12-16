@@ -80,13 +80,21 @@ and README.md for how to run, test and deploy.
   flags. The hero it follows (Rook) lives in RunState's usual hero fields; `campaign` is null in a quick fight.
   - A chapter is a script of steps (`Chapters`, which documents the format; Chapter 0 is `Chapter0`): title
     cards, talk scenes, "hero" steps that set the level and army by story, battles (an enemy, gold, levels,
-    scenes that cut in on a player turn), walks through a town, drills, and the end.
+    items given, scenes that cut in), walks through a town or the war road, drills, camps, and the end.
+  - Battle events cut a scene in when the player may act: on a turn, when an enemy elite charges, or when one
+    is about to strike (`main._event_due`, `BattleSide.charging_soon`). One may "do" something after its
+    scene: "stand" (Hadrik's, Part Two's last battle) destroys that banner (`Battle.stand`). A scene that
+    does something is marked seen only once it has, so a save made under it plays it again.
+  - Camps (Part Two, 2026-12-12): a "camp" step shows `main._show_war_camp`, pages of a menu where the war
+    chest's gold trains a core troop type a level (up to the camp's "max_troop"), and buys potions and gear
+    (prices in `Campaign`, a first draft). The battles of Part Two pay 230 gold.
   - `main._campaign_step` turns each step into a saved stage. An "advance" stage moves on.
   - Campaign battles start at full HP. A lost one retreats and is offered again, as if unfought.
   - Elites, champions and troop levels come from the story, not the hero's level (`RunState.set_army`;
     `gain_levels` leaves them alone).
   - `Chapters.check` validates a chapter in `test_rules`.
-  - Towns (Part One, 2026-12-10): a "walk" step shows `TownScreen` (`scripts/screens/town_screen.gd`):
+  - Towns (Part One, 2026-12-10) and the war road (Part Two, 2026-12-12, `ostry.js`: the Ostry Marches, the
+    battles' sites along a road through fens, farmland and a burned village): a "walk" step shows `TownScreen` (`scripts/screens/town_screen.gd`):
     tap a place and Rook's token slides there along the streets. Maps are hand-coloured woodcut town views
     from above, ink over watercolour washes, with a token to move (user, 2026-12-12, after a bird's-eye
     ink town plan: "more like this, but with watercolors. if scrolling is needed so be it"). They are a
@@ -95,7 +103,7 @@ and README.md for how to run, test and deploy.
     (`campaign.flags["heard"]`), and Rook keeps his spot (`flags["at_<town>"]`). Node scripts in
     `tools/towns` paint each town: `wc.js` projects flat faces in 3D with a depth buffer (each thing
     turned a little toward the map's middle, a drawn view's perspective) and lays the washes; `kit.js`
-    has houses, towers, walls and trees; `hollin.js` places the landmarks and packs houses along the
+    has houses, towers, walls, trees, tents, ruins, pools, hills and bridges; `hollin.js` places the landmarks and packs houses along the
     streets (`node preview.js hollin out.png [zoom] [debug] [x y w h]`). `node bake.js` writes
     `scripts/art/town_data.gd` (`TownData`, an indexed PNG; generated: don't edit).
   - Drills: a "drill" step shows `DrillBattle` (`scripts/battle/drill_battle.gd`), a `Battle` on a set board

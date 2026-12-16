@@ -95,7 +95,8 @@ function roofLines(m, v, f, L, S, kind, r) {
 	}
 }
 
-const ROOF_MAT = {tile: () => MAT.TILE, tile2: () => MAT.TILE2, tile3: () => MAT.TILE3, thatch: () => MAT.THATCH, slate: () => MAT.SLATE};
+const ROOF_MAT = {tile: () => MAT.TILE, tile2: () => MAT.TILE2, tile3: () => MAT.TILE3, thatch: () => MAT.THATCH, slate: () => MAT.SLATE,
+	canvas: () => MAT.CANVAS, red: () => MAT.RED, blue: () => MAT.BLUE, gold: () => MAT.GOLD};
 
 // A house: o.X, o.Y its foot's centre on the map; w by d (true units), turned rot (radians: 0 has its front
 // to the south); walls h high, the roof rh above them; ridge 'w' (along its width: eaves to the front) or
@@ -215,9 +216,9 @@ function tower(m, o) {
 		const fc = m.face(v, [lo[k], lo[k1], hi[k1], hi[k]], o.mat || MAT.STONE, {inside, edges, hatch: 'v'});
 		if (fc && fc.tone === 1 && k % 2 === 0) m.line3(v, add(lo[k], [0, 0, 0.5]), add(hi[k], [0, 0, -0.5]));
 	}
-	// masonry and slits on the side facing us
+	// masonry and slits on the side facing us (none on a plain one: a pavilion, a hut)
 	const f0 = (a, z) => { const ang = Math.PI / 2 + a; return [Math.cos(ang) * rad, Math.sin(ang) * rad, z]; };
-	for (let k = 0; k < rad * h * 0.05; k++) {
+	for (let k = 0; k < (o.plain ? 0 : rad * h * 0.05); k++) {
 		const a = r.range(-1, 1), z = r.range(1, h - 1);
 		m.line3(v, f0(a, z), f0(a + 0.18, z));
 	}
@@ -273,17 +274,27 @@ function wallRun(m, a, b, o) {
 	const inside = add(add(A, mul(sub(B, A), 0.5)), [0, 0, h / 2]);
 	const outer = m.face(v, [O0, O1, up(h)(O1), up(h)(O0)], o.mat || MAT.STONE, {inside});
 	const inner = m.face(v, [I1, I0, up(h)(I0), up(h)(I1)], o.mat || MAT.STONE, {inside});
-	m.face(v, [up(h)(O0), up(h)(O1), up(h)(I1), up(h)(I0)], MAT.STONE2, {inside: [0, 0, -1e3], tone: 1, hatch: false});
+	m.face(v, [up(h)(O0), up(h)(O1), up(h)(I1), up(h)(I0)], o.palisade ? o.mat : MAT.STONE2, {inside: [0, 0, -1e3], tone: 1, hatch: false});
 	for (const [fc, p0, p1] of [[outer, O0, O1], [inner, I1, I0]]) {
 		if (!fc) continue;
 		const f = frame(p0, norm(sub(p1, p0)), [0, 0, 1]);
-		masonry(m, v, f, L, h, r, 0.05);
+		if (o.palisade) for (let u = 1.6; u < L - 0.5; u += 1.8) m.line3(v, f(u, 0.4), f(u, h - 0.2)); // the logs
+		else masonry(m, v, f, L, h, r, 0.05);
 		for (const [at, gw] of o.gates || []) {
 			const u = p0 === O0 ? at * L : (1 - at) * L, gh = Math.min(h - 3, gw * 1.4);
 			const arch = [];
-			for (let k = 0; k <= 10; k++) { const an = Math.PI * k / 10; arch.push(f(u + Math.cos(an) * gw / 2, gh - gw / 2 + Math.sin(an) * gw / 2)); }
+			if (o.palisade) arch.push(f(u + gw / 2, gh), f(u - gw / 2, gh));
+			else for (let k = 0; k <= 10; k++) { const an = Math.PI * k / 10; arch.push(f(u + Math.cos(an) * gw / 2, gh - gw / 2 + Math.sin(an) * gw / 2)); }
 			m.face(v, [f(u + gw / 2, 0), ...arch, f(u - gw / 2, 0)], MAT.DARK, {tone: 2, bias: 0.3, hatch: false, both: true});
 		}
+	}
+	if (o.palisade) { // sharpened tops
+		for (let s = 0.9; s < L - 0.5; s += 1.8) {
+			const c0 = add(add(A, mul(U, s - 0.9)), mul(N, t / 2)), c1 = add(add(A, mul(U, s + 0.9)), mul(N, t / 2));
+			const tip = add(add(add(A, mul(U, s)), mul(N, t / 2)), [0, 0, h + 2.2]);
+			m.face(v, [add(c0, [0, 0, h]), add(c1, [0, 0, h]), tip], o.mat, {inside, hatch: false, both: true});
+		}
+		return v;
 	}
 	// battlements along the outer edge
 	const step = 4.4;
@@ -428,4 +439,233 @@ function river(m, pts, wid, r) {
 	return reg;
 }
 
-module.exports = {river, box, house, tower, wallRun, tree, fence, along, band, hull, castShadow, masonry, openings, axes, SHADOW};
+// ------------------------------------------------------------------ shared by the maps
+
+function inPoly(x, y, poly) {
+	let c = false;
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const [xi, yi] = poly[i], [xj, yj] = poly[j];
+		if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+	}
+	return c;
+}
+function distSeg(px, py, a, b) {
+	const dx = b[0] - a[0], dy = b[1] - a[1];
+	const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy)));
+	return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
+}
+function distLine(px, py, pts) {
+	let d = 1e9;
+	for (let i = 1; i < pts.length; i++) d = Math.min(d, distSeg(px, py, pts[i - 1], pts[i]));
+	return d;
+}
+
+// A stone bridge from map point a to b: a deck w wide and h high on arches, with piers and parapets. turn:
+// more of a turn for the view, so a bridge running up the map shows a side.
+function bridge(m, a, b, o = {}) {
+	const turn = o.turn === undefined ? -0.55 : o.turn, bw = o.w || 18, bh = o.h || 10;
+	const X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2;
+	const v = m.view(X, Y, turn);
+	const A = [...v.dir(a[0] - X, a[1] - Y), 0], B = [...v.dir(b[0] - X, b[1] - Y), 0];
+	const U = norm(sub(B, A)), L = Math.hypot(...sub(B, A)) + 8;
+	const rot = Math.atan2(U[1], U[0]);
+	const N = [-U[1], U[0], 0];
+	const end = s => add(mul(U, s * L / 2), [0, 0, 0]);
+	const hw = bw / 2 + 1;
+	castShadow(m, v, [[...add(end(-1), mul(N, hw)).slice(0, 2), bh + 2], [...add(end(1), mul(N, hw)).slice(0, 2), bh + 2], [...add(end(-1), mul(N, -hw)).slice(0, 2), bh + 2], [...add(end(1), mul(N, -hw)).slice(0, 2), bh + 2]]);
+	// piers with cutwaters, upstream and down
+	for (const t of [-1 / 6, 1 / 6]) for (const sgn of [1, -1]) {
+		const c = add(mul(U, t * L), mul(N, sgn * (bw / 2 + 1.5)));
+		box(m, v, c, rot, 7, 5, 0, bh * 0.8, MAT.STONE, MAT.STONE2);
+	}
+	box(m, v, [0, 0, 0], rot, L, bw, 0, bh, MAT.STONE, MAT.STREET);
+	for (const sgn of [1, -1]) {
+		const side = mul(N, sgn * bw / 2);
+		const f = frame(add(mul(U, -L / 2), side), U, [0, 0, 1]);
+		for (let k = 0; k < 3; k++) {
+			const u = L * (k + 0.5) / 3, aw = L / 3 * 0.6;
+			const arch = [];
+			for (let q = 0; q <= 10; q++) { const an = Math.PI * q / 10; arch.push(f(u + Math.cos(an) * aw / 2, 1 + Math.sin(an) * bh * 0.6)); }
+			m.face(v, [f(u + aw / 2, 0), ...arch, f(u - aw / 2, 0)], MAT.DARK, {tone: 2, bias: 0.3, hatch: false, both: true});
+		}
+		box(m, v, add(side, mul(N, -sgn * 1)), rot, L, 2, bh, bh + 3, MAT.STONE);
+	}
+}
+
+function cart(m, X, Y, rot = 0.2) {
+	const v = m.view(X, Y);
+	box(m, v, [0, 0, 0], rot, 14, 8, 3, 7, MAT.WOOD, MAT.HAY);
+	for (const s of [-1, 1]) {
+		const c = [s * 3, 4.5, 3];
+		const pts = [];
+		for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; pts.push([c[0] + Math.cos(a) * 3, c[1], c[2] + Math.sin(a) * 3]); }
+		m.face(v, pts, MAT.WOOD, {tone: 1, both: true, bias: 0.6, hatch: false});
+	}
+	m.line3(v, [7, 0, 4], [15, 0, 3]);
+}
+function barrel(m, X, Y) { tower(m, {X, Y, rad: 2.2, h: 4.5, n: 8, r: rng(X * 3 + Y), slits: [], mat: MAT.WOOD}); }
+
+// A ridge tent: w along its ridge, d across, h to the ridge, turned rot; its door flap on the front end.
+function tent(m, X, Y, o = {}) {
+	const v = m.view(X, Y);
+	const w = o.w || 14, d = o.d || 10, h = o.h || 7, rot = o.rot || 0;
+	const [ex, ey] = axes(rot);
+	const P = (a, b, z) => add(add(mul(ex, a), mul(ey, b)), [0, 0, z]);
+	const mat = o.mat || MAT.CANVAS;
+	const inside = [0, 0, h * 0.3];
+	castShadow(m, v, [[...P(-w / 2, 0, h).slice(0, 2), h], [...P(w / 2, 0, h).slice(0, 2), h], [...P(-w / 2, d / 2, 0).slice(0, 2), 0], [...P(w / 2, d / 2, 0).slice(0, 2), 0], [...P(w / 2, -d / 2, 0).slice(0, 2), 0], [...P(-w / 2, -d / 2, 0).slice(0, 2), 0]], 4);
+	for (const s of [1, -1]) {
+		const fc = m.face(v, [P(-w / 2, s * d / 2, 0), P(w / 2, s * d / 2, 0), P(w / 2, 0, h), P(-w / 2, 0, h)], mat, {inside, hatch: 'd'});
+		if (fc) for (let u = -w / 2 + 3; u < w / 2 - 1; u += 3.5) m.line3(v, P(u, s * d / 2 * 0.95, 0.3), P(u, 0, h - 0.2)); // the seams
+	}
+	for (const s of [1, -1]) {
+		const fc = m.face(v, [P(s * w / 2, -d / 2, 0), P(s * w / 2, d / 2, 0), P(s * w / 2, 0, h)], mat, {inside});
+		if (fc && o.door !== false) m.face(v, [P(s * w / 2, -d / 6, 0), P(s * w / 2, d / 6, 0), P(s * w / 2, 0, h * 0.6)], MAT.DARK, {tone: 2, bias: 0.3, hatch: false, both: true});
+	}
+	const top = v.proj(P(0, 0, h));
+	if (o.flags && o.flag) { m.line2([top[0], top[1], top[2] + 1], [top[0], top[1] - 8, top[2] + 1]); o.flags.push([Math.round(top[0]), Math.round(top[1]) - 8, o.flag]); }
+	return v;
+}
+
+// A burned-out house: its walls standing with broken tops, the roof gone, a charred floor and a few beams.
+function ruin(m, o) {
+	const r = o.r || rng(Math.round(o.X * 7 + o.Y * 13));
+	const v = m.view(o.X, o.Y);
+	const {w, d, h} = o;
+	const rot = o.rot || 0;
+	const [ex, ey] = axes(rot);
+	const P = (a, b, z) => add(add(mul(ex, a), mul(ey, b)), [0, 0, z]);
+	const hw = w / 2, hd = d / 2;
+	castShadow(m, v, [[...P(-hw, hd, h).slice(0, 2), h * 0.7], [...P(hw, hd, h).slice(0, 2), h * 0.7], [...P(hw, -hd, h).slice(0, 2), h * 0.7], [...P(-hw, -hd, h).slice(0, 2), h * 0.7]]);
+	m.face(v, [P(-hw, hd, 0.2), P(hw, hd, 0.2), P(hw, -hd, 0.2), P(-hw, -hd, 0.2)], MAT.CHAR, {tone: 1, hatch: false, edges: false, both: true});
+	const corners = [P(-hw, hd, 0), P(hw, hd, 0), P(hw, -hd, 0), P(-hw, -hd, 0)];
+	const tops = corners.map(() => h * r.range(0.55, 1));
+	for (let k = 0; k < 4; k++) {
+		const p0 = corners[k], p1 = corners[(k + 1) % 4];
+		const U = sub(p1, p0), L = Math.hypot(...U);
+		const n = Math.max(2, Math.round(L / 4));
+		const top = [];
+		for (let q = n; q >= 0; q--) {
+			const t = q / n;
+			const z = q === n ? tops[(k + 1) % 4] : q === 0 ? tops[k] : h * r.range(0.25, 0.9);
+			top.push(add(add(p0, mul(U, t)), [0, 0, z]));
+		}
+		const fc = m.face(v, [p0, p1, ...top], o.wall || MAT.STONE, {inside: [0, 0, h / 2], both: true});
+		if (fc && fc.facing > 0) {
+			const f = frame(p0, norm(U), [0, 0, 1]);
+			for (let s = 0; s < L * h * 0.012; s++) { // soot
+				const u = r.range(1, L - 1), z = r.range(h * 0.4, h * 0.8);
+				m.line3(v, f(u, z), f(u + r.range(0.6, 1.6), z + r.range(-0.5, 0.5)));
+			}
+		}
+	}
+	for (let k = 0; k < 2; k++) { // fallen beams
+		const a = P(r.range(-hw, hw), hd * r.range(-0.8, 0.8), r.range(0.5, h * 0.5)), b = P(r.range(-hw, hw), hd * r.range(-0.8, 0.8), 0.4);
+		m.line3(v, a, b, 0.8);
+	}
+	if (o.smoke && r() < (o.smokeChance || 0.5)) { const p = v.proj([0, 0, h * 0.6]); o.smoke.push([Math.round(p[0]), Math.round(p[1])]); }
+	return v;
+}
+
+// A lumpy blob around (cx, cy), rx by ry: map points.
+function blob(r, cx, cy, rx, ry, lumps = 5) {
+	const ph = r() * 6.28, ph2 = r() * 6.28, pts = [];
+	for (let k = 0; k < 40; k++) {
+		const a = k / 40 * Math.PI * 2;
+		const f = 1 + 0.14 * Math.sin(a * lumps + ph) + 0.08 * Math.sin(a * (lumps + 3) + ph2);
+		pts.push([cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f]);
+	}
+	return pts;
+}
+
+// A pool of still water (a marsh's, a mere): the polygon washed WATER, its edge inked, a few ripples.
+function pool(m, poly, r, o = {}) {
+	const reg = m.newReg();
+	const cells = [];
+	scan(m.w, m.h, poly, (i, x, y) => {
+		if (o.only && !o.only(i, x, y)) return;
+		m.mat[i] = o.mat || MAT.WATER; m.reg[i] = reg; m.tone[i] = 0; cells.push(i);
+	});
+	const isW = i => m.reg[i] === reg;
+	for (const i of cells) {
+		const x = i % m.w, y = (i - x) / m.w;
+		if (!isW(i - 1) || !isW(i + 1) || !isW(i - m.w) || !isW(i + m.w)) m.inkAt(i, m.gdep(y) + 0.3);
+	}
+	for (let k = 0; k < cells.length / 110; k++) {
+		const i = cells[Math.floor(r() * cells.length)];
+		const x = i % m.w, y = (i - x) / m.w;
+		const l = r.int(2, 5);
+		let ok = true;
+		for (let s = -1; s <= l + 1; s++) for (let dy = -2; dy <= 2; dy++) if (!isW(i + s + dy * m.w)) ok = false;
+		if (ok) for (let s = 0; s <= l; s++) m.gdot(x + s, y);
+	}
+	return {reg, cells};
+}
+
+// A tuft of reeds standing at the map point (x, y).
+function reeds(m, x, y, r, n = 4) {
+	const d = m.gdep(y) + 1;
+	for (let k = 0; k < n; k++) {
+		const dx = r.range(-2.5, 2.5), hh = r.range(4, 8), lean = r.range(-1.5, 1.5);
+		m.line2([x + dx, y, d], [x + dx + lean, y - hh * 0.77, d + hh * 0.64]);
+	}
+}
+
+// A hill seen from the south: a mound a wide each way and b high standing on its foot at the map point (X, Y),
+// lit from the west and hatched in its shade, with a few strokes of contour.
+function hill(m, X, Y, a, b, r, mat = MAT.GRASS) {
+	const d0 = m.gdep(Y);
+	const dep = y => d0 + (Y - y) / 0.766 * 0.643 + 0.5;
+	const pts = [];
+	const ph = r() * 6.28;
+	for (let k = 0; k <= 40; k++) {
+		const t = Math.PI * k / 40;
+		const bump = 1 + 0.06 * Math.sin(t * 5 + ph);
+		pts.push([X - Math.cos(t) * a, Y - Math.sin(t) * b * bump]);
+	}
+	const reg = m.newReg();
+	const cells = new Set();
+	scan(m.w, m.h, pts, (i, x, y) => {
+		const d = dep(y);
+		if (d < m.dep[i]) return;
+		cells.add(i);
+		m.dep[i] = d; m.mat[i] = mat; m.reg[i] = reg;
+		const lx = (x - X) / a, ly = (Y - y) / b;
+		const lit = -0.8 * lx + 0.5 * ly - 0.1;
+		m.tone[i] = lit > 0.2 ? 0 : lit > -0.35 ? 1 : 2;
+		if (m.tone[i] === 2 && (x - y) % 3 === 0) m.inkAt(i, d);
+	});
+	for (const i of cells) {
+		const x = i % m.w, y = (i - x) / m.w;
+		if (!cells.has(i - m.w) || ((!cells.has(i - 1) || !cells.has(i + 1)) && y < Y - 1)) m.inkAt(i, m.dep[i]);
+	}
+	for (let k = 0; k < 3; k++) { // contour strokes on the lit side
+		const t0 = r.range(0.5, 1.2), rr = r.range(0.35, 0.8);
+		let prev = null;
+		for (let s = 0; s <= 8; s++) {
+			const t = t0 + s * 0.08;
+			const x = X - Math.cos(t) * a * rr, y = Y - Math.sin(t) * b * rr;
+			if (prev && cells.has(Math.round(y) * m.w + Math.round(x))) m.line2([prev[0], prev[1], dep(prev[1]) + 0.1], [x, y, dep(y) + 0.1]);
+			prev = [x, y];
+		}
+	}
+}
+
+// A standing stone.
+function stone(m, X, Y, r, hgt = 9, girth = 1) {
+	const v = m.view(X, Y);
+	const rot = r.range(-0.6, 0.6), w = r.range(2.6, 4) * girth, d = r.range(1.8, 2.6) * girth;
+	castShadow(m, v, [[-w / 2, 0, hgt], [w / 2, 0, hgt]], 3);
+	const [ex, ey] = axes(rot);
+	const P = (a, b, z) => add(add(mul(ex, a * w / 2), mul(ey, b * d / 2)), [0, 0, z]);
+	const lean = r.range(0.75, 1);
+	const ring = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+	for (let k = 0; k < 4; k++) {
+		const [a0, b0] = ring[k], [a1, b1] = ring[(k + 1) % 4];
+		m.face(v, [P(a0, b0, 0), P(a1, b1, 0), P(a1 * lean, b1 * lean, hgt * (a1 > 0 ? 0.9 : 1)), P(a0 * lean, b0 * lean, hgt * (a0 > 0 ? 0.9 : 1))], MAT.STONE2, {inside: [0, 0, hgt / 2]});
+	}
+	m.face(v, ring.map(([a, b]) => P(a * lean, b * lean, hgt * (a > 0 ? 0.9 : 1))), MAT.STONE, {inside: [0, 0, 0], hatch: false});
+}
+
+module.exports = {river, box, house, tower, wallRun, tree, fence, along, band, hull, castShadow, masonry, openings, axes, SHADOW,
+	inPoly, distSeg, distLine, bridge, cart, barrel, tent, ruin, blob, pool, reeds, stone, hill};
