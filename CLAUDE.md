@@ -81,10 +81,14 @@ and README.md for how to run, test and deploy.
   - A chapter is a script of steps (`Chapters`, which documents the format; Chapter 0 is `Chapter0`): title
     cards, talk scenes, "hero" steps that set the level and army by story, battles (an enemy, gold, levels,
     items given, scenes that cut in), walks through a town or the war road, drills, camps, and the end.
-  - Battle events cut a scene in when the player may act: on a turn, when an enemy elite charges, or when one
-    is about to strike (`main._event_due`, `BattleSide.charging_soon`). One may "do" something after its
-    scene: "stand" (Hadrik's, Part Two's last battle) destroys that banner (`Battle.stand`). A scene that
-    does something is marked seen only once it has, so a save made under it plays it again.
+  - Battle events cut a scene in when the player may act: on a turn, when an enemy elite (or only a champion)
+    charges, or when one is about to strike (`main._event_due`, `BattleSide.charging_soon`). One may "do"
+    something after its scene: "stand" (Hadrik's, Part Two's last battle) destroys that banner
+    (`Battle.stand`). A scene that does something is marked seen only once it has, so a save made under it
+    plays it again. One marked "once" plays in the first of its battles where it is due, and no later one.
+  - Part Three (2026-12-16): the Bannerless, an army in black that flies no banner, are the existing troops in
+    the dark colours: a battle marked "dark" sets `Battle.dark` for the enemy, which draws its pieces in
+    colour + `PixelArt.DARK` (the team colours sunk toward ink, figures in blackened steel; `_hue`).
   - Camps (Part Two, 2026-12-12): a "camp" step shows `main._show_war_camp`, pages of a menu where the war
     chest's gold trains a core troop type a level (up to the camp's "max_troop"), and buys potions and gear
     (prices in `Campaign`, a first draft). The battles of Part Two pay 230 gold.
@@ -107,12 +111,13 @@ and README.md for how to run, test and deploy.
     streets (`node preview.js hollin out.png [zoom] [debug] [x y w h]`). `node bake.js` writes
     `scripts/art/town_data.gd` (`TownData`, an indexed PNG; generated: don't edit).
   - Drills: a "drill" step shows `DrillBattle` (`scripts/battle/drill_battle.gd`), a `Battle` on a set board
-    (`Lessons.build`) with Hadrik coaching in beats (`Lessons.next_beat`). It saves nothing, so a resumed
+    (`Lessons.build`) with a coach (Hadrik, or the drill's "coach": Sir Edric in Part Three) talking in beats (`Lessons.next_beat`). It saves nothing, so a resumed
     drill starts over. `test_rules` plays each drill's "solution" on the rules (`play_page`) and checks it
     reaches the last beat.
   - Talk scenes: `TalkScreen` (`setup(scene)`), people from `Chapters.PEOPLE`, several to a side. The
     portraits (`scripts/art/portraits.gd`, `Portraits`) are engraved after Urs Graf the Elder (user) at a
-    pixel a design unit, with eyes and mouths that blink and talk. Someone not drawn yet shows an initial.
+    pixel a design unit, with eyes and mouths that blink and talk: Rook, Hadrik and the Dark Knight (black
+    plate, the visor raised over a gaunt face, a black plume; 2026-12-16). Someone not drawn yet shows an initial.
     Node scripts in `tools/portraits` paint them (`node preview.js <who> <dir>`), and `node bake.js`
     writes `scripts/art/portrait_data.gd` (generated: don't edit).
 

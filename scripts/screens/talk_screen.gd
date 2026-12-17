@@ -207,12 +207,20 @@ func _draw_portrait(k: String) -> void:
 
 func _draw_names() -> void:
 	var top := _person("top")
-	var nm := str(top["name"])
 	var right := AT["top"].x - 5
-	PixelArt.text(self, Vector2.ZERO, nm, right - PixelArt.text_width(nm) * 2, AT["top"].y + PH - 21, INK,
-		{"scale": 2, "first": PixelArt.RUBRIC})
-	var ti := str(top["title"])
-	PixelArt.text(self, Vector2.ZERO, ti, right - PixelArt.text_width(ti), AT["top"].y + PH - 7, FADED)
+	var room := right - PAGE.position.x - 7
+	# right-aligned beside the portrait, bottom-up: the title, then the name; each wraps if too wide
+	var y := AT["top"].y + PH - 7
+	var ti := PixelArt.wrap(str(top["title"]), room)
+	for i in range(ti.size() - 1, -1, -1):
+		PixelArt.text(self, Vector2.ZERO, str(ti[i]), right - PixelArt.text_width(str(ti[i])), y, FADED)
+		y -= 7
+	var nm := PixelArt.wrap(str(top["name"]), room / 2)
+	y -= 7
+	for i in range(nm.size() - 1, -1, -1):
+		PixelArt.text(self, Vector2.ZERO, str(nm[i]), right - PixelArt.text_width(str(nm[i])) * 2, y, INK,
+			{"scale": 2, "first": PixelArt.RUBRIC if i == 0 else INK})
+		y -= 14
 	var bot := _person("bottom")
 	var left := AT["bottom"].x + PW + 6
 	PixelArt.text(self, Vector2.ZERO, str(bot["name"]), left, AT["bottom"].y + 2, INK,

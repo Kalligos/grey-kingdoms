@@ -10,10 +10,10 @@ const zlib = require('zlib');
 const W = 256;
 const H = 296;
 const C = {NONE: 0, INK: 1, PAPER: 2, SKIN: 3, RED: 4, HAIR: 5, LEATHER: 6, OCHRE: 7, GOLD: 8, STEEL: 9,
-	GREY: 10, GREEN: 11, STRAP: 12, FUR: 13};
+	GREY: 10, GREEN: 11, STRAP: 12, FUR: 13, BLACK: 14, PALE: 15};
 const COLORS = ['#00000000', '#1b1611', '#f2e9d2', '#f4e0c2', '#b5482f', '#6e4a2f', '#93603c', '#d6b866',
-	'#c9922e', '#e2dccb', '#d6cfbc', '#5a8f6e', '#6b4630', '#c3a47a'];
-const WASHES = [C.RED, C.HAIR, C.LEATHER, C.OCHRE, C.GOLD, C.STEEL, C.GREY, C.GREEN, C.STRAP, C.FUR];
+	'#c9922e', '#e2dccb', '#d6cfbc', '#5a8f6e', '#6b4630', '#c3a47a', '#46413b', '#dcd6c6'];
+const WASHES = [C.RED, C.HAIR, C.LEATHER, C.OCHRE, C.GOLD, C.STEEL, C.GREY, C.GREEN, C.STRAP, C.FUR, C.BLACK];
 const LIGHT = norm([-0.55, -0.55, 0.63]);
 
 function norm(v) { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }

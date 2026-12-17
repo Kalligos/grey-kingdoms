@@ -7,7 +7,7 @@ const path = require('path');
 const zlib = require('zlib');
 const L = require('./lib');
 
-const WHO = ['rook', 'hadrik'];
+const WHO = ['rook', 'hadrik', 'dark_knight'];
 const OUT = path.join(__dirname, '..', '..', 'scripts', 'art', 'portrait_data.gd');
 
 function pack(buf) { return zlib.deflateSync(buf, {level: 9}).toString('base64'); }

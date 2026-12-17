@@ -14,7 +14,7 @@ enum {EYES_OPEN, EYES_HALF, EYES_SHUT}
 enum {MOUTH_SHUT, MOUTH_HALF, MOUTH_OPEN}
 
 ## Who can be drawn: the player looks to the right at the lieutenant, the lieutenant to the left.
-const WHO := ["rook", "hadrik"]
+const WHO := ["rook", "hadrik", "dark_knight"]
 
 static var _cache := {}
 

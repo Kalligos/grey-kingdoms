@@ -11,7 +11,8 @@ extends SceneTree
 ## - plays the drills' solutions, after failing one on purpose;
 ## - checks the levels, elites, troop levels and gold the chapter gives;
 ## - walks the war road (Part Two), spends the war chest in the camps, and checks the War Bell is given and
-##   that Hadrik's stand cuts into the last battle and destroys a charging banner.
+##   that Hadrik's stand cuts into the last battle and destroys a charging banner;
+## - plays Part Three: the Destrier and its drill, the Bannerless in the dark colours, Oswin's forge, the end.
 ## Saves go to user://test_saves and the profile to user://test_profile.cfg.
 
 var main: Node
@@ -45,6 +46,8 @@ var bought_any := 0
 var stand_seen := false
 var stand_checked := false
 var foe_before := 0 ## the foe's charging banners as the stand's scene played
+var dark_battles := 0
+var dusk := false
 
 
 func _initialize() -> void:
@@ -224,6 +227,13 @@ func _process(_d: float) -> bool:
 			check(rs.army.get("knight", 0) == 0 and rs.campaign.troop_level("spear") == 2,
 				"Part Two brings level 3 and level 2 troops, the Knights still to come")
 			btns[0].pressed.emit()
+		elif title == "Your army grows" and rs.level == 7:
+			check(rs.army.get("destrier", 0) == 1 and body.contains("Destrier joins"), "Sir Edric brings the Destrier")
+			btns[0].pressed.emit()
+		elif title == "Dusk":
+			check(battles >= 10 and scenes_seen.has("last"), "the Dark Knight comes after both fights")
+			dusk = true
+			btns[0].pressed.emit()
 		elif title == "Your army grows" and rs.level == 3:
 			check(rs.army.get("knight", 0) == 2 and body.contains("Knights join"), "Sir Edric's two Knights join")
 			btns[0].pressed.emit()
@@ -236,7 +246,7 @@ func _process(_d: float) -> bool:
 				var it: String = def["give"][0]
 				check(rs.holds(it) and body.contains(GameData.item(it).name), "the %s is given" % it)
 			btns[0].pressed.emit()
-		elif title.begins_with("Camp at"):
+		elif rs.stage.get("screen") == "war_camp" and str(rs.stage.get("page", "")) == "":
 			var cid := str(rs.stage.get("id", ""))
 			var done: Array = camp_pages.get(cid, [])
 			for pg in [["drill", "The drill-master"], ["potions", "The quartermaster"], ["gear", "The armourer"]]:
@@ -267,8 +277,9 @@ func _process(_d: float) -> bool:
 			retried = true
 			check(press(cur, "Try again"), "a lost battle can be fought again")
 		elif title == "End of Chapter 0":
-			check(rs.level == 7 and rs.army.get("destrier", 0) == 1 and rs.campaign.troop_level("archer") == 3,
-				"Part Three: level 7, the champion, level 3 troops")
+			check(rs.level == 7 and rs.army.get("destrier", 0) == 1 and rs.campaign.troop_level("archer") >= 4
+				and rs.campaign.troop_level("knight") == 3 and rs.campaign.troop_level("destrier") == 2,
+				"Part Three: level 7, the champion, level 4 troops")
 			check(str(SaveGame.meta(0).get("where", "")).ends_with("complete"), "the save shows the chapter complete")
 			check(press(cur, "Back to title"), "the end leads back to the title")
 			phase = "done"
@@ -285,6 +296,10 @@ func _process(_d: float) -> bool:
 				battles += 1
 				last_battle = str(rs.stage.get("campaign"))
 				gold_before = rs.campaign.gold
+				check(cur.dark[1] == bool(Chapters.battle(0, last_battle).get("dark", false)),
+					"the Bannerless, and only they, are drawn dark (%s)" % last_battle)
+				if cur.dark[1]:
+					dark_battles += 1
 				print("battle %d: %s" % [battles, rs.stage.get("campaign")])
 				if rs.stage.get("campaign") == "spar":
 					spar_tries += 1
@@ -349,14 +364,17 @@ func _end(why: String) -> bool:
 		"the spar's scene cut in once a try (%s, %d tries)" % [str(cut_in_ids), spar_tries])
 	check(cut_in_ids.has("saltbridge"), "the satchel's scene cuts in at Saltbridge")
 	check(stand_seen and stand_checked, "Hadrik's stand cut in at Mudhold")
-	check(camp_pages.size() == 3 and bought_any >= 3, "three camps, and the war chest spent (%d purchases)" % bought_any)
+	check(camp_pages.size() == 4 and bought_any >= 3, "four camps, and the war chest spent (%d purchases)" % bought_any)
+	check(dark_battles >= 2 and dusk and scenes_seen.has("after") and scenes_seen.has("goodbye"),
+		"Part Three: two fights against the Bannerless, then the Dark Knight and Wren")
+	check(cut_in_ids.count("gate") + cut_in_ids.count("market") <= 1, "the champion tip cuts in once at most")
 	check(also_lost <= 3, "the AI lost at most 3 battles (%d)" % also_lost)
 	check(scenes_seen.has("ford") and scenes_seen.has("last"), "every part's scenes played")
-	check(walks.size() == 12 and scenes_seen.has("cart") and scenes_seen.has("pike") and scenes_seen.has("leaving"),
-		"twelve walks, Hollin and the war road, with the scenes on the way (%d walks)" % walks.size())
+	check(walks.size() == 16 and scenes_seen.has("cart") and scenes_seen.has("pike") and scenes_seen.has("leaving"),
+		"sixteen walks, Hollin and the war road, with the scenes on the way (%d walks)" % walks.size())
 	check(scenes_seen.has("farewell") and scenes_seen.has("home"), "Part Two ends with Hadrik's farewell and the homecoming")
-	check(drills == ["march", "wall", "cascade", "link", "knights"] and drill_failed and drill_reset,
-		"the four drills, and a failed one starts over: %s" % str(drills))
+	check(drills == ["march", "wall", "cascade", "link", "knights", "destrier"] and drill_failed and drill_reset,
+		"the six drills, and a failed one starts over: %s" % str(drills))
 	for i in SaveGame.SLOTS:
 		SaveGame.erase(i)
 	Profile.erase()

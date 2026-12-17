@@ -616,7 +616,7 @@ his teacher. Rook's child, grown up, is the player character of Chapter 1 (a per
        - the Hagstone, Captain Rusk leading (the first enemy hero), then level 5;
        - Mudhold: Gorran Mudjaw and two Wodewose.
      - Hadrik's sacrifice: in Mudhold, when an enemy elite is about to strike (from Rook's second turn; any
-       banner from his fourth, so it always happens), a scene cuts in, Hadrik throws himself in front of it and the banner is
+       charging banner from his fourth, so it always happens), a scene cuts in, Hadrik throws himself in front of it and the banner is
        destroyed. After the battle he dies ("Not bad, boy. Not good. But not bad."), is buried under the
        Greywatch, and Rook walks home through Hollin to Maren and Wren.
      - Gold: the battles pay 230 in all into a war chest. Three camps (after Fenwick, Saltbridge and the
@@ -626,11 +626,31 @@ his teacher. Rook's child, grown up, is the player character of Chapter 1 (a per
      - AI vs AI (16 games each, Rook at level 2-3 troops without items): the causeway, Fenwick, the
        Greywatch and Saltbridge 16 of 16; the Hagstone 13 (Rusk at 40% of a hero's HP; 2 of 16 at 65%);
        Mudhold 12 with Hadrik's stand, 10 without (it fired in all 16, about Rook's eighth turn, while
-       any banner could set it off only from his seventh; a smoke run then won before it, so now his fourth). Gorran's
+       any banner could set it off only from his seventh; a smoke run then won before it, so now his fourth; another then won before any banner was about to strike, so from then any charging banner will do, 2026-12-16). Gorran's
        third Wodewose and 80% HP made it 0-3 of 16.
      - Open: Rook has no talents yet, so his level-ups only say so. Sir Edric, Captain Rusk and Gorran show
        initials until they are drawn.
-  4. Part 3: the dark palette, the champion lessons, the two fights, the Dark Knight and the ending.
+  4. Part 3: the dark palette, the champion lessons, the two fights, the Dark Knight and the ending. **Done
+     2026-12-16** (first draft):
+     - Eight years after the war, back in Hollin, Rook is level 7 with level 4 troops and level 3 Knights. The
+       watch bell rings; Rook walks to the east gate, where old Sir Edric brings the duke's destriers (the
+       champion joins at level 2) and a drill shows how it charges (two of its colour behind each half).
+     - The Bannerless are the existing troops in the dark colours (the team colours sunk toward ink, figures in
+       blackened steel): Brutes, Shieldbearers and Outriders with Wardens and a Castellan, at level 7.
+       - The east gate: two Wardens and the Castellan, at 40% of a hero's HP. Edric cuts in when their
+         champion charges: wall it, or hit it while it's weak (once in the chapter: at the market if the
+         gate's never charged). It pays 80 gold.
+       - Oswin's forge: the last camp, training core troops to level 5 (100 gold) and selling every potion and
+         piece of gear.
+       - Rook sends Maren and Wren west over the bridge, and holds the market: the same army at 60% HP, with
+         Turning Tide.
+     - Then the Dark Knight (the new portrait: black plate, the visor raised over a gaunt face, a black plume)
+       comes for Rook: "It was never the town we came for. It was you." A card tells the duel; Wren, hidden
+       under the baker's cart, saw it all. Maren finds Wren in the market: "One day I'll find him."
+     - AI vs AI (16 games each, Rook's level 4 troops and no items): the gate 16 of 16 (Rook keeps about three
+       quarters of his HP); the market 10 of 16 (15 of 16 with level 5 troops). Both run about 20-40 rounds
+       each, longer than Part Two's (the open problem of high levels: hero HP keeps growing).
+     - Open: Sir Edric, Maren and Wren show initials until drawn.
 
 ## 4. Side content
 - **Quick fight:** today's roguelite run (node map, relics, boss) stays reachable from the main menu.

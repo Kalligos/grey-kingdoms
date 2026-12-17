@@ -24,21 +24,25 @@ class_name Chapters
 ## [[person, text]]}. The people on a side take turns in its portrait as they speak; the first listed shows
 ## first. "titles" overrides a person's usual title for the scene.
 ##
-## Battles: {"label", "enemy", "gold", "levels", "give", "lost", "events"}.
+## Battles: {"label", "enemy", "gold", "levels", "give", "lost", "events", "dark"}.
+##   dark: the enemy is drawn in the dark colours (Battle.dark): an army that flies no banner.
 ##   enemy: {"name", "slots", "per_slot", "big", "level", "hp_share", "ability", "mods", "troops"} (Campaign.enemy).
 ##   gold, levels and give (item ids): what winning gives. lost: the retreat card's text.
-##   events: [{"scene", "when", "turn", "late", "do"}]: the scene cuts in once, when the player may act:
+##   events: [{"scene", "when", "turn", "late", "once", "do"}]: the scene cuts in once, when the player may act:
 ##     "when" "turn" (the default): on the player's turn number "turn";
 ##     "foe_elite": from turn "turn" (1 if missing), once an enemy elite or champion is charging;
+##     "foe_champion": the same, for an enemy champion only;
 ##     "foe_strikes": from turn "turn", once an enemy elite or champion will strike when the enemy's turn
-##       starts, or, from turn "late" (if given), any enemy banner will.
+##       starts, or, from turn "late" (if given), once any enemy banner is charging.
+##     "once": true: once in the chapter (a later battle with it skips it once it was heard).
 ##     "do": what happens after the scene (EVENT_DOES): "stand" (Hadrik's): that banner is destroyed (Battle.stand).
 ## Camps: {"title", "body", "max_troop" (the drill-master trains core troops up to this level), "potions",
 ## "gear" (item ids on sale)}.
 ## A lost battle is offered again (no game over in the campaign), and every battle starts at full HP.
 ##
 ## Drills: a How to play page's board (Lessons.build: "player", "enemy", "reserve", "mods", "turns",
-## "enemy_turns", "hp") with "title", "beats", "fail", "again", "turns" and "solution".
+## "enemy_turns", "hp") with "title", "coach", "beats", "fail", "again", "turns" and "solution".
+##   coach: who talks you through it (PEOPLE; Hadrik if missing).
 ##   beats: [{"text", "show", "until"}]: what the coach says (at most SAY_LINES lines of SAY_W pixels), marks
 ##     (DrillBattle: ["piece", column, index], ["to", column], ["col", column], ["foe"], ["button", name]) and
 ##     the event that moves on (DRILL_EVENTS). The last beat has no "until": the drill is done.
@@ -47,7 +51,7 @@ class_name Chapters
 ##   solution: moves in a page's "steps" format that meet the goal (the tests play them on the rules).
 
 const KINDS := ["card", "scene", "hero", "battle", "walk", "drill", "camp", "end"]
-const EVENT_WHEN := ["turn", "foe_elite", "foe_strikes"]
+const EVENT_WHEN := ["turn", "foe_elite", "foe_champion", "foe_strikes"]
 const EVENT_DOES := ["stand"]
 const DRILL_EVENTS := ["formed", "wall", "cascade", "link", "reinforced", "end", "struck", "linked", "hurt", "blocked"]
 const SAY_W := 126 ## the coach's lines, art pixels (DrillBattle.COACH)
@@ -61,7 +65,7 @@ const PEOPLE := {
 	"hadrik": {"portrait": "hadrik", "name": "Hadrik", "title": "Your lieutenant", "pitch": 0.7},
 	"maren": {"portrait": "", "name": "Maren", "title": "Rook's wife", "pitch": 1.3},
 	"wren": {"portrait": "", "name": "Wren", "title": "Rook's child", "pitch": 1.6},
-	"dark_knight": {"portrait": "", "name": "The Dark Knight", "title": "Who leads the Bannerless", "pitch": 0.45},
+	"dark_knight": {"portrait": "dark_knight", "name": "The Dark Knight", "title": "Who leads the Bannerless", "pitch": 0.45},
 	"maren_young": {"portrait": "", "name": "Maren", "title": "The baker's daughter", "pitch": 1.35},
 	"oswin": {"portrait": "", "name": "Oswin", "title": "The smith", "pitch": 0.85},
 	"bess": {"portrait": "", "name": "Old Bess", "title": "Keeps the Crooked Pike", "pitch": 1.1},
@@ -222,6 +226,8 @@ static func _check_drill(at: String, d: Dictionary) -> Array:
 			out.append(at + ": beat %d %s" % [i, "has no until" if i < beats.size() - 1 else "is last but waits"])
 		if b.has("until") and not DRILL_EVENTS.has(b["until"]):
 			out.append(at + ": beat %d waits for %s" % [i, b["until"]])
+	if d.has("coach") and person(str(d["coach"])).is_empty():
+		out.append(at + ": nobody called %s to coach" % d["coach"])
 	if d.has("fail") and not DRILL_EVENTS.has(d["fail"]):
 		out.append(at + ": fails on %s" % d["fail"])
 	if PixelArt.wrap(str(d.get("again", "Again.")), SAY_W).size() > SAY_LINES:

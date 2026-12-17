@@ -1,18 +1,20 @@
 extends "res://scripts/battle/battle.gd"
 ## A drill (Chapter 0, Part One; the user, 2026-12-10: "drills, then a spar"): a battle on a set board with
-## one goal, Hadrik coaching from a box over the empty back rows of his board. A drill (a chapter's "drills",
-## Chapters) starts both boards as a How to play page does (Lessons.build) and lists its beats: what he
-## says, what to look at ("show": marks that pulse on a piece, a landing spot, a column, a button or his
-## side), and the event that moves on ("until"). The beat with no "until" is the goal met: his words stay up
-## and a tap ends the drill (finished). Its "fail" event, or more of your turns than "turns", and he says
-## "again": the boards start over. His side only ends its turn. Nothing is saved: a resumed drill restarts.
+## one goal, a coach (Hadrik, unless the drill names another) talking from a box over the empty back rows of
+## his board. A drill (a chapter's "drills", Chapters) starts both boards as a How to play page does
+## (Lessons.build) and lists its beats: what the coach says, what to look at ("show": marks that pulse on a
+## piece, a landing spot, a column, a button or his side), and the event that moves on ("until"). The beat
+## with no "until" is the goal met: the words stay up and a tap ends the drill (finished). Its "fail" event,
+## or more of your turns than "turns", and the coach says "again": the boards start over. His side only ends
+## its turn. Nothing is saved: a resumed drill restarts.
 ##
 ## Events: formed (you made a banner), wall, cascade, link (two of your banners are linked), reinforced,
 ## end (you ended your turn), struck (your banners hit him), linked (a linked charge hit him), hurt (his
 ## banners hit you), blocked (his banners struck and you took nothing).
 
 const COACH := Rect2i(4, 25, 172, 40) ## over the back two rows of his board
-const FACE := Rect2(46, 52, 152, 152) ## Hadrik's head in his portrait, design units
+## The coach's head in their portrait, design units; someone not drawn yet shows an initial.
+const FACES := {"hadrik": Rect2(46, 52, 152, 152), "rook": Rect2(70, 40, 150, 150), "dark_knight": Rect2(50, 40, 150, 150)}
 const CPS := 40.0
 
 var def: Dictionary = {}
@@ -20,7 +22,7 @@ var beat := 0
 var done := false ## the goal is met: a tap ends the drill
 var resetting := false ## failed: the boards start over in a moment
 var turns_taken := 0
-var say := "" ## what Hadrik says
+var say := "" ## what the coach says
 var typed := 0.0
 var eyes := Portraits.EYES_OPEN
 var mouth := Portraits.MOUTH_SHUT
@@ -44,7 +46,7 @@ func _ready() -> void:
 
 ## Both boards as the drill starts, your turn, his first words.
 func _reset() -> void:
-	sides = Lessons.build(def, 31, ["Rook", "Hadrik"])
+	sides = Lessons.build(def, 31, ["Rook", str(Chapters.person(str(def.get("coach", "hadrik"))).get("name", "Hadrik"))])
 	vis = {}
 	loose = []
 	parts = []
@@ -259,15 +261,22 @@ func _draw_marks() -> void:
 				_frame(BUTTONS[b][0] - 2, BTN_Y - 2, BUTTONS[b][1] + 4, BTN_H + 4, c)
 
 
-## Hadrik's head in a frame and what he says, written out as he speaks; once the drill is won, a mark to go on.
+## The coach's head in a frame and what they say, written out as he speaks; once the drill is won, a mark to go on.
 func _draw_coach() -> void:
 	var r := COACH
 	_rect(r.position.x + 1, r.position.y + 1, r.size.x, r.size.y, INK)
 	_rect(r.position.x, r.position.y, r.size.x, r.size.y, PixelArt.PANEL)
 	_frame(r.position.x, r.position.y, r.size.x, r.size.y, PixelArt.RUBRIC if done else INK)
 	var f := Rect2(r.position.x + 2, r.position.y + 2, 36, 36)
-	var tex := Portraits.texture("hadrik", eyes, mouth)
-	draw_texture_rect_region(tex, Rect2(f.position * PX, f.size * PX), FACE)
+	var who := Chapters.person(str(def.get("coach", "hadrik")))
+	var face := str(who.get("portrait", ""))
+	if FACES.has(face):
+		draw_texture_rect_region(Portraits.texture(face, eyes, mouth), Rect2(f.position * PX, f.size * PX), FACES[face])
+	else:
+		_rect(f.position.x, f.position.y, f.size.x, f.size.y, PixelArt.PAPER)
+		var ch := str(who.get("name", "?")).trim_prefix("Sir ").trim_prefix("The ").left(1)
+		PixelArt.text(self, Vector2.ZERO, ch, f.position.x + (f.size.x - PixelArt.text_width(ch) * 3) / 2.0,
+			f.position.y + f.size.y / 2.0 - 7, PixelArt.RUBRIC, {"scale": 3})
 	_frame(f.position.x - 1, f.position.y - 1, f.size.x + 2, f.size.y + 2, INK)
 	var x := r.position.x + 42
 	var y := r.position.y + 4

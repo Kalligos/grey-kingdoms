@@ -517,6 +517,7 @@ func _show_battle(st: Dictionary) -> void:
 	var camp := st.has("campaign")
 	var def: Dictionary = Chapters.battle(RunState.campaign.chapter, st["campaign"]) if camp else {}
 	var label: String = str(def.get("label", "Battle")) if camp else str(st["type"]).capitalize()
+	b.dark[1] = bool(def.get("dark", false))
 	var snap: Dictionary = st.get("snapshot", {})
 	if snap.is_empty():
 		var e: Dictionary = Campaign.enemy(def["enemy"]) if camp else st["enemy"]
@@ -1007,10 +1008,13 @@ func _on_player_ready(n: int, b: Node) -> void:
 	var st: Dictionary = RunState.stage
 	var evs: Array = Chapters.battle(RunState.campaign.chapter, st["campaign"]).get("events", [])
 	var seen: Array = st.get("seen", [])
+	var heard: Array = RunState.campaign.flags.get("heard", [])
 	for i in evs.size():
 		var ev: Dictionary = evs[i]
-		if seen.has(i) or not _event_due(ev, n, b.sides[1]):
+		if seen.has(i) or (ev.get("once", false) and heard.has(ev["scene"])) or not _event_due(ev, n, b.sides[1]):
 			continue
+		if ev.get("once", false): # heard in one battle, not cut into the next
+			RunState.campaign.flags["heard"] = heard + [ev["scene"]]
 		var does := str(ev.get("do", ""))
 		if does == "": # a scene that does something is marked once it has: a save made under it plays it again
 			seen.append(i)
@@ -1029,9 +1033,11 @@ func _event_due(ev: Dictionary, n: int, foe: BattleSide) -> bool:
 	match str(ev.get("when", "turn")):
 		"foe_elite":
 			return n >= from and not foe.charging_soon(99, false).is_empty()
+		"foe_champion":
+			return n >= from and not foe.charging_soon(99, false, true).is_empty()
 		"foe_strikes":
 			return (n >= from and not foe.charging_soon(1, false).is_empty()) \
-				or (ev.has("late") and n >= int(ev["late"]) and not foe.charging_soon(1, true).is_empty())
+				or (ev.has("late") and n >= int(ev["late"]) and not foe.charging_soon(99, true).is_empty())
 	return n == from
 
 

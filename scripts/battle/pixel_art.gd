@@ -45,6 +45,9 @@ const COLORBLIND := [
 	[Color("#c73841"), Color("#1d9bf0"), Color("#3d4d1c")], # tritanopia
 ]
 static var palette: Array = TEAM
+## The first of the dark colours (team): DARK + c is colour c sunk toward ink, its figures in blackened steel.
+const DARK := 3
+const DARK_STEEL := Color("#8b857a")
 ## Heraldic hatching on the background of tiles and on banner cloth (on in every colour-blind mode), as
 ## engravers showed tinctures in black and white: colour 0 (gules) vertical lines, 1 (azure) horizontal,
 ## 2 (vert) diagonal.
@@ -76,14 +79,15 @@ static func set_colors(choice: int, colorblind: int) -> void:
 	_cache.clear()
 
 
-## Team colour c in the current palette.
+## Team colour c in the current palette. Colours DARK and up are the same three sunk toward ink, for an army
+## that flies no banner (the Bannerless, Chapter 0's last fights; Battle.dark): its pieces' colours plus DARK.
 static func team(c: int) -> Color:
-	return palette[c]
+	return palette[c] if c < DARK else (palette[c - DARK] as Color).lerp(INK, 0.5)
 
 
 ## Whether pixel (i, j) of a tile's or banner's background is a line of team colour c's hatching.
 static func _tincture(c: int, i: int, j: int) -> bool:
-	match c:
+	match c % DARK:
 		0:
 			return i % 3 == 1
 		1:
@@ -92,11 +96,11 @@ static func _tincture(c: int, i: int, j: int) -> bool:
 
 
 static func light(c: int) -> Color:
-	return (palette[c] as Color).lerp(PAPER, 0.35)
+	return (palette[c] as Color).lerp(PAPER, 0.35) if c < DARK else (palette[c - DARK] as Color).lerp(INK, 0.1)
 
 
 static func dark(c: int) -> Color:
-	return (palette[c] as Color).lerp(INK, 0.3)
+	return (palette[c] as Color).lerp(INK, 0.3) if c < DARK else (palette[c - DARK] as Color).lerp(INK, 0.72)
 
 
 # ---------------------------------------------------------------- sprites
@@ -601,12 +605,12 @@ static func glyph(ch: String, big: bool, outline: bool = false) -> Texture2D:
 	return tex
 
 
-static func _fig_color(ch: String, wash: Color, shade: Color) -> Color:
+static func _fig_color(ch: String, wash: Color, shade: Color, steel: Color = PAPER) -> Color:
 	match ch:
 		"o", "d":
 			return INK
 		"m", "s":
-			return PAPER
+			return steel
 		"g":
 			return GOLD
 		"x":
@@ -653,7 +657,7 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 	var key := "u%s%d" % [unit, color]
 	if _cache.has(key):
 		return _cache[key]
-	var team: Color = palette[color]
+	var wash_c: Color = team(color)
 	var wash := light(color)
 	var shade := dark(color)
 	var out := _outside(unit)
@@ -670,7 +674,7 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 			var hatch := not edge and bg and i * 15 / tw + j * 15 / th > 15 and (i - j + 60) % 3 == 0
 			if hatching:
 				hatch = not edge and bg and _tincture(color, i, j)
-			var c := INK if edge else (shade if hatch else team)
+			var c := INK if edge else (shade if hatch else wash_c)
 			var xs := [1, tw - 2] if tw <= TILE else [1, tw / 2, tw - 2]
 			var ys := [1, th - 2] if tw <= TILE else [1, th / 2, th - 2]
 			if big and i in xs and j in ys and not (i == tw / 2 and j == th / 2):
@@ -680,7 +684,7 @@ static func unit_tex(unit: String, color: int) -> Texture2D:
 		for i in fw:
 			var ch: String = rows[j][i]
 			if ch != ".":
-				img.set_pixel(i + 1, j + 1, _fig_color(ch, wash, shade))
+				img.set_pixel(i + 1, j + 1, _fig_color(ch, wash, shade, PAPER if color < DARK else DARK_STEEL))
 	var tex := ImageTexture.create_from_image(img)
 	_cache[key] = tex
 	return tex
@@ -750,7 +754,7 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 	var key := "b%d%s%s%s" % [color, "S" if silhouette else "", "T" if trim else "", shape]
 	if _cache.has(key):
 		return _cache[key]
-	var team: Color = palette[color]
+	var wash_c: Color = team(color)
 	var shade := dark(color)
 	var size := banner_size(shape)
 	var img := Image.create(size.x + 2, size.y, false, Image.FORMAT_RGBA8)
@@ -763,7 +767,7 @@ static func banner_tex(color: int, silhouette: bool = false, trim: bool = false,
 		for i in size.x:
 			if not in_banner(i, j, shape):
 				continue
-			var c := team
+			var c := wash_c
 			if silhouette:
 				c = Color.WHITE
 			elif _banner_edge(i, j, shape):

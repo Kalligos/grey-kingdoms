@@ -72,6 +72,8 @@ var anim_speed: float = Profile.anim_speed()
 
 var sides: Array = []
 var label := "Battle"
+## Sides drawn in the dark colours (PixelArt.DARK): an army that flies no banner. Set before it enters the tree.
+var dark := [false, false]
 var turn := PLAYER
 var actions := 0
 var busy := true
@@ -947,7 +949,7 @@ func _number(x: float, y: float, text: String, big: bool) -> void:
 
 func _burst(v: Dictionary, n: int) -> void:
 	var p: Dictionary = v["p"]
-	var c: Color = INK if p["kind"] == "wall" else PixelArt.team(p["color"])
+	var c: Color = INK if p["kind"] == "wall" else PixelArt.team(_hue(v["side"], p["color"]))
 	var w := _pw(p)
 	_burst_at(v["x"], v["y"], p["height"] * CELL, n * w / TILE, c, w)
 
@@ -1306,12 +1308,12 @@ func _play_strike(who: int, fkey: int, res: Dictionary) -> void:
 		_shake(T["shake"], 2.0 if fw <= TILE else 3.0)
 		Sound.play("hero")
 		_burst_at(f["x"], hero_y - 6.0 if up else PANEL_Y[PLAYER] - 9.0, 12.0, 12 if fw <= TILE else 20,
-			PixelArt.team(f["p"]["color"]), fw)
+			PixelArt.team(_hue(who, f["p"]["color"])), fw)
 		_drain(1 - who)
 		f["flash"] = 0.8
 		await _wait(T["hitstop"] * 2)
 	for sd in res.get("sides", []):
-		await _play_side(who, sd, f["p"]["color"])
+		await _play_side(who, sd, _hue(who, f["p"]["color"]))
 	if int(res.get("thorns", 0)) > 0: # the walls it struck hit back at its hero (Ilsa's passive)
 		_flash("The walls strike back!")
 		_number(f["x"] + fw / 2.0, HERO_NUM_Y[PLAYER] if up else HERO_NUM_Y[ENEMY], "-%d" % int(res["thorns"]), true)
@@ -1508,7 +1510,7 @@ func _draw() -> void:
 		if hp["kind"] == "wall":
 			_draw_wall(hp, r.position.x, r.position.y, 0.9, 0.0)
 		else:
-			_draw_unit(hp, r.position.x, r.position.y, 0.9, 0.0)
+			_draw_unit(hp, r.position.x, r.position.y, 0.9, 0.0, PLAYER)
 		_frame(r.position.x - 1, r.position.y - 1, r.size.x + 2, r.size.y + 2, PixelArt.SELECT)
 		if _over_enemy(held):
 			_text("DISMISS", roundf(r.get_center().x - PixelArt.text_width("DISMISS") / 2.0),
@@ -1566,11 +1568,11 @@ func _draw_view(v: Dictionary, sel_key: int) -> void:
 	var fl: float = v["flash"]
 	match p["kind"]:
 		"unit", "elite", "champion":
-			_draw_unit(p, x, y, a, fl)
+			_draw_unit(p, x, y, a, fl, v["side"])
 		"wall":
 			_draw_wall(p, x, y, a, fl)
 		_:
-			_draw_banner(p, x, y, a, fl, v["unfurl"], _has_link(v))
+			_draw_banner(p, x, y, a, fl, v["unfurl"], _has_link(v), v["side"])
 	if is_sel or aimed:
 		_frame(x - 1, y - 1, _pw(p) + 2, p["height"] * CELL + 1,
 			_a(PixelArt.SELECT, aim["k"] if aimed else 1.0))
@@ -1590,7 +1592,7 @@ func _draw_drop(side: int, a: int, b: int, alpha: float = 1.0) -> void:
 		var h := lifted.heights()
 		row = maxi(h[col], h[col + 1])
 	var at := _slot(side, col, row, p["height"])
-	_draw_unit(p, at.x, at.y, 0.35 * alpha, 0.0)
+	_draw_unit(p, at.x, at.y, 0.35 * alpha, 0.0, side)
 	_dotted(at.x - 1, at.y - 1, _pw(p) + 2, p["height"] * CELL + 1, _a(PixelArt.SELECT, alpha))
 
 
@@ -1604,10 +1606,15 @@ func _dotted(x: float, y: float, w: int, h: int, c: Color) -> void:
 		_rect(x + w - 1, y + j, 1, 1, c)
 
 
+## A piece colour as side draws it: the dark ones (PixelArt.DARK) for a dark side.
+func _hue(side: int, color: int) -> int:
+	return color + PixelArt.DARK if dark[side] else color
+
+
 ## An idle unit, elite (2 cells tall) or champion (2x2).
-func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float) -> void:
+func _draw_unit(p: Dictionary, x: float, y: float, a: float, fl: float, side: int) -> void:
 	var h: float = p["height"] * CELL - 1
-	_tex(PixelArt.unit_tex(p["unit"], p["color"]), x, y, Color(1, 1, 1, a))
+	_tex(PixelArt.unit_tex(p["unit"], _hue(side, p["color"])), x, y, Color(1, 1, 1, a))
 	if p["hp"] < int(p.get("max_hp", p["hp"])): # wounded: show what is left
 		_rect(x, y + h - 7, 5, 7, _a(INK, a))
 		_text(str(p["hp"]), x + 1, y + h - 6, PixelArt.PAPER, {"alpha": a})
@@ -1643,7 +1650,8 @@ func _has_link(v: Dictionary) -> bool:
 ## An elite's banner is 2 cells tall, ends in a point and has gold pole ends. A champion's is 2x2, a
 ## gonfalon with three tails on an all-gold pole, with its power at the top right.
 func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl: float,
-		linked: bool) -> void:
+		linked: bool, side: int) -> void:
+	var hue := _hue(side, p["color"])
 	var shape := "champion" if p.get("champion", false) else ("elite" if p.get("elite", false) else "")
 	var size := PixelArt.banner_size(shape)
 	var cw := size.x ## cloth width
@@ -1663,7 +1671,7 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 	var src := Rect2(0, 0, cw + 2, rows + 1)
 	var dst := Rect2((x - 1) * PX, y * PX, (cw + 2) * PX, (rows + 1) * PX)
 	var trim: bool = p.get("rank", "") == "empowered"
-	draw_texture_rect_region(PixelArt.banner_tex(p["color"], false, trim, shape), dst, src, Color(1, 1, 1, a))
+	draw_texture_rect_region(PixelArt.banner_tex(hue, false, trim, shape), dst, src, Color(1, 1, 1, a))
 	if rows < cloth - PixelArt.TAIL.size():
 		_rect(x, y + rows, cw, 1, _a(INK, a)) # the hem while it unrolls
 	# A gold band across the top for each fusion (one on elites and champions: their timer sits higher).
@@ -1680,11 +1688,11 @@ func _draw_banner(p: Dictionary, x: float, y: float, a: float, fl: float, unfurl
 		var s := str(p["power"])
 		var tw := PixelArt.text_width(s, true)
 		var px := x + cw - 5 - tw if shape == "champion" else x + floorf((cw - tw) / 2.0)
-		_text(s, px, y + py, PixelArt.PAPER, {"big": true, "outline": PixelArt.dark(p["color"]), "alpha": a})
+		_text(s, px, y + py, PixelArt.PAPER, {"big": true, "outline": PixelArt.dark(hue), "alpha": a})
 	if rows >= ey + 13:
 		_tex(PixelArt.emblem_tex(p["troop"]), x + floorf((cw - 13) / 2.0), y + ey, Color(1, 1, 1, a))
 	if fl > 0.0:
-		draw_texture_rect_region(PixelArt.banner_tex(p["color"], true, false, shape), dst, src,
+		draw_texture_rect_region(PixelArt.banner_tex(hue, true, false, shape), dst, src,
 			Color(1, 1, 1, fl * a))
 
 

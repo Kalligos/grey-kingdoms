@@ -12,7 +12,12 @@ class_name Chapter0
 ## the camps turn into troop training, potions and gear, the Greywatch gives a relic with a power (the
 ## satchel), Captain Rusk leads the Free Company at the Hagstone, and at Mudhold, against Gorran Mudjaw's
 ## wild men, Hadrik throws himself in front of a charging elite and dies. Rook buries him and walks home.
-## Part Three is still a skeleton: the last fights come next.
+## Part Three (2026-12-16, building step 4) is his last day, years later, back in Hollin at level 7: the
+## Bannerless, an army in black that flies no banner (the existing troops in the dark colours), come up the
+## east road. Sir Edric brings the duke's destriers (a drill teaches the champion), Rook holds the east gate
+## (Edric cuts in when their champion charges: wall it or hit it early), spends the war chest at Oswin's
+## forge, sends Maren and Wren west, and holds the market. Both fights can be won; then the Dark Knight comes
+## for him, and Wren, hidden under the baker's cart, sees it all.
 ## The script's format is in Chapters.
 
 const DATA := {
@@ -77,10 +82,27 @@ const DATA := {
 		{"kind": "walk", "town": "hollin", "to": "home", "goal": "Home to Maren"},
 		{"kind": "scene", "id": "home"},
 		{"kind": "card", "part": "Part Three: The Last Days", "title": "Part Three\nThe Last Days",
-			"body": "Years after the war, Rook keeps the watch at Hollin. One morning there is smoke in the east, and an army that flies no banner."},
-		{"kind": "hero", "level": 7, "big": {"knight": 2, "destrier": 1}, "troops": {"spear": 3, "archer": 3, "man_at_arms": 3}},
+			"body": "Eight years after the war, Rook keeps the watch at Hollin. One morning the bell rings: smoke on the east road, and an army that flies no banner."},
+		{"kind": "hero", "level": 7, "per_slot": 8, "big": {"knight": 2},
+			"troops": {"spear": 4, "archer": 4, "man_at_arms": 4, "knight": 3}},
+		{"kind": "scene", "id": "dawn"},
+		{"kind": "walk", "town": "hollin", "to": "gate", "goal": "The watch bell rings at the east gate"},
+		{"kind": "scene", "id": "bannerless"},
+		{"kind": "hero", "big": {"knight": 2, "destrier": 1}, "troops": {"destrier": 2}},
+		{"kind": "drill", "id": "destrier"},
 		{"kind": "battle", "id": "gate"},
+		{"kind": "scene", "id": "vanguard"},
+		{"kind": "walk", "town": "hollin", "to": "smithy", "goal": "Oswin's forge is still lit"},
+		{"kind": "scene", "id": "forge"},
+		{"kind": "camp", "id": "hollin"},
+		{"kind": "walk", "town": "hollin", "to": "home", "goal": "Send Maren and Wren away"},
+		{"kind": "scene", "id": "goodbye"},
+		{"kind": "walk", "town": "hollin", "to": "square", "goal": "Hold the market"},
+		{"kind": "battle", "id": "market"},
 		{"kind": "scene", "id": "last"},
+		{"kind": "card", "title": "Dusk",
+			"body": "They fought alone in the empty market, the captain and the knight in black, and Rook did not rise again. Under the baker's cart, Wren saw it all, and made no sound."},
+		{"kind": "scene", "id": "after"},
 		{"kind": "end", "title": "End of Chapter 0",
 			"body": "Rook's story is told. Chapter 1, with Wren grown up, is still to come."},
 	],
@@ -308,14 +330,79 @@ const DATA := {
 				["wren", "Papa! Did you bring me a sword?"],
 				["rook", "Hadrik's. He'd want you to have it. When you're older."],
 				["maren", "Come inside. You can tell us about him when you're ready."]]},
-		"last": {"place": "The gate of Hollin", "when": "Dusk",
+		# Part Three: the last day.
+		"dawn": {"place": "Home, Hollin", "when": "Autumn, early morning",
+			"top": ["wren", "maren"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch"},
+			"lines": [
+				["wren", "Papa, the bell! Why is the watch bell ringing?"],
+				["maren", "There's smoke on the east road, Rook. Half the sky is black with it."],
+				["rook", "Bar the door behind me, and stay inside, both of you."],
+				["wren", "Take Hadrik's sword!"],
+				["rook", "It's yours, little bird. Keep it safe for me."]]},
+		"bannerless": {"place": "The east gate, Hollin", "when": "Morning",
+			"top": ["edric"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch", "edric": "An old knight of the duke's"},
+			"lines": [
+				["edric", "Captain. Twenty years, and you still keep the gate."],
+				["rook", "Sir Edric! What is that out there?"],
+				["edric", "Nobody knows. They burned Ashby and Coldwater, and they fly no banner. Men call them the Bannerless."],
+				["rook", "Black armour, and a great one in the middle of them. That's a champion."],
+				["edric", "Then you need one of your own. I've brought the duke's destriers, the last of his stable."],
+				["rook", "The duke, generous twice. Hadrik would never have believed it."]]},
+		"champion_tip": {"place": "Hollin", "when": "The battle",
+			"top": ["edric"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch", "edric": "An old knight of the duke's"},
+			"lines": [
+				["edric", "Their champion is charging! It takes its time, and it grows every turn."],
+				["rook", "And when it lands, it lands on two columns at once."],
+				["edric", "Then don't let it land. Walls across both its columns, or banners down them now, while it's at half its strength."]]},
+		"vanguard": {"place": "The east gate", "when": "Noon",
+			"top": ["edric"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch", "edric": "An old knight of the duke's"},
+			"lines": [
+				["edric", "They're falling back! We held the gate!"],
+				["rook", "That was only their vanguard. Look at the hill."],
+				["edric", "A rider, all in black. He's just watching."],
+				["rook", "Waiting. The river's low this year. They'll ford it by the mill and come up into the market."],
+				["edric", "Then we've an hour. And Oswin's forge is still lit."]]},
+		"forge": {"place": "Oswin's smithy", "when": "Afternoon",
+			"top": ["oswin"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch", "oswin": "The smith, again"},
+			"lines": [
+				["oswin", "I heard the bell and lit the forge. Old habits."],
+				["rook", "We need everything you have, Oswin."],
+				["oswin", "Then you'll have it. Whatever's left in that war chest of yours, spend it here."],
+				["oswin", "Dead men don't need gold. Hadrik used to say that."],
+				["rook", "He said it to me. Every camp, every time."]]},
+		"goodbye": {"place": "Home, Hollin", "when": "Afternoon",
+			"top": ["maren", "wren"], "bottom": ["rook"],
+			"titles": {"rook": "Captain of the watch"},
+			"lines": [
+				["rook", "They're coming up through the market. Take Wren and go west, over the bridge, with the others."],
+				["maren", "And you?"],
+				["rook", "I'll hold the market until you're clear."],
+				["wren", "I want to fight with you."],
+				["rook", "Not today, little bird. Keep your eye on the road, as Hadrik used to say. Go."],
+				["maren", "Come back to us, Rook."],
+				["rook", "I always do."]]},
+		"last": {"place": "The market, Hollin", "when": "Dusk",
 			"top": ["dark_knight"], "bottom": ["rook"],
 			"titles": {"rook": "Captain of the watch"},
 			"lines": [
 				["dark_knight", "You fought well, Captain. Better than any we have met."],
-				["rook", "Then turn around. Hollin isn't worth what it'll cost you."],
-				["dark_knight", "It was never the town we came for."],
-				["rook", "Wren, stay hidden. Whatever happens, stay hidden."]]},
+				["rook", "Then turn around. Hollin isn't worth what it will cost you."],
+				["dark_knight", "It was never the town we came for. It was you, Captain of the Grey Company."],
+				["rook", "Then you've found me."],
+				["dark_knight", "Draw, then. I would not have it said I killed you unarmed."]]},
+		"after": {"place": "The market, Hollin", "when": "Night",
+			"top": ["maren"], "bottom": ["wren"],
+			"lines": [
+				["maren", "Wren! Wren, where are you?"],
+				["wren", "Here, Mama. I didn't go. I'm sorry. I didn't go."],
+				["maren", "Oh, my love. Come away. Come away now."],
+				["wren", "I saw him. The knight in black. I kept my eye on him, like Papa said."],
+				["wren", "One day I'll find him."]]},
 	},
 	# Hadrik coaches from his side of the board. Boards in the How to play pages' format (Lessons); the
 	# troops are Rook's own three. The cascade and link boards are the lessons' (Lessons.PAGES 4-5).
@@ -383,6 +470,17 @@ const DATA := {
 				{"text": "He starts at half his power and grows each turn until he strikes. So hit their elites early, while they're weak."}],
 			"again": "Two of his colour, right behind him.",
 			"solution": [["drag", 5, 2]]},
+		# Part Three: Sir Edric shows the destrier, a champion.
+		"destrier": {"title": "Drill", "coach": "edric", "hp": [60, 60], "turns": 2,
+			"player": [["spear0"], ["man_at_arms2", "archer0"], ["destrier1", "spear1", "archer1"], ["man_at_arms1"],
+				["spear0", "archer2"], ["archer2", "man_at_arms1"], [], ["spear2"]],
+			"enemy": [[], ["shield0"], [], ["brute2"], [], ["rider1"], [], []],
+			"beats": [
+				{"text": "A destrier is two columns wide. Two of its colour behind each half and it charges. Bring that Man-at-arms over.",
+					"show": [["piece", 5, 1], ["to", 3]], "until": "formed"},
+				{"text": "It charges down both columns, slowly, and grows every turn. Theirs will do the same: wall it, or hit it early."}],
+			"again": "Two of its colour behind each half.",
+			"solution": [["drag", 5, 3]]},
 	},
 	# Camps on the war road ("camp" steps): what the drill-master can train the troops to, and what the
 	# quartermaster (potions) and the armourer (gear) sell. Prices are Campaign's.
@@ -394,6 +492,9 @@ const DATA := {
 			"gear": ["tempered_blades", "spiked_pavises", "fletchers_sheaf"]},
 		"hagstone": {"title": "Camp at the Hagstone", "body": "The last camp before the mere. The drill-master has one more lesson in him.",
 			"max_troop": 4, "potions": ["healing_draught", "firepot", "haste", "smoke_pot"],
+			"gear": ["tempered_blades", "spiked_pavises", "fletchers_sheaf", "fresh_horses"]},
+		"hollin": {"title": "Oswin's forge", "body": "The old smith has kept his forge lit, and the watch drills in the yard behind it.",
+			"max_troop": 5, "potions": ["healing_draught", "firepot", "haste", "smoke_pot"],
 			"gear": ["tempered_blades", "spiked_pavises", "fletchers_sheaf", "fresh_horses"]},
 	},
 	"battles": {
@@ -433,17 +534,28 @@ const DATA := {
 			"gold": 60, "levels": 1,
 			"lost": "The Company falls back down the road to regroup."},
 		# Gorran's two wild men (elites, no champion) and Hadrik's stand: when one of them is about to strike
-		# (or, from Rook's fourth turn, any banner of his: the story needs it to happen), Hadrik throws himself in front of it.
+		# (or, from Rook's fourth turn, any banner of his that is charging: the story needs it to happen), Hadrik
+		# throws himself in front of it.
 		"mudhold": {"label": "Battle",
 			"enemy": {"name": "Gorran Mudjaw", "slots": ["spear", "brute", "archer"], "per_slot": 7, "level": 5,
 				"big": {"wodewose": 2}, "hp_share": 0.5, "ability": "firebrand",
 				"troops": {"spear": 3, "brute": 3, "archer": 3}},
 			"events": [{"when": "foe_strikes", "turn": 2, "late": 4, "scene": "stand", "do": "stand"}],
 			"lost": "The Company falls back from the mere to regroup."},
-		"gate": {"label": "Battle",
+		# Part Three: the Bannerless, the existing troops in the dark colours ("dark"), at level 7. Rook has
+		# level 4 troops (Oswin's forge can train them to 5), level 3 Knights and a level 2 Destrier.
+		"gate": {"label": "Battle", "dark": true,
 			"enemy": {"name": "The Bannerless", "slots": ["brute", "shield", "rider"], "per_slot": 8, "level": 7,
-				"big": {"warden": 2, "castellan": 1}, "hp_share": 0.6,
-				"troops": {"brute": 3, "shield": 3, "rider": 3, "warden": 2, "castellan": 1}},
-			"lost": "The watch falls back behind the gate. They will come again at dawn."},
+				"big": {"warden": 2, "castellan": 1}, "hp_share": 0.4,
+				"troops": {"brute": 4, "shield": 4, "rider": 4, "warden": 3, "castellan": 2}},
+			"events": [{"when": "foe_champion", "scene": "champion_tip", "once": true}],
+			"gold": 80,
+			"lost": "The watch falls back behind the gate to regroup."},
+		"market": {"label": "Battle", "dark": true,
+			"enemy": {"name": "The Bannerless", "slots": ["brute", "shield", "rider"], "per_slot": 8, "level": 7,
+				"big": {"warden": 2, "castellan": 1}, "hp_share": 0.6, "ability": "tide",
+				"troops": {"brute": 4, "shield": 4, "rider": 4, "warden": 3, "castellan": 2}},
+			"events": [{"when": "foe_champion", "scene": "champion_tip", "once": true}], # if the gate's champion never charged
+			"lost": "The watch falls back into the lanes to regroup."},
 	},
 }
